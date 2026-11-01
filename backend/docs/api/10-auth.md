@@ -1,0 +1,413 @@
+# 10 · 登录注册接口契约（本轮实施范围）
+
+> 契约版本：**v0.2（auth only）** · 2026-11-01 · 产出者：backend-ai
+> 依赖：[00-conventions.md](./00-conventions.md) 的信封、错误码、限流、校验规则。
+> **本轮只实现 5 个接口**：发送验证码、注册、登录、刷新令牌、退出登录。其余接口（资料、岗位、报告、简历、学习、社区、管理端）在 `01-user-api.md` / `02-admin-api.md` 中仍是草案，**未进入实施**。
+
+## 0 与全量草案（01）的差异
+
+| 项 | 01 草案 | 本契约（v0.2） | 原因 |
+|---|---|---|---|
+| 登录 | `login_type` + `account`（手机/邮箱）+ 验证码登录 | **`phone` + `password`**，无 `login_type` | 邮箱注册未冻结（D1），验证码登录属 P2，先砍掉减少状态 |
+| 验证码场景 | `REGISTER`/`LOGIN`/`RESET_PASSWORD` | **仅 `REGISTER`**，其他值返回 422 并提示「该场景未开放」 | 忘记密码本轮不做 |
+| 刷新令牌复用 | 复用即全端下线 | 复用即全端下线，但**新增 5 秒幂等窗口** | 并发刷新/网络重试会误杀正常用户 |
+| 令牌声明 | 未定义类型标识 | 新增 `typ`：`access` / `refresh` | 防止 refresh 被当 access 使用 |
+| 退出登录 | 需携带 Bearer | Bearer **可选**，仅凭 refresh 也能登出 | access 过期时用户仍须能登出 |
+
+## 1 数据模型
+
+### 1.1 AuthUser（注册/登录返回的用户对象）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | string | UUID v7，后续所有接口的 `sub` |
+| `phone` | string | **脱敏** `138****1234`。完整号码本轮不返回 |
+| `nickname` | string | 2–20 字符；注册未填时为「同学_」+ 手机号后 4 位 |
+| `avatar_url` | string \| null | 本轮恒为 null（头像功能未实施） |
+| `status` | string | `ACTIVE` / `DISABLED` / `DEACTIVATED` |
+| `created_at` | string | RFC 3339，如 `2026-11-01T17:30:00+08:00` |
+
+### 1.2 TokenPair
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `access_token` | string | JWT，30 分钟有效 |
+| `refresh_token` | string | 不透明字符串（JWT 格式但对客户端不透明），7 天有效 |
+| `token_type` | string | 固定 `Bearer` |
+| `expires_in` | int | access 剩余秒数，固定 `1800` |
+
+### 1.3 JWT 声明（服务端内部约定，客户端**不得**解析）
+
+```json
+{
+  "sub": "0193f0c2-8f4e-7c1a-9b2d-3e5f6a7b8c9d",
+  "aud": "user",
+  "iss": "job-assistant",
+  "typ": "access",
+  "jti": "6b1f9c2e-...",
+  "iat": 1761980000,
+  "exp": 1761981800
+}
+```
+
+- 算法：HS256，密钥 ≥ 32 字节，从环境变量 `JWT_SECRET` 读取（禁止入库、禁止进代码）。
+- `typ=refresh` 的令牌**不得**用于业务接口：收到 refresh 当 access 用 → `401 / 20002`（令牌无效，不区分原因，防探测）。
+- 前端只把 JWT 当作「是否已登录」的布尔依据，**不得**解出 `sub` 做本地鉴权判断。
+
+## 2 接口总览
+
+| # | 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|---|
+| 1 | POST | `/api/v1/auth/verification-codes` | 无 | 发送注册短信验证码 |
+| 2 | POST | `/api/v1/auth/register` | 无 | 注册（成功即登录） |
+| 3 | POST | `/api/v1/auth/login` | 无 | 手机号 + 密码登录 |
+| 4 | POST | `/api/v1/auth/refresh` | 无（凭 refresh） | 刷新令牌（轮换） |
+| 5 | POST | `/api/v1/auth/logout` | Bearer（可选） | 退出登录 |
+
+统一请求头：`Content-Type: application/json`、`Accept: application/json`；建议客户端附带 `X-Request-Id`（便于排障）。本节接口**不需要** `Idempotency-Key`。
+
+---
+
+## 3 发送注册验证码
+
+```
+POST /api/v1/auth/verification-codes
+```
+
+- **鉴权**：无
+- **请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `phone` | string | 是 | 11 位大陆手机号，`^1[3-9]\d{9}$` |
+| `scene` | string | 是 | 本轮仅 `REGISTER`；其他值 → 422 |
+
+- **成功 `200`**
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": { "expires_in": 300, "cooldown_seconds": 60, "debug_code": null },
+  "request_id": "0193f0c2-...",
+  "server_time": "2026-11-01T17:30:00+08:00"
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `expires_in` | 验证码有效期 300 秒 |
+| `cooldown_seconds` | 同一手机号下次可发送的间隔 60 秒 |
+| `debug_code` | **仅 `APP_ENV=local` 时返回验证码明文**，其余环境恒为 `null`；前端不得展示 |
+
+- **业务规则**
+  1. 6 位数字，5 分钟有效，**单次使用**（校验成功即作废）。
+  2. 同一手机号 60 秒 1 条、每日 5 条；同一 IP 每小时 10 条。
+  3. 同一验证码连续输错 5 次即作废，需重新发送。
+  4. 已注册手机号**同样返回 200**（避免被用来枚举用户）；是否已注册在注册接口才暴露。
+  5. 服务端只存验证码哈希，不存明文；日志中验证码一律脱敏。
+
+- **错误**
+
+| HTTP | code | message | 场景 |
+|---|---|---|---|
+| 422 | 10001 | 参数校验失败 | 手机号格式错误 / 场景未开放 |
+| 429 | 10004 | 请求过于频繁，请稍后重试 | 60 秒冷却内、当日 5 条用完、IP 超限 |
+| 503 | 100004 | 依赖服务不可用 | 短信服务商故障（`Retry-After` 30） |
+
+---
+
+## 4 注册
+
+```
+POST /api/v1/auth/register
+```
+
+- **鉴权**：无
+- **请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `phone` | string | 是 | 11 位，`^1[3-9]\d{9}$` |
+| `code` | string | 是 | 6 位数字验证码 |
+| `password` | string | 是 | 8–64 位，**必须同时含字母与数字**，不得与手机号相同 |
+| `nickname` | string | 否 | 2–20 字符；不填则「同学_」+ 手机号后 4 位 |
+| `agree_terms` | bool | 是 | 必须为 `true`，否则 422（协议版本后续在用户表记录） |
+
+- **成功 `201`**，响应头 `Location: /api/v1/users/me`
+
+```json
+{
+  "code": 0,
+  "message": "created",
+  "data": {
+    "user": {
+      "id": "0193f0c2-8f4e-7c1a-9b2d-3e5f6a7b8c9d",
+      "phone": "138****1234",
+      "nickname": "同学_1234",
+      "avatar_url": null,
+      "status": "ACTIVE",
+      "created_at": "2026-11-01T17:30:00+08:00"
+    },
+    "tokens": {
+      "access_token": "eyJhbGciOiJIUzI1NiIs...",
+      "refresh_token": "eyJhbGciOiJIUzI1NiIs...",
+      "token_type": "Bearer",
+      "expires_in": 1800
+    }
+  },
+  "request_id": "0193f0c2-...",
+  "server_time": "2026-11-01T17:30:00+08:00"
+}
+```
+
+- **业务规则**
+  1. 注册成功**即登录**，直接下发 TokenPair，前端无需再调登录。
+  2. 验证码校验通过后立即作废；注册失败（如手机号已存在）不回滚验证码消耗，需重新获取——防止用错误请求反复试探验证码。
+  3. 手机号已注册 → `409 / 30001`（此处必须明确告知，否则用户无法理解失败原因；这是有意的存在性暴露）。
+  4. 密码以 **Argon2id** 哈希存储（memory 64 MB、iterations 3、parallelism 4），任何响应与日志不得出现明文或哈希。
+
+- **错误**
+
+| HTTP | code | message | 场景 |
+|---|---|---|---|
+| 409 | 30001 | 手机号或邮箱已被注册 | 手机号已存在 |
+| 422 | 20007 | 验证码错误或已过期 | 验证码不匹配 / 超 5 分钟 / 已使用 / 错误 5 次 |
+| 422 | 30004 | 密码不符合安全策略 | 长度不足、缺字母或数字、与手机号相同、命中弱口令 |
+| 422 | 10001 | 参数校验失败 | 手机号格式、`agree_terms=false`、未知字段 |
+| 429 | 10004 | 请求过于频繁，请稍后重试 | 同 IP 注册频率超限（3 次/小时） |
+
+---
+
+## 5 登录
+
+```
+POST /api/v1/auth/login
+```
+
+- **鉴权**：无
+- **请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `phone` | string | 是 | 已注册手机号，`^1[3-9]\d{9}$` |
+| `password` | string | 是 | 8–64 位 |
+
+- **成功 `200`**：`data.user`（AuthUser）+ `data.tokens`（TokenPair），结构同 §4
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "user": { "id": "0193...", "phone": "138****1234", "nickname": "同学_1234", "avatar_url": null, "status": "ACTIVE", "created_at": "2026-11-01T17:30:00+08:00" },
+    "tokens": { "access_token": "eyJ...", "refresh_token": "eyJ...", "token_type": "Bearer", "expires_in": 1800 }
+  },
+  "request_id": "0193f0c2-...",
+  "server_time": "2026-11-01T17:30:00+08:00"
+}
+```
+
+- **业务规则**
+  1. **账号不存在与密码错误返回完全相同的响应**：`401 / 20005`，message 固定「手机号或密码错误」。用户不存在时同样执行一次 Argon2 校验（dummy hash），避免响应时间差泄露账号存在性。
+  2. 账号被禁用 → `403 / 20006`「账号已被禁用」，可在登录阶段暴露（否则用户会持续重试）。
+  3. 已注销（`DEACTIVATED`）且在 30 天冷静期内 → 登录成功并自动恢复为 `ACTIVE`；超过 30 天 → `401 / 20005`（账号已物理删除）。
+  4. 登录失败计数：同一手机号连续失败 10 次锁定 15 分钟；同 IP 5 次/分钟。
+  5. 每次登录签发**新的**会话记录（refresh 的 `jti` 入库），不挤掉其他设备的会话。
+
+- **错误**
+
+| HTTP | code | message | 场景 |
+|---|---|---|---|
+| 401 | 20005 | 账号或密码错误 | 账号不存在或密码错误（文案一致） |
+| 403 | 20006 | 账号已被禁用 | `status=DISABLED` |
+| 422 | 10001 | 参数校验失败 | 手机号格式错误、密码长度不合法、未知字段 |
+| 429 | 20010 | 认证尝试次数过多，账号已临时锁定 | 同手机号 10 次失败 / 同 IP 5 次每分钟 |
+
+---
+
+## 6 刷新令牌
+
+```
+POST /api/v1/auth/refresh
+```
+
+- **鉴权**：无（凭 `refresh_token`）
+- **请求头**：`Content-Type: application/json`
+- **请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `refresh_token` | string | 是 | 登录/注册下发的刷新令牌 |
+
+- **成功 `200`**
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "access_token": "eyJ...",
+    "refresh_token": "eyJ...",
+    "token_type": "Bearer",
+    "expires_in": 1800
+  },
+  "request_id": "0193f0c2-...",
+  "server_time": "2026-11-01T17:30:00+08:00"
+}
+```
+
+- **轮换规则（必须实现，否则令牌可被无限重放）**
+  1. 每次刷新签发**新的** refresh_token，旧的在服务端标记为已使用。
+  2. **5 秒幂等窗口**：同一旧 refresh 在 5 秒内被重复提交（前端并发刷新、网络重试），返回**同一组**新令牌，不判为攻击。
+  3. 超过 5 秒再次使用已轮换的旧令牌 → 判定为令牌泄露，**撤销该用户全部会话**，返回 `401 / 20004`，前端必须跳转登录页。
+  4. 刷新时校验用户状态：已禁用 → `403 / 20006`；已注销 → `401 / 20004`。
+
+- **错误**
+
+| HTTP | code | message | 场景 |
+|---|---|---|---|
+| 401 | 20004 | 刷新令牌无效或已被撤销 | 过期、已登出、已轮换后复用 |
+| 401 | 20002 | 令牌无效 | 结构损坏 / `typ` 不是 `refresh` |
+| 403 | 20006 | 账号已被禁用 | 用户状态为 `DISABLED` |
+| 422 | 10001 | 参数校验失败 | 缺失 `refresh_token` |
+
+---
+
+## 7 退出登录
+
+```
+POST /api/v1/auth/logout
+```
+
+- **鉴权**：`Authorization` **可选**
+  - 携带有效 Bearer：同时吊销当前 access（加入短黑名单，直到其 `exp`）。
+  - 未携带或已过期：仅吊销 `refresh_token`，仍返回 200（用户必须能登出）。
+- **请求体**
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `refresh_token` | string | 是 | 当前会话的刷新令牌 |
+| `logout_all` | bool | 否 | `true` 时吊销该用户全部会话，默认 `false` |
+
+- **成功 `200`**
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": { "revoked_count": 1 },
+  "request_id": "0193f0c2-...",
+  "server_time": "..."
+}
+```
+
+- **业务规则**：幂等——对已撤销的 refresh 再次登出，返回 `200` 且 `revoked_count = 0`，不报错。
+- **错误**：`422/10001` 缺失 `refresh_token`。**不存在** 401 场景（登出不应因令牌过期而失败）。
+
+---
+
+## 8 限流与防刷（本节接口）
+
+| 接口 | 维度 | 限制 |
+|---|---|---|
+| `verification-codes` | 手机号 | 60 秒 1 条、5 条/天 |
+| `verification-codes` | IP | 10 条/小时 |
+| `register` | IP | 3 次/小时 |
+| `login` | IP | 5 次/分钟 |
+| `login` | 手机号 | 连续失败 10 次 → 锁 15 分钟（`20010`） |
+| `refresh` | 用户 | 30 次/小时 |
+| `logout` | 用户 | 30 次/小时 |
+
+超限响应附 `Retry-After`（秒）。
+
+## 9 安全要求（实现方必须满足）
+
+1. HTTPS 强制；本地除外。
+2. 密码 Argon2id；验证码只存哈希；两者都比较时使用常数时间比较。
+3. 登录失败文案统一，用户不存在时执行 dummy 校验，防时序侧信道。
+4. 令牌不进 URL、不进日志、不进前端埋点；日志中手机号脱敏为 `138****1234`。
+5. 注册与登录接口禁止被 CDN/代理缓存（`Cache-Control: no-store`）。
+6. 响应头附 `X-Content-Type-Options: nosniff`（全局中间件负责）。
+7. 前端存储建议：access 存**内存**；refresh 优先 `httpOnly + Secure + SameSite=Lax` Cookie。本契约因需兼容小程序/多端，采用 JSON 返回，Web 端若落 `localStorage`，必须配合严格 CSP 并对 XSS 做审计——这是已知风险，不是「可选项」。
+
+## 10 前端对接流程
+
+```
+首次进入
+  ├─ 有 refresh_token → POST /auth/refresh
+  │     ├─ 200 → 写入 access，进入首页
+  │     └─ 401/20004 → 清除本地令牌，跳登录页
+  └─ 无 → 登录/注册页
+
+注册
+  1. POST /auth/verification-codes  {phone, scene: "REGISTER"}
+  2. 60 秒倒计时（用返回的 cooldown_seconds）
+  3. POST /auth/register  → 201，直接拿 tokens，无需再登录
+
+登录
+  POST /auth/login → 200，写入 tokens
+
+运行期 401
+  → 单飞刷新（同一时刻只发一次 /auth/refresh，其余请求排队）
+  → 刷新成功：重放原请求，最多 1 次
+  → 刷新失败：清空状态 → 登录页
+```
+
+**必须注意**：多个请求同时 401 时只允许发一次 refresh，否则会触发轮换复用检测导致全端下线。
+
+## 11 幂等与并发说明
+
+- 注册：不做幂等键；重复提交同一手机号由唯一约束兜底，第二次返回 `409/30001`。
+- 登录：天然幂等（每次签发新会话，旧会话不失效）。
+- 刷新：见 §6 的 5 秒幂等窗口。
+- 登出：幂等，重复调用返回 `revoked_count: 0`。
+
+## 12 验收用例（交给 testAG）
+
+| ID | 场景 | 步骤 | 预期 |
+|---|---|---|---|
+| AUTH-01 | 注册成功 | 取码 → 注册（合规密码） | 201，返回 user + tokens，`phone` 脱敏 |
+| AUTH-02 | 注册重复手机号 | 同手机号再注册 | 409 / 30001 |
+| AUTH-03 | 验证码错误 | 注册时传错误验证码 | 422 / 20007 |
+| AUTH-04 | 验证码复用 | 用已成功的验证码再注册另一手机号 | 422 / 20007 |
+| AUTH-05 | 弱密码 | `12345678` / `abcdefgh` / 与手机号相同 | 422 / 30004 |
+| AUTH-06 | 未同意协议 | `agree_terms=false` | 422 / 10001 |
+| AUTH-07 | 登录成功 | 正确手机号 + 密码 | 200，tokens 完整 |
+| AUTH-08 | 密码错误 | 错误密码 | 401 / 20005，文案与「账号不存在」完全一致 |
+| AUTH-09 | 账号不存在 | 未注册手机号 | 401 / 20005，响应体与 AUTH-08 相同 |
+| AUTH-10 | 账号禁用 | 管理端置 DISABLED 后登录 | 403 / 20006 |
+| AUTH-11 | 连续失败锁定 | 连续 10 次错误密码 | 第 10 次后 429 / 20010 |
+| AUTH-12 | 刷新成功 | 用 refresh 换新令牌 | 200，新 refresh ≠ 旧 refresh |
+| AUTH-13 | 旧令牌复用 | 用已轮换的旧 refresh 再刷新（>5 秒） | 401 / 20004，且该用户全部会话失效 |
+| AUTH-14 | 并发刷新 | 5 秒内用同一 refresh 并发 3 次 | 3 次均 200，返回**同一组**新令牌 |
+| AUTH-15 | access 当 refresh | 用 access_token 调 refresh | 401 / 20002 |
+| AUTH-16 | 登出 | 携 Bearer + refresh 登出 | 200，`revoked_count=1`，旧 refresh 立即失效 |
+| AUTH-17 | 登出幂等 | 重复登出同一 refresh | 200，`revoked_count=0` |
+| AUTH-18 | 验证码冷却 | 60 秒内二次发送 | 429 / 10004 |
+| AUTH-19 | 手机号枚举 | 对未注册手机号请求验证码 | 200（与已注册完全一致） |
+| AUTH-20 | 字段严格性 | 请求体多传 `email` 字段 | 422 / 10001（未知字段拒绝） |
+
+## 13 实现前置依赖（非本契约内容，供排期参考）
+
+| 依赖 | 用途 |
+|---|---|
+| `users` 表 | id / phone(唯一) / password_hash / nickname / status / created_at / updated_at |
+| `user_sessions` 表 | jti / refresh_token_hash / user_id / created_at / expires_at / revoked_at / rotated_at / replaced_by |
+| 验证码存储 | Redis 或表：phone + scene + code_hash + attempts + expires_at |
+| 短信服务商 | 阿里云/腾讯云短信，需在 `app/core/config.py` 注入凭据（不进代码） |
+
+## 14 待确认
+
+| # | 问题 | 当前取向 |
+|---|---|---|
+| Q1 | 是否需要邮箱注册/找回密码 | 本轮不做，字段与接口均不预留 |
+| Q2 | 注册是否强制勾选《用户协议》《隐私政策》版本号 | 只校验 `agree_terms=true`，不记录版本 |
+| Q3 | 是否支持注销后 30 天内自动恢复 | 已写入规则（§5 规则 3），需产品确认 |
+| Q4 | 短信服务商选择 | 未定，影响 `503/100004` 的表现 |
+
+## 15 变更记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| v0.2 | 2026-11-01 | 从 01 草案中抽出登录注册 5 个接口，收敛为可实施版本；新增 5 秒刷新幂等窗口、`typ` 声明、20 条验收用例 |

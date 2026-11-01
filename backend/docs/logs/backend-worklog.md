@@ -1,0 +1,85 @@
+# 后端工作日志
+
+> 依据 AGENT.md「每次产出必须有日志记录，每条日志应表明产出内容、时间戳、产出者」。
+> 时区统一 Asia/Shanghai（UTC+8）。追加式记录，禁止修改历史条目。
+> 产出者命名：`backend-ai`（本工作区后端开发身份）。
+
+---
+
+## 2026-11-01 16:55 +08:00 — 上下文对齐
+
+- **产出者**：backend-ai
+- **产出内容**：无文件产出。通读 `AGENT.md` 与 `AGENT_PROMPT/` 全部 4 份角色 prompt，只读巡检 `backend/` 现状（`main.py` 7 行 hello world；无 `requirements.txt`；`.venv` 为 Python 3.13.9 + fastapi 0.162.0 手工装包；无 SQLAlchemy/Alembic/LangChain/pytest/ruff；目录非 git 仓库）。
+- **发现的歧义**：`AGENT_PROMPT/` 缺 backend 开发角色 prompt，且既有 4 个角色均声明“不改后端业务代码”。
+- **校验方式**：文件读取与 `pip list` 输出比对。
+
+## 2026-11-01 16:55 +08:00 — 人类决策确认（审计记录）
+
+| 决策 | 结论 | 确认方式 |
+|---|---|---|
+| D1 角色 | 本次会话口头授权 backend-ai 作为后端开发身份，不受 AGENT_PROMPT 缺位影响 | 人类在会话中明确选择 |
+| D2 本会话边界 | 允许写非代码文件；**不生成任何 `.py` 业务代码** | 人类在会话中明确选择 |
+| D3 数据库 | MVP 以 SQLite（`aiosqlite`）先行，MySQL 8.0 后续经 Alembic 迁移 | 人类在会话中明确选择 |
+
+## 2026-11-01 16:55 +08:00 — 依赖清单落地
+
+- **产出者**：backend-ai
+- **产出内容**：新建 [`backend/requirements.txt`](../requirements.txt)。按 FastAPI 官方工程习惯分区登记：Web 运行时、Pydantic/配置、持久化（SQLAlchemy 2.x 异步 + aiosqlite + Alembic）、LangChain、pytest 测试栈、ruff。版本经 `pip index versions` 于 2026-11-01 校验：sqlalchemy 2.1.6 / alembic 1.20.1 / aiosqlite 0.22.1 / langchain 1.4.7 / langchain-core 1.7.3 / pytest 9.2.0 / pytest-asyncio 1.4.1 / pytest-cov 7.1.0 / ruff 0.17.3。
+- **未落地项**：模型供应商 SDK 未登记（供应商未冻结）；`asyncmy` 以注释形式预留给阶段二 MySQL。
+- **校验方式**：`pip index versions` 逐一确认版本存在；文件按分区注释书写，可直接 `pip install -r`。
+
+## 2026-11-01 17:10 +08:00 — FastAPI 工程骨架
+
+- **产出者**：backend-ai
+- **产出内容**：新建 `app/` 包，共 6 个文件：
+  - `app/__init__.py`
+  - `app/main.py`（`FastAPI(title="Agent-Job-Search API", version="0.1.0")`，预留「路由注册区」注释块）
+  - `app/routers/__init__.py`、`app/schemas/__init__.py`、`app/core/__init__.py`、`app/utils/__init__.py`
+- **边界**：未添加任何端点、中间件、数据库或业务逻辑；`backend/main.py` 未改动。
+- **校验方式**：
+  1. 导入检查 `.venv\Scripts\python.exe -c "from app.main import app"` → `title=Agent-Job-Search API`、`version=0.1.0`、`routes=4`（均为 FastAPI 内置文档路由）。
+  2. 冒烟测试 `uvicorn app.main:app --port 8123` → `/openapi.json` 返回 HTTP 200（openapi 3.1.0，`paths` 为空，符合“无业务接口”）；`/docs` 返回 HTTP 200（1019 bytes）。
+  3. 测试后进程已回收，`Get-NetTCPConnection -LocalPort 8123` 确认无残留监听。
+- **遗留**：仓库根 `backend/main.py`（旧 hello world 入口）与新入口并存，形成双入口歧义，待人类确认删除或迁移。
+
+## 2026-11-01 17:12 +08:00 — 删除旧入口（人类指令：删除）
+
+- **产出者**：backend-ai
+- **指令来源**：人类对本会话「双入口待决问题」回复“删除”。
+- **删除前核对**：`Get-Item -LiteralPath D:\Agent-Job-Search\backend\main.py` → 120 bytes，LastWriteTime 2026-11-01 16:25。
+- **动作**：
+  1. 删除 `backend/main.py`。
+  2. 顺带清除 `backend/__pycache__/`（其中仅剩 `main.cpython-313.pyc` 陈旧字节码，已无对应源文件）。
+- **校验**：删除后 `Test-Path` 两者均为 `False`；`backend/` 顶层只剩 `.venv/`、`app/`、`docs/`、`requirements.txt`；重启冒烟 `uvicorn app.main:app --port 8124` → `/openapi.json` **HTTP 200**，`paths=[]`（仍无业务接口）。
+- **结论**：入口唯一，启动命令统一为 `uvicorn app.main:app --reload`（在 backend 目录下）。
+
+## 2026-11-01 17:36 +08:00 — 接口契约文档（用户端 + 管理端）
+
+- **产出者**：backend-ai
+- **产出内容**：新建 `backend/docs/api/` 四份文档：
+  1. `00-conventions.md`（19.7 KB）：统一信封、2xx/4xx/5xx 使用场景、10 组共 61 条业务错误码、JWT 鉴权与 RBAC、版本控制、限流配额表、校验规则、幂等、异步任务、纯 JSON 上传、日志追踪。
+  2. `01-user-api.md`（36.2 KB）：11 个数据模型 + 用户端 56 个接口（认证 6、资料 13、岗位缺口 6、报告 4、简历 9、学习 5、社区 11、通用 2）。
+  3. `02-admin-api.md`（25.8 KB）：RBAC 权限矩阵（3 角色 × 10 权限点）+ 8 个管理模型 + 管理端 39 个接口（认证 6、管理员 6、用户 5、岗位 8、审核 5、配置 3、审计 1、看板 5）。
+  4. `README.md`（11.2 KB）：全量 95 接口清单、对接流程、联调注意事项、`app/routers` 实现映射、待冻结决策 D1–D6。
+- **关键设计**：`code` 与 HTTP 状态码强一致（禁止 HTTP 200 + 业务失败）；用户令牌 30 min + 刷新令牌一次性轮换；管理端独立 `aud=admin`，权限点服务端按角色实时映射；生成类接口统一 202 + 幂等键；破坏性管理操作需 `X-Confirm-Token`；删除统一 204。
+- **校验方式**（脚本化比对，非目测）：
+  - 正则提取两份契约中的 `METHOD /api/v1...` → 用户端 56 条、管理端 39 条，各自无重复，两文档间无路径重叠。
+  - README 索引行 95 条，与细节文档逐条双向比对，无缺失、无多余。
+- **约束遵守**：未生成任何 `.py` 代码；未修改 `app/` 下已存在文件；契约状态标记为 `v1.0-draft（待产品经理冻结）`，符合 AGENT.md「未通过人工审计不擅自实施方案」。
+- **待确认**：README 中 D1–D6（注册方式、岗位数据来源、AI 供应商、社区是否做等级、管理员是否可查完整手机号、数据保留期限）。
+
+## 2026-11-01 17:43 +08:00 — 登录注册契约收敛（人类指令：本轮只做登录注册）
+
+- **产出者**：backend-ai
+- **指令来源**：人类「本轮对话只需要登陆注册的接口，先做登录注册的接口契约，其他暂时不管」。
+- **产出内容**：
+  1. 新增 `backend/docs/api/10-auth.md`（17.5 KB）：5 个接口的完整可开发契约——发送验证码、注册、登录、刷新令牌、退出登录；含请求头、请求体字段（类型/必填/约束）、成功响应示例、业务规则、错误码矩阵、限流、安全要求、前端对接流程、20 条验收用例。
+  2. 修改 `01-user-api.md` §2：加「本轮实施范围已收敛，冲突以 10-auth.md 为准」提示。
+  3. 修改 `README.md`：新增 `10-auth.md` 索引行、`实施进度` 表（登录注册 🟢 实施中 / 其余 51 + 管理端 39 ⚪ 草案）、变更记录 `v0.2-auth`。
+- **相对 01 草案的 5 处收敛**：登录改为 `phone+password`（去掉 `login_type`/`account`/验证码登录）；验证码场景仅 `REGISTER`；刷新令牌新增 **5 秒幂等窗口**（并发刷新不误判复用）；新增 `typ` 声明区分 access/refresh；登出允许不带 Bearer（access 过期也能登出）。
+- **校验方式**（脚本，非目测）：
+  - 提取 `METHOD /api/v1` → 5 条，与 §2 总览表一致。
+  - 错误表提取 11 个业务码 → 全部在 `00-conventions.md` 有定义，无未定义码。
+  - README 中 `10-auth.md` 链接与实施进度行均已写入。
+- **约束遵守**：未生成任何 `.py` 代码；未改动 `app/`；契约标记 `v0.2（auth only）`，待产品经理冻结。
+- **待确认**：Q1 邮箱注册/找回密码、Q2 协议版本记录、Q3 注销 30 天自动恢复、Q4 短信服务商选型。

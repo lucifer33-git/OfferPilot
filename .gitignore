@@ -1,0 +1,30 @@
+# --- Python 运行时 ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- 虚拟环境（体积大，不入库） ---
+.venv/
+venv/
+env/
+
+# --- 本地环境与密钥（严禁入库） ---
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+*.pem
+*.key
+
+# --- 运行时日志 ---
+*.log
+
+# --- 编辑器与系统 ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
