@@ -83,3 +83,20 @@
   - README 中 `10-auth.md` 链接与实施进度行均已写入。
 - **约束遵守**：未生成任何 `.py` 代码；未改动 `app/`；契约标记 `v0.2（auth only）`，待产品经理冻结。
 - **待确认**：Q1 邮箱注册/找回密码、Q2 协议版本记录、Q3 注销 30 天自动恢复、Q4 短信服务商选型。
+
+## 2026-11-01 20:54 +08:00 — 初始化 Git 仓库并推送 Gitee（人类指令）
+
+- **产出者**：backend-ai
+- **指令来源**：人类要求将工作区整体推送到 `gitee.com/lucy33_admin/offer-pilot` 的 `Ver.Wang` 分支。
+- **凭据处理（安全约束）**：令牌仅在单条命令的进程内通过 `http.extraHeader` 传递，**未写入任何文件、未写入 `.git/config`、未配置 credential helper、命令输出已脱敏**；推送后核验 `.git/` 内无 `Authorization`/令牌残留。仓库 remote 为不含凭据的裸地址。
+- **执行步骤**：
+  1. 新建 `.gitignore`（排除 `.venv/`、`__pycache__/`、`.env*`、`*.db`、`*.log` 等）与 `.gitattributes`（统一 LF）。
+  2. `git init -b Ver.Wang`，提交 `1f8b1ba`「chore: 初始化项目骨架与接口契约」，共 20 个文件；`.venv` 与字节码未入库。
+  3. 探测远端：`Ver.Wang` 已存在（`0cedf8b first commit`，仅含 `README.md`），故**未强推**，改用 `git rebase origin/Ver.Wang` 叠加，保持线性历史。
+  4. `git push -u origin Ver.Wang`：`0cedf8b..1f8b1ba` 快进推送成功。
+- **校验**：
+  - 远端 `origin/Ver.Wang` HEAD = `1f8b1ba9962f2acc95e9157ac9fc8778953acee3`，与本地一致。
+  - 远端树 21 个文件（含原有 `README.md`），本地/远端一致；`.venv`/`__pycache__` 命中数 **0**。
+  - `.git/config` 仅含裸 remote URL 与分支跟踪信息；仓库级 `credential.helper` 未写入。
+- **提交身份**：`Agent Job Search Bot <bot@agent-job-search.local>`，未冒用 Gitee 账号，避免错误归属。
+- **提醒**：令牌已在对话中出现，建议立即在 Gitee 后台轮换，并核对该令牌权限范围。
