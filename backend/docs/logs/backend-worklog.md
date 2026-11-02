@@ -100,3 +100,31 @@
   - `.git/config` 仅含裸 remote URL 与分支跟踪信息；仓库级 `credential.helper` 未写入。
 - **提交身份**：`Agent Job Search Bot <bot@agent-job-search.local>`，未冒用 Gitee 账号，避免错误归属。
 - **提醒**：令牌已在对话中出现，建议立即在 Gitee 后台轮换，并核对该令牌权限范围。
+
+## 2026-11-02 20:05 +08:00 — 登录注册接口实现
+
+- **产出者**：backend-ai
+- **指令来源**：人类「确认后端 FastAPI 工程已经搭建完毕，然后开始开发后端登录 api 接口」。
+- **工程确认**：`app/` 6 个模块可导入、4 条内置路由、工作区干净；缺 SQLAlchemy/Alembic/JWT/Argon2/pytest，先补依赖。
+- **依赖变更**：`requirements.txt` 新增 `pyjwt==2.15.1`、`argon2-cffi==25.1.0`（版本经 `pip index versions` 核对）；`pip install -r` 成功，`greenlet 3.5.6` 有 py3.13 wheel，未降级解释器。
+- **新增代码（17 个文件）**：
+  - `app/core/{config,errors,security,rate_limit}.py`
+  - `app/db/{__init__,base,session}.py`
+  - `app/models/{__init__,user,user_session,verification_code}.py`
+  - `app/schemas/auth.py`、`app/services/{__init__,auth,verification}.py`
+  - `app/routers/auth.py`、`app/utils/{context,masking}.py`
+  - `tests/{conftest,test_auth}.py`、`pyproject.toml`、`.env.example`
+- **修改**：`app/main.py`（中间件、异常处理、路由挂载、lifespan 建表）。
+- **关键实现**：
+  1. 统一信封与错误码：HTTP 2xx ⟺ `code=0`；校验失败返回 `data.errors[]`（字段路径 + 机器码 + 中文文案）。
+  2. Argon2id（m=64MB, t=3, p=4）；账号不存在也执行一次 dummy 校验，抹平时序差异。
+  3. 刷新令牌轮换：`user_sessions` 记录 jti/issued_at/rotated_at/replaced_by；同 `issued_at` + 同 jti 的 HS256 签发是确定性的，**5 秒宽限期内重放返回同一组令牌**，超窗复用撤销全部会话。
+  4. 验证码：只存 SHA-256，60 秒冷却、5 条/日、错 5 次作废、单次使用；local 环境经 `debug_code` 回显。
+  5. 限流与锁定：进程内滑动窗口（IP 维度）+ 手机号连续失败 10 次锁 15 分钟。
+- **修复缺陷**：`naive datetime.timestamp()` 会按本地时区（+08:00）解释，导致 access 令牌 `iat` 偏移 8 小时、签发即过期（refresh 寿命 7 天所以未暴露）。改为 `_to_epoch()` 显式按 UTC 换算，用例「access 当 refresh 用 → 401/20002」暴露并覆盖该问题。
+- **验证**：
+  1. `pytest -q` → **18 passed**（注册/重复、验证码错误与复用、弱密码、协议未勾选、未知字段、登录成功/失败文案一致/禁用/锁定、刷新轮换/宽限期/超窗复用、类型混用、登出幂等、logout_all、信封与 request_id）。
+  2. `ruff check app tests` → **All checks passed**（配置 `pyproject.toml`，routers 允许 B008）。
+  3. 真实 uvicorn 冒烟（独立临时库，10 项）：验证码 200；注册 201 且手机号脱敏；登录 200；刷新轮换 True；宽限期重放同组 True；登出 revoked=1；登出后刷新 401/20004；错误密码 401/20005；access 当 refresh 401/20002；缺字段 422/10001。
+- **已知偏差**：见 `docs/api/10-auth.md` §16（access 黑名单未做、限流为进程内、无真实短信网关、未接 Alembic、users 表仅认证字段）。
+- **提交**：本地提交，**未推送** Gitee，等人类确认后再 push。

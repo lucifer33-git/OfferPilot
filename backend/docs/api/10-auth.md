@@ -1,6 +1,7 @@
 # 10 · 登录注册接口契约（本轮实施范围）
 
 > 契约版本：**v0.2（auth only）** · 2026-11-01 · 产出者：backend-ai
+> 实现状态：**🟢 已实现（2026-11-02）** · 代码 `app/routers/auth.py`、`app/services/auth.py`、`app/core/security.py` · 测试 `tests/test_auth.py`（18 例全绿）
 > 依赖：[00-conventions.md](./00-conventions.md) 的信封、错误码、限流、校验规则。
 > **本轮只实现 5 个接口**：发送验证码、注册、登录、刷新令牌、退出登录。其余接口（资料、岗位、报告、简历、学习、社区、管理端）在 `01-user-api.md` / `02-admin-api.md` 中仍是草案，**未进入实施**。
 
@@ -411,3 +412,26 @@ POST /api/v1/auth/logout
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | v0.2 | 2026-11-01 | 从 01 草案中抽出登录注册 5 个接口，收敛为可实施版本；新增 5 秒刷新幂等窗口、`typ` 声明、20 条验收用例 |
+
+## 16 实现状态与已知偏差（2026-11-02）
+
+实现文件：`app/routers/auth.py`（路由）、`app/services/auth.py`（注册/登录/刷新/登出）、`app/services/verification.py`（验证码）、`app/core/{config,errors,security,rate_limit}.py`、`app/models/*`、`app/db/*`、`tests/test_auth.py`。
+
+已实现与契约一致的部分：
+
+- 5 个接口全部落地，状态码与业务码符合 §3–§7。
+- 注册即登录；手机号脱敏；未知字段拒绝；`agree_terms` 强制。
+- 登录失败文案统一 + dummy Argon2 校验（防时序枚举）；连续 10 次失败锁定 15 分钟。
+- 刷新令牌轮换、5 秒幂等窗口、超窗复用触发全端下线。
+- 登出幂等（重复登出返回 `revoked_count: 0`）。
+
+已知偏差（有意为之，后续迭代处理）：
+
+| # | 偏差 | 原因 / 影响 |
+|---|---|---|
+| 1 | 登出不吊销 access 令牌 | 未做 access 黑名单；当前没有受保护接口，access 影响面为零。资料类接口上线前必须补 |
+| 2 | 限流为**进程内内存**实现 | 单实例可用；多实例部署时限额会按实例数放大，需迁 Redis |
+| 3 | 验证码无真实短信网关 | `APP_ENV=local` 时通过 `debug_code` 回显；生产需接服务商并把 `SMS_DEBUG_MODE=false` |
+| 4 | 建表用 `metadata.create_all` | 尚未接 Alembic；多人协作前必须改为迁移脚本（`alembic` 已在依赖中） |
+| 5 | `users` 表仅含认证所需字段 | 专业/项目/技能等资料字段留给资料模块迭代 |
+| 6 | 登录锁定计数为进程内 | 与 #2 同源；重启后计数清零 |
