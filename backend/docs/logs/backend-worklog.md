@@ -128,3 +128,14 @@
   3. 真实 uvicorn 冒烟（独立临时库，10 项）：验证码 200；注册 201 且手机号脱敏；登录 200；刷新轮换 True；宽限期重放同组 True；登出 revoked=1；登出后刷新 401/20004；错误密码 401/20005；access 当 refresh 401/20002；缺字段 422/10001。
 - **已知偏差**：见 `docs/api/10-auth.md` §16（access 黑名单未做、限流为进程内、无真实短信网关、未接 Alembic、users 表仅认证字段）。
 - **提交**：本地提交，**未推送** Gitee，等人类确认后再 push。
+
+## 2026-11-02 20:18 +08:00 — 推送认证实现到 Gitee（人类指令）
+
+- **产出者**：backend-ai
+- **指令来源**：人类「把项目推到 Ver.Wang 上」。
+- **推送前检查**：
+  1. `git fetch origin Ver.Wang` → 远端 `cc2f456`，本地 `b9c4e3d`，`ahead/behind = 1/0`；
+  2. `git merge-base --is-ancestor origin/Ver.Wang HEAD` → 通过，**可快进，无需强推**。
+- **凭据处理**：沿用 `oauth2:<token>` + `http.extraHeader` 方式，令牌不进 `.git/config`、不落文件、输出脱敏；remote 仍为裸 URL。
+- **推送内容**：`b9c4e3d`（认证实现，27 文件）+ 本日志提交，快进叠加在 `cc2f456` 之上。
+- **校验**：推送后 `git rev-parse` 本地与 `origin/Ver.Wang` 一致，`ahead/behind = 0/0`；远端树包含 `backend/app/**`、`tests/**`、`docs/api/10-auth.md`；`.venv`、`*.db`、`.env` 均未入库。
