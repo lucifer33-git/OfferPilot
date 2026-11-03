@@ -36,6 +36,14 @@ def _client_agent(request: Request) -> str | None:
     return agent[:255] if agent else None
 
 
+def _bearer_token(request: Request) -> str | None:
+    """从 Authorization 头取 access 令牌；缺失或格式不符时返回 None（登出不强制）。"""
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
 def _enforce(limiter, key: str, *, limit: int, window_seconds: int) -> None:
     retry_after = limiter.check(key, limit=limit, window_seconds=window_seconds)
     if retry_after is not None:
@@ -111,8 +119,11 @@ async def refresh(payload: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/logout", summary="退出登录")
-async def logout(payload: LogoutRequest, db: AsyncSession = Depends(get_db)):
+async def logout(payload: LogoutRequest, request: Request, db: AsyncSession = Depends(get_db)):
     revoked_count = await auth_service.logout(
-        db, payload.refresh_token, logout_all=payload.logout_all
+        db,
+        payload.refresh_token,
+        logout_all=payload.logout_all,
+        access_token=_bearer_token(request),
     )
     return success({"revoked_count": revoked_count})

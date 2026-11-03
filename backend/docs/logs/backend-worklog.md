@@ -139,3 +139,27 @@
 - **凭据处理**：沿用 `oauth2:<token>` + `http.extraHeader` 方式，令牌不进 `.git/config`、不落文件、输出脱敏；remote 仍为裸 URL。
 - **推送内容**：`b9c4e3d`（认证实现，27 文件）+ 本日志提交，快进叠加在 `cc2f456` 之上。
 - **校验**：推送后 `git rev-parse` 本地与 `origin/Ver.Wang` 一致，`ahead/behind = 0/0`；远端树包含 `backend/app/**`、`tests/**`、`docs/api/10-auth.md`；`.venv`、`*.db`、`.env` 均未入库。
+
+## 2026-11-03 16:46 +08:00 — 接入 JWT 鉴权体系
+
+- **产出者**：backend-ai
+- **指令来源**：人类「在现有登录接口基础上，接入 JWT 认证体系」。
+- **新增**：
+  1. `app/dependencies/auth.py`：`get_current_user` 依赖（`HTTPBearer(auto_error=False)`，缺令牌统一抛业务异常而非 FastAPI 默认 403）。
+  2. `app/routers/users.py`：`GET /api/v1/users/me`，作为鉴权链路的第一个落点。
+  3. `tests/test_protected.py`：10 个用例。
+- **修改**：
+  - `app/services/auth.py`：新增 `authenticate_access_token()`（校验 `typ=access` → 查会话 → 查用户），`logout()` 增加 `access_token` 参数。
+  - `app/routers/auth.py`：登出时从 `Authorization` 头解析 Bearer（缺失不报错）。
+  - `app/models/user_session.py`：`access_jti` 加唯一索引，作为 access 撤销依据。
+  - `app/main.py`：挂载 users 路由。
+  - `pyproject.toml`：`app/dependencies/*.py` 允许 B008（FastAPI 依赖注入惯例）。
+- **设计决策**：
+  1. **access 与会话绑定**：不再引入独立黑名单表，登出撤销会话即让 access 立即失效（`20002`）。
+  2. 契约 §7 由「不带 Bearer 时只吊销 refresh」修订为「**会话级撤销**」：撤销会话后 refresh 与 access 同时失效。理由：让 access 在登出后继续有效 30 分钟是安全缺陷而非特性。已有用例 `test_logout_revokes_session_even_without_bearer` 固化该行为。
+  3. 错误码映射：缺令牌 `20001`（附 `WWW-Authenticate`）、无效/类型不符/已撤销 `20002`、过期 `20003`、禁用 `20006`。
+- **验证**：
+  1. `pytest -q` → **28 passed**（原 18 + 新增 10）。
+  2. `ruff check app tests` → **All checks passed**。
+  3. 真实 uvicorn 冒烟 6 项：有效令牌 200（`139****5678`）；无令牌 401/20001 且带 `WWW-Authenticate`；refresh 当 access 401/20002；登出 200 `revoked=1`；登出后原 access 401/20002；openapi 含 `/api/v1/users/me`。
+- **已知边界**：刷新轮换后旧 access 在 30 分钟有效期内仍可用（标准行为，会话未撤销）；暂无角色/权限点（管理端接入时再加 `require_roles`）。

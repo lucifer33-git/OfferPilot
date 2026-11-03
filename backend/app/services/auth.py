@@ -226,8 +226,41 @@ async def refresh(db: AsyncSession, token: str) -> TokenPair:
     return _tokens_for_session(successor, user_id)
 
 
-async def logout(db: AsyncSession, token: str, *, logout_all: bool = False) -> int:
-    """登出：幂等。令牌无效或已过期时同样返回 0，不阻断用户。"""
+async def authenticate_access_token(db: AsyncSession, token: str) -> User:
+    """校验 access 令牌并返回用户。
+
+    access 令牌与会话绑定（`user_sessions.access_jti`），因此登出 / 撤销会话后
+    令牌立即失效，不需要额外的黑名单表。
+    """
+    payload = decode_token(token, "access", expired_code=20003, invalid_code=20002)
+    jti = str(payload["jti"])
+    user_id = str(payload["sub"])
+
+    session = await db.scalar(select(UserSession).where(UserSession.access_jti == jti))
+    if session is None or session.revoked_at is not None or session.user_id != user_id:
+        raise ApiError(20002)
+    if session.expires_at <= utcnow():
+        raise ApiError(20003)
+
+    user = await db.get(User, user_id)
+    if user is None or user.status == UserStatus.DEACTIVATED:
+        raise ApiError(20002)
+    if user.status == UserStatus.DISABLED:
+        raise ApiError(20006)
+    return user
+
+
+async def logout(
+    db: AsyncSession,
+    token: str,
+    *,
+    logout_all: bool = False,
+    access_token: str | None = None,
+) -> int:
+    """登出：幂等。令牌无效或已过期时同样返回 0，不阻断用户。
+
+    携带 access_token 时同时撤销其所属会话，使该 access 立即失效。
+    """
     try:
         payload = decode_token(token, "refresh", expired_code=20004)
     except ApiError:
@@ -239,9 +272,28 @@ async def logout(db: AsyncSession, token: str, *, logout_all: bool = False) -> i
 
     session = await db.scalar(select(UserSession).where(UserSession.jti == jti))
     revoked = 0
+    revoked_ids: set[str] = set()
     if session is not None and session.revoked_at is None:
         session.revoked_at = now
         revoked = 1
+        revoked_ids.add(session.id)
+
+    if access_token:
+        try:
+            access_payload = decode_token(access_token, "access", expired_code=20003)
+        except ApiError:
+            access_payload = None
+        if access_payload is not None:
+            access_session = await db.scalar(
+                select(UserSession).where(UserSession.access_jti == str(access_payload["jti"]))
+            )
+            if (
+                access_session is not None
+                and access_session.revoked_at is None
+                and access_session.id not in revoked_ids
+            ):
+                access_session.revoked_at = now
+                revoked += 1
 
     if logout_all:
         result = await db.execute(

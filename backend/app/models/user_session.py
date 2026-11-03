@@ -25,8 +25,9 @@ class UserSession(Base):
     )
     # 刷新令牌的 jti（旧记录在轮换后保留，用于复用检测）
     jti: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
-    # 与该会话配套下发的 access 令牌 jti，保证宽限期内可重新生成同一组令牌
-    access_jti: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 与该会话配套下发的 access 令牌 jti，保证宽限期内可重新生成同一组令牌，
+    # 同时作为 access 令牌的撤销依据（无需独立黑名单表）
+    access_jti: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     issued_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

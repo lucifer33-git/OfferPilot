@@ -282,8 +282,8 @@ POST /api/v1/auth/logout
 ```
 
 - **鉴权**：`Authorization` **可选**
-  - 携带有效 Bearer：同时吊销当前 access（加入短黑名单，直到其 `exp`）。
-  - 未携带或已过期：仅吊销 `refresh_token`，仍返回 200（用户必须能登出）。
+  - 登出按**会话**撤销：会话一旦撤销，其 refresh 与 access 同时失效（access 与会话通过 `access_jti` 绑定，无需独立黑名单表）。
+  - 携带有效 Bearer：额外校验并撤销该 access 所属会话；未携带或已过期也照常撤销 refresh 所属会话，仍返回 200（用户必须能登出）。
 - **请求体**
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -429,7 +429,7 @@ POST /api/v1/auth/logout
 
 | # | 偏差 | 原因 / 影响 |
 |---|---|---|
-| 1 | 登出不吊销 access 令牌 | 未做 access 黑名单；当前没有受保护接口，access 影响面为零。资料类接口上线前必须补 |
+| 1 | ~~登出不吊销 access 令牌~~ **已在 2026-11-03 修复** | access 与会话绑定（`user_sessions.access_jti`），登出 / 撤销会话后立即失效，无需独立黑名单表；受保护接口上线时一并完成 |
 | 2 | 限流为**进程内内存**实现 | 单实例可用；多实例部署时限额会按实例数放大，需迁 Redis |
 | 3 | 验证码无真实短信网关 | `APP_ENV=local` 时通过 `debug_code` 回显；生产需接服务商并把 `SMS_DEBUG_MODE=false` |
 | 4 | 建表用 `metadata.create_all` | 尚未接 Alembic；多人协作前必须改为迁移脚本（`alembic` 已在依赖中） |

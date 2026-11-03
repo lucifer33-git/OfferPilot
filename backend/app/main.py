@@ -16,7 +16,7 @@ from fastapi import FastAPI, Request
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.db.session import dispose_db, init_db
-from app.routers import auth
+from app.routers import auth, users
 from app.utils.context import set_request_id
 
 AUTH_PATH_PREFIX = f"{settings.api_v1_prefix}/auth"
@@ -55,5 +55,6 @@ async def request_context(request: Request, call_next):
 
 # ---------------------------------------------------------------- 路由注册区
 app.include_router(auth.router, prefix=settings.api_v1_prefix)
+app.include_router(users.router, prefix=settings.api_v1_prefix)
 # 后续按资源新增 `app/routers/<resource>.py` 后，在此统一挂载。
 # ------------------------------------------------------------- 路由注册区结束
