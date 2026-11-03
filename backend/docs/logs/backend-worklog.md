@@ -163,3 +163,12 @@
   2. `ruff check app tests` → **All checks passed**。
   3. 真实 uvicorn 冒烟 6 项：有效令牌 200（`139****5678`）；无令牌 401/20001 且带 `WWW-Authenticate`；refresh 当 access 401/20002；登出 200 `revoked=1`；登出后原 access 401/20002；openapi 含 `/api/v1/users/me`。
 - **已知边界**：刷新轮换后旧 access 在 30 分钟有效期内仍可用（标准行为，会话未撤销）；暂无角色/权限点（管理端接入时再加 `require_roles`）。
+
+## 2026-11-03 20:05 +08:00 — 推送 JWT 鉴权到 Gitee（人类指令）
+
+- **产出者**：backend-ai
+- **指令来源**：人类「推到 Ver.Wang」。
+- **推送前检查**：`fetch` → 远端 `822b36f`、本地 `8ae71e0`，`ahead/behind = 1/0`；`merge-base --is-ancestor` 通过，**可快进**。
+- **凭据处理**：沿用 `oauth2:<token>` + `http.extraHeader`，令牌不落文件、不进 `.git/config`、输出脱敏。
+- **推送内容**：`8ae71e0`（JWT 鉴权，13 文件：`dependencies/auth.py`、`routers/users.py`、`tests/test_protected.py` 等）+ 本日志提交。
+- **校验**：推送后本地与 `origin/Ver.Wang` 哈希一致、`ahead/behind = 0/0`；远端 47 个文件，新增 4 个源文件；`.env`/`*.db`/`.venv` 命中 0。
