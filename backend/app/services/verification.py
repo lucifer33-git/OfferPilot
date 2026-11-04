@@ -53,8 +53,14 @@ async def issue_code(db: AsyncSession, *, phone: str, scene: str) -> str:
     return code
 
 
-async def consume_code(db: AsyncSession, *, phone: str, scene: str, code: str) -> None:
-    """校验并作废验证码；失败时累计尝试次数，超过 5 次直接作废。"""
+async def consume_code(
+    db: AsyncSession, *, phone: str, scene: str, code: str, commit: bool = True
+) -> None:
+    """校验并作废验证码；失败时累计尝试次数，超过 5 次直接作废。
+
+    `commit=False` 供注册等业务在同一事务内调用：业务写失败回滚时验证码一并恢复，
+    避免「业务校验未通过却把验证码烧掉」。
+    """
     now = utcnow()
     record = await db.scalar(
         select(VerificationCode)
@@ -82,4 +88,5 @@ async def consume_code(db: AsyncSession, *, phone: str, scene: str, code: str) -
         raise ApiError(20007)
 
     record.consumed_at = now
-    await db.commit()
+    if commit:
+        await db.commit()

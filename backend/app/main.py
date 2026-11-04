@@ -12,11 +12,23 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.db.session import dispose_db, init_db
-from app.routers import auth, users
+from app.routers import (
+    ai,
+    auth,
+    dashboard,
+    health,
+    jobs,
+    messages,
+    reports,
+    resumes,
+    study_plans,
+    users,
+)
 from app.utils.context import set_request_id
 
 AUTH_PATH_PREFIX = f"{settings.api_v1_prefix}/auth"
@@ -24,7 +36,11 @@ AUTH_PATH_PREFIX = f"{settings.api_v1_prefix}/auth"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    await init_db()
+    # 启动期配置自检：生产禁止 SQLite、禁止空 CORS 白名单等，缺失即拒绝启动
+    settings.validate_runtime()
+    # 生产库结构只由 Alembic 管理；本地/测试才允许自动建表
+    if settings.app_env != "production":
+        await init_db()
     yield
     await dispose_db()
 
@@ -53,8 +69,32 @@ async def request_context(request: Request, call_next):
     return response
 
 
+# CORS 后注册即位于最外层，异常响应同样能带上跨域头；未配置白名单则不注册
+_CORS_ORIGINS = settings.cors_origin_list
+if _CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_CORS_ORIGINS,
+        allow_credentials=settings.cors_allow_credentials,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["X-Request-Id", "X-API-Version"],
+    )
+
+
 # ---------------------------------------------------------------- 路由注册区
 app.include_router(auth.router, prefix=settings.api_v1_prefix)
 app.include_router(users.router, prefix=settings.api_v1_prefix)
+app.include_router(ai.router, prefix=settings.api_v1_prefix)
+app.include_router(jobs.router, prefix=settings.api_v1_prefix)
+app.include_router(jobs.company_router, prefix=settings.api_v1_prefix)
+app.include_router(dashboard.router, prefix=settings.api_v1_prefix)
+app.include_router(study_plans.router, prefix=settings.api_v1_prefix)
+app.include_router(reports.router, prefix=settings.api_v1_prefix)
+app.include_router(resumes.router, prefix=settings.api_v1_prefix)
+app.include_router(messages.router, prefix=settings.api_v1_prefix)
+app.include_router(health.router, prefix=settings.api_v1_prefix)
+# 根路径探针：/healthz（云平台/容器默认探测路径）
+app.include_router(health.router)
 # 后续按资源新增 `app/routers/<resource>.py` 后，在此统一挂载。
 # ------------------------------------------------------------- 路由注册区结束

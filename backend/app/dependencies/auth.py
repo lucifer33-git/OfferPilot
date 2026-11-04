@@ -5,11 +5,14 @@
 - 令牌无效 / 类型不符 / 会话已撤销 → 401 / 20002；
 - 令牌过期 → 401 / 20003；
 - 账号被禁用 → 403 / 20006。
+
+另提供 `get_current_user_optional`：访客可读接口用，缺令牌返回 None，
+但只要携带了 Authorization 就必须校验通过（避免用坏令牌绕过登录态）。
 """
 
 from __future__ import annotations
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,3 +37,19 @@ async def get_current_user(
     if credentials is None or not credentials.credentials.strip():
         raise _unauthorized()
     return await authenticate_access_token(db, credentials.credentials)
+
+
+async def get_current_user_optional(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """可选鉴权：未携带 Authorization 返回 None；携带则必须有效。"""
+    if credentials is None:
+        if request.headers.get("Authorization"):
+            raise _unauthorized()
+        return None
+    if not credentials.credentials.strip():
+        raise _unauthorized()
+    return await authenticate_access_token(db, credentials.credentials)
+

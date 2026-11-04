@@ -22,13 +22,19 @@ from app.schemas.auth import (
 )
 from app.services import auth as auth_service
 from app.services import verification as verification_service
+from app.utils.net import resolve_client_ip
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 
 
 def _client_ip(request: Request) -> str:
+    """限流用的客户端地址；仅当对端在可信代理列表内时才读取 X-Forwarded-For。"""
     client = request.client
-    return client.host if client else "unknown"
+    return resolve_client_ip(
+        client.host if client else None,
+        request.headers.get("X-Forwarded-For"),
+        settings.trusted_proxy_set,
+    )
 
 
 def _client_agent(request: Request) -> str | None:

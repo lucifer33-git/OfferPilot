@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import String
+from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -14,6 +14,14 @@ class UserStatus:
     ACTIVE = "ACTIVE"
     DISABLED = "DISABLED"
     DEACTIVATED = "DEACTIVATED"
+
+
+class EntitlementType:
+    """额度类型：只做简单计数，不做积分流水 / 充值 / 套餐（MVP 口径）。"""
+
+    STANDARD = "STANDARD"
+    SUFE_FREE = "SUFE_FREE"
+    UNLIMITED = "UNLIMITED"
 
 
 class User(TimestampMixin, Base):
@@ -29,3 +37,9 @@ class User(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(16), default=UserStatus.ACTIVE, index=True, nullable=False
     )
+    # 上财学生第一批用户，享有免费额度；演示账号为 UNLIMITED
+    entitlement_type: Mapped[str] = mapped_column(
+        String(16), default=EntitlementType.STANDARD, nullable=False
+    )
+    # 剩余次数；NULL 表示不限。扣减必须是原子 UPDATE，禁止读-改-写
+    quota_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)

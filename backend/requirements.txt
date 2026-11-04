@@ -18,10 +18,14 @@ pydantic==2.14.2
 pydantic-settings==2.16.2
 python-multipart==0.0.33
 
-# --- 持久化（MVP：SQLite 异步）--------------------------------------
+# --- 持久化（本地 SQLite / 生产 MySQL 8.0）---------------------------
 sqlalchemy[asyncio]==2.1.6
 aiosqlite==0.22.1
 alembic==1.20.1
+# 生产云数据库为 MySQL：异步驱动 + 纯 Python 协议实现
+aiomysql==0.3.2
+pymysql==1.2.3
+# 若 MySQL 8 使用 caching_sha2_password，需额外安装 cryptography（未在本期启用）
 
 # --- 认证与密码安全 --------------------------------------------------
 # JWT 签发与校验；密码使用 Argon2id（见 docs/api/10-auth.md §9）
@@ -31,7 +35,9 @@ argon2-cffi==25.1.0
 # --- AI 编排 ---------------------------------------------------------
 langchain==1.4.7
 langchain-core==1.7.3
-# 模型供应商 SDK 待产品经理冻结供应商后再加入（不要提前装）。
+# BYOK：用户模型密钥的对称加密（Fernet）与指纹去重；密钥由 AI_CONFIG_ENCRYPTION_KEY 注入
+cryptography==50.0.2
+# 模型调用统一走 OpenAI 兼容 HTTP（httpx 已在上方测试区登记），不装供应商 SDK。
 
 # --- 测试（AGENT_PROMPT/testAG.md：Python 一律 pytest）---------------
 pytest==9.2.0
@@ -42,6 +48,5 @@ httpx==0.28.1
 # --- 代码风格与静态检查 ----------------------------------------------
 ruff==0.17.3
 
-# --- 阶段二：MySQL 8.0 迁移时启用 ------------------------------------
-# 启用前需先有 MySQL 实例与迁移脚本，禁止在本阶段提前安装。
-# asyncmy==0.2.17
+# --- 阶段二：MySQL 8.0 迁移 -------------------------------------------------
+# 已在上面启用 aiomysql + pymysql；切换见 backend/docs/database-migrations.md

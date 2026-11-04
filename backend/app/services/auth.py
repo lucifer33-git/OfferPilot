@@ -98,21 +98,30 @@ async def _open_session(db: AsyncSession, *, user_id: str, user_agent: str | Non
 async def register(
     db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
 ) -> tuple[AuthUser, TokenPair]:
-    await verification_service.consume_code(
-        db, phone=payload.phone, scene=verification_service.SCENE_REGISTER, code=payload.code
-    )
-
+    # 先做无副作用的校验，避免密码不合规 / 手机号已注册时把验证码提前烧掉
     existing = await db.scalar(select(User.id).where(User.phone == payload.phone))
     if existing is not None:
         raise ApiError(30001)
 
     validate_password_policy(payload.password, payload.phone)
 
+    # 验证码与用户创建处于同一事务：后续写失败会回滚，验证码随之恢复可用
+    await verification_service.consume_code(
+        db,
+        phone=payload.phone,
+        scene=verification_service.SCENE_REGISTER,
+        code=payload.code,
+        commit=False,
+    )
+
     user = User(
         phone=payload.phone,
         password_hash=hash_password(payload.password),
         nickname=payload.nickname or _default_nickname(payload.phone),
         status=UserStatus.ACTIVE,
+        # MVP 额度：新用户给固定次数；上财用户由运营改 SUFE_FREE（TODO：接入学校认证）
+        entitlement_type=settings.default_entitlement_type,
+        quota_remaining=settings.default_quota_remaining,
     )
     db.add(user)
     try:
