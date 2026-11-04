@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>求职报告 · 求职小助手</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="navbar__inner">
+      <a class="brand" href="index.html">求职小助手</a>
+      <div class="navbar__links">
+        <a href="search.html">岗位雷达</a>
+        <a class="active" href="report.html">求职报告</a>
+        <a href="resume.html">简历工坊</a>
+        <a href="learn.html">学习路径</a>
+        <a href="community.html">交流社区</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <header class="hero">
+      <h1 class="hero__title">我的求职报告</h1>
+      <p class="hero__subtitle">基于你的专业、项目经验与市场缺口数据生成 · 2026 年 11 月版</p>
+    </header>
+
+    <section class="section">
+      <div class="grid grid--3">
+        <div class="card card--pad-lg">
+          <p class="metric__num">82</p>
+          <p class="metric__label">综合竞争力评分（满分 100）</p>
+          <div class="bar" style="margin-top: var(--space-1);"><div class="bar__fill" style="width: 82%;"></div></div>
+        </div>
+        <div class="card card--pad-lg">
+          <p class="metric__num">Java 后端</p>
+          <p class="metric__label">推荐目标岗位 · 匹配度 87%</p>
+        </div>
+        <div class="card card--pad-lg">
+          <p class="metric__num">+23%</p>
+          <p class="metric__label">目标岗位需求同比增长</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">行业缺口分析</h2>
+      <div class="card card--pad-lg">
+        <div class="field">
+          <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
+            <span style="font-weight:500;">AI 应用开发</span>
+            <span class="chip chip--danger">缺口 高</span>
+          </div>
+          <div class="bar"><div class="bar__fill" style="width: 92%;"></div></div>
+        </div>
+        <div class="field">
+          <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
+            <span style="font-weight:500;">Java 后端开发</span>
+            <span class="chip chip--danger">缺口 高</span>
+          </div>
+          <div class="bar"><div class="bar__fill" style="width: 78%;"></div></div>
+        </div>
+        <div class="field">
+          <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
+            <span style="font-weight:500;">测试开发</span>
+            <span class="chip chip--warning">缺口 中</span>
+          </div>
+          <div class="bar"><div class="bar__fill" style="width: 55%;"></div></div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
+            <span style="font-weight:500;">数据分析</span>
+            <span class="chip chip--warning">缺口 中</span>
+          </div>
+          <div class="bar"><div class="bar__fill" style="width: 42%;"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">能力差距与建议</h2>
+      <div class="grid grid--2">
+        <div class="card">
+          <p class="card__title">优势项</p>
+          <p class="card__text" style="margin-bottom: var(--space-1);">
+            <span class="chip chip--success">匹配</span>&nbsp; Java / Spring 项目经验完整，有可展示的落地方案
+          </p>
+          <p class="card__text">
+            <span class="chip chip--success">匹配</span>&nbsp; MySQL 数据建模能力达到岗位要求
+          </p>
+        </div>
+        <div class="card">
+          <p class="card__title">待补齐</p>
+          <p class="card__text" style="margin-bottom: var(--space-1);">
+            <span class="chip chip--warning">差距</span>&nbsp; 分布式中间件（Redis / MQ）实战不足
+          </p>
+          <p class="card__text">
+            <span class="chip chip--warning">差距</span>&nbsp; 系统设计题缺乏系统训练
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">下一步行动</h2>
+      <div class="grid grid--2">
+        <a class="card" href="learn.html">
+          <div style="display:flex; gap: var(--space-2); align-items:flex-start;">
+            <span class="mark">1</span>
+            <div>
+              <p class="card__title">开启学习路径</p>
+              <p class="card__text">针对中间件与系统设计两项差距，生成 6 周学习计划。</p>
+            </div>
+          </div>
+        </a>
+        <a class="card" href="resume.html">
+          <div style="display:flex; gap: var(--space-2); align-items:flex-start;">
+            <span class="mark">2</span>
+            <div>
+              <p class="card__title">生成定向简历</p>
+              <p class="card__text">按 Java 后端岗位要求重新组织项目经历描述。</p>
+            </div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>求职小助手 · 设计稿原型（仅布局呈现，无交互逻辑）</p>
+    </footer>
+
+  </main>
+
+</body>
+</html>
