@@ -1,0 +1,113 @@
+diff --git a/backend/app/services/auth.py b/backend/app/services/auth.py
+index 6c6d5c3..ecf4f0f 100644
+--- a/backend/app/services/auth.py
++++ b/backend/app/services/auth.py
+@@ -98,16 +98,22 @@ async def _open_session(db: AsyncSession, *, user_id: str, user_agent: str | Non
+ async def register(
+     db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
+ ) -> tuple[AuthUser, TokenPair]:
+-    await verification_service.consume_code(
+-        db, phone=payload.phone, scene=verification_service.SCENE_REGISTER, code=payload.code
+-    )
+-
++    # 先做无副作用的校验，避免密码不合规 / 手机号已注册时把验证码提前烧掉
+     existing = await db.scalar(select(User.id).where(User.phone == payload.phone))
+     if existing is not None:
+         raise ApiError(30001)
+ 
+     validate_password_policy(payload.password, payload.phone)
+ 
++    # 验证码与用户创建处于同一事务：后续写失败会回滚，验证码随之恢复可用
++    await verification_service.consume_code(
++        db,
++        phone=payload.phone,
++        scene=verification_service.SCENE_REGISTER,
++        code=payload.code,
++        commit=False,
++    )
++
+     user = User(
+         phone=payload.phone,
+         password_hash=hash_password(payload.password),
+diff --git a/backend/app/services/verification.py b/backend/app/services/verification.py
+index a91de10..e81ec92 100644
+--- a/backend/app/services/verification.py
++++ b/backend/app/services/verification.py
+@@ -53,8 +53,14 @@ async def issue_code(db: AsyncSession, *, phone: str, scene: str) -> str:
+     return code
+ 
+ 
+-async def consume_code(db: AsyncSession, *, phone: str, scene: str, code: str) -> None:
+-    """校验并作废验证码；失败时累计尝试次数，超过 5 次直接作废。"""
++async def consume_code(
++    db: AsyncSession, *, phone: str, scene: str, code: str, commit: bool = True
++) -> None:
++    """校验并作废验证码；失败时累计尝试次数，超过 5 次直接作废。
++
++    `commit=False` 供注册等业务在同一事务内调用：业务写失败回滚时验证码一并恢复，
++    避免「业务校验未通过却把验证码烧掉」。
++    """
+     now = utcnow()
+     record = await db.scalar(
+         select(VerificationCode)
+@@ -82,4 +88,5 @@ async def consume_code(db: AsyncSession, *, phone: str, scene: str, code: str) -
+         raise ApiError(20007)
+ 
+     record.consumed_at = now
+-    await db.commit()
++    if commit:
++        await db.commit()
+diff --git a/backend/tests/test_auth.py b/backend/tests/test_auth.py
+index 5c51286..e8f8641 100644
+--- a/backend/tests/test_auth.py
++++ b/backend/tests/test_auth.py
+@@ -6,7 +6,7 @@ from httpx import AsyncClient
+ from sqlalchemy import select
+ 
+ from app.core.config import settings
+-from app.models import User
++from app.models import User, VerificationCode
+ 
+ API = "/api/v1/auth"
+ PHONE = "13800138000"
+@@ -291,3 +291,40 @@ async def test_envelope_and_request_id(client: AsyncClient):
+         headers={"X-Request-Id": "trace-123"},
+     )
+     assert traced.headers["X-Request-Id"] == "trace-123"
++
++
++# ---------------------------------------------------------------- 验证码与业务校验顺序
++
++
++async def test_weak_password_does_not_burn_verification_code(client: AsyncClient):
++    """密码不合规时验证码保持可用，用户改密码后可直接重试。"""
++    code = await send_code(client)
++
++    weak = await register(client, password="12345678", code=code)
++    assert weak.status_code == 422
++    assert weak.json()["code"] == 30004
++
++    retried = await register(client, code=code)
++    assert retried.status_code == 201, retried.text
++
++
++async def test_duplicate_phone_does_not_consume_code(
++    client: AsyncClient, session_factory, monkeypatch
++):
++    """手机号已注册时不应消费验证码（避免 60 秒冷却期内无法重试）。"""
++    monkeypatch.setattr(settings, "verification_code_cooldown_seconds", 0)
++    await register(client)
++
++    code = await send_code(client)
++    duplicate = await register(client, code=code)
++    assert duplicate.status_code == 409
++    assert duplicate.json()["code"] == 30001
++
++    async with session_factory() as session:
++        record = await session.scalar(
++            select(VerificationCode)
++            .where(VerificationCode.phone == PHONE)
++            .order_by(VerificationCode.created_at.desc())
++        )
++        assert record is not None
++        assert record.consumed_at is None

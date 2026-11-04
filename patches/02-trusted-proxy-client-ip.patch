@@ -1,0 +1,132 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index 90e28c6..75324bf 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -9,3 +9,6 @@ JWT_SECRET=dev-only-insecure-secret-change-me-32bytes!
+ 
+ # 验证码明文回显开关：仅 APP_ENV=local/test 且本项为 true 时生效；生产必须为 false
+ SMS_DEBUG_MODE=true
++
++# 可信反向代理地址（逗号分隔）；留空表示直连，不采信 X-Forwarded-For
++TRUSTED_PROXY_IPS=
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index 68337ad..a7a37e7 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -25,6 +25,9 @@ class Settings(BaseSettings):
+     app_env: Literal["local", "test", "staging", "production"] = "production"
+     api_v1_prefix: str = "/api/v1"
+ 
++    # 反向代理：只有 peer 地址命中该列表（逗号分隔）时才信任 X-Forwarded-For
++    trusted_proxy_ips: str = ""
++
+     # 持久化：MVP 使用 SQLite 异步驱动
+     database_url: str = "sqlite+aiosqlite:///./app.db"
+     db_echo: bool = False
+@@ -65,6 +68,13 @@ class Settings(BaseSettings):
+     def is_local(self) -> bool:
+         return self.app_env in {"local", "test"}
+ 
++    @property
++    def trusted_proxy_set(self) -> frozenset[str]:
++        """可信代理地址集合；为空表示直连部署，不采信任何转发头。"""
++        return frozenset(
++            item.strip() for item in self.trusted_proxy_ips.split(",") if item.strip()
++        )
++
+ 
+ @lru_cache
+ def get_settings() -> Settings:
+diff --git a/backend/app/routers/auth.py b/backend/app/routers/auth.py
+index bd538a9..b3fa424 100644
+--- a/backend/app/routers/auth.py
++++ b/backend/app/routers/auth.py
+@@ -22,13 +22,19 @@ from app.schemas.auth import (
+ )
+ from app.services import auth as auth_service
+ from app.services import verification as verification_service
++from app.utils.net import resolve_client_ip
+ 
+ router = APIRouter(prefix="/auth", tags=["认证"])
+ 
+ 
+ def _client_ip(request: Request) -> str:
++    """限流用的客户端地址；仅当对端在可信代理列表内时才读取 X-Forwarded-For。"""
+     client = request.client
+-    return client.host if client else "unknown"
++    return resolve_client_ip(
++        client.host if client else None,
++        request.headers.get("X-Forwarded-For"),
++        settings.trusted_proxy_set,
++    )
+ 
+ 
+ def _client_agent(request: Request) -> str | None:
+diff --git a/backend/app/utils/net.py b/backend/app/utils/net.py
+new file mode 100644
+index 0000000..7a6f978
+--- /dev/null
++++ b/backend/app/utils/net.py
+@@ -0,0 +1,25 @@
++"""客户端来源地址解析：只在可信反向代理后面才采信 X-Forwarded-For。"""
++
++from __future__ import annotations
++
++
++def resolve_client_ip(
++    peer_host: str | None,
++    forwarded_for: str | None,
++    trusted_proxies: frozenset[str],
++) -> str:
++    """返回用于限流的客户端 IP。
++
++    - peer 不在可信代理列表（直连 / 不可信来源）时忽略 XFF，防止伪造头绕过限流；
++    - peer 来自可信代理时，从右向左跳过可信代理，取第一个非可信地址（真实客户端）；
++    - 无法判定（无 XFF 或整条链都是可信代理）时回退到 peer。
++    """
++    direct = (peer_host or "").strip() or "unknown"
++    if not forwarded_for or direct not in trusted_proxies:
++        return direct
++
++    hops = [hop.strip() for hop in forwarded_for.split(",") if hop.strip()]
++    for hop in reversed(hops):
++        if hop not in trusted_proxies:
++            return hop
++    return direct
+diff --git a/backend/tests/test_client_ip.py b/backend/tests/test_client_ip.py
+new file mode 100644
+index 0000000..0cc7f2c
+--- /dev/null
++++ b/backend/tests/test_client_ip.py
+@@ -0,0 +1,31 @@
++"""可信代理场景下的客户端 IP 解析测试。"""
++
++from __future__ import annotations
++
++import pytest
++
++from app.utils.net import resolve_client_ip
++
++TRUSTED = frozenset({"127.0.0.1", "10.0.0.1"})
++
++
++@pytest.mark.parametrize(
++    ("peer", "forwarded_for", "expected"),
++    [
++        # 直连：无 XFF，直接使用 peer
++        ("203.0.113.9", None, "203.0.113.9"),
++        # 不可信来源伪造 XFF：必须被忽略
++        ("203.0.113.9", "1.2.3.4", "203.0.113.9"),
++        # 单层可信代理：取转发链中的真实客户端
++        ("127.0.0.1", "203.0.113.9", "203.0.113.9"),
++        # 多层代理：从右往左跳过可信代理，取第一个非可信地址
++        ("127.0.0.1", "198.51.100.7, 203.0.113.9", "203.0.113.9"),
++        ("127.0.0.1", "1.2.3.4, 10.0.0.1", "1.2.3.4"),
++        # 来自可信代理但没有 XFF：回退到 peer
++        ("127.0.0.1", None, "127.0.0.1"),
++        # 无 peer 信息
++        (None, None, "unknown"),
++    ],
++)
++def test_resolve_client_ip(peer: str | None, forwarded_for: str | None, expected: str) -> None:
++    assert resolve_client_ip(peer, forwarded_for, TRUSTED) == expected
