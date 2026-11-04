@@ -1,6 +1,18 @@
 """测试夹具：独立的内存 SQLite、依赖覆盖与限流重置。"""
 
+# ruff: noqa: E402  环境变量必须先于 app 导入注入
+
 from __future__ import annotations
+
+import os
+
+# 配置改为 fail-closed 后，测试进程必须在导入 app 之前注入环境变量
+os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("JWT_SECRET", "test-only-secret-0123456789abcdef0123")
+os.environ.setdefault("SMS_DEBUG_MODE", "true")
+os.environ.setdefault("CORS_ALLOW_ORIGINS", "http://localhost:5173")
+# BYOK 测试密钥：只在测试进程注入，真实环境必须由部署方设置
+os.environ.setdefault("AI_CONFIG_ENCRYPTION_KEY", "test-only-ai-config-key")
 
 import pytest
 import pytest_asyncio
@@ -56,3 +68,25 @@ async def client(session_factory):
     async with AsyncClient(transport=transport, base_url="http://testserver") as test_client:
         yield test_client
     fastapi_app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def user_factory(client):
+    """注册并通过 API 拿到 Bearer 头；测试只需关心业务，不重复登录流程。"""
+    from tests.helpers import register_user
+
+    async def _create(phone: str = "13900000001", nickname: str = "测试用户"):
+        return await register_user(client, phone=phone, nickname=nickname)
+
+    return _create
+
+
+@pytest_asyncio.fixture
+async def market(session_factory):
+    """最小岗位市场数据：字典 + 企业 + 岗位 + 技能/专业关系。"""
+    from tests.helpers import seed_market
+
+    async with session_factory() as session:
+        data = await seed_market(session)
+        await session.commit()
+    return data

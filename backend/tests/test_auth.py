@@ -6,7 +6,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.models import User
+from app.models import User, VerificationCode
 
 API = "/api/v1/auth"
 PHONE = "13800138000"
@@ -291,3 +291,40 @@ async def test_envelope_and_request_id(client: AsyncClient):
         headers={"X-Request-Id": "trace-123"},
     )
     assert traced.headers["X-Request-Id"] == "trace-123"
+
+
+# ---------------------------------------------------------------- 验证码与业务校验顺序
+
+
+async def test_weak_password_does_not_burn_verification_code(client: AsyncClient):
+    """密码不合规时验证码保持可用，用户改密码后可直接重试。"""
+    code = await send_code(client)
+
+    weak = await register(client, password="12345678", code=code)
+    assert weak.status_code == 422
+    assert weak.json()["code"] == 30004
+
+    retried = await register(client, code=code)
+    assert retried.status_code == 201, retried.text
+
+
+async def test_duplicate_phone_does_not_consume_code(
+    client: AsyncClient, session_factory, monkeypatch
+):
+    """手机号已注册时不应消费验证码（避免 60 秒冷却期内无法重试）。"""
+    monkeypatch.setattr(settings, "verification_code_cooldown_seconds", 0)
+    await register(client)
+
+    code = await send_code(client)
+    duplicate = await register(client, code=code)
+    assert duplicate.status_code == 409
+    assert duplicate.json()["code"] == 30001
+
+    async with session_factory() as session:
+        record = await session.scalar(
+            select(VerificationCode)
+            .where(VerificationCode.phone == PHONE)
+            .order_by(VerificationCode.created_at.desc())
+        )
+        assert record is not None
+        assert record.consumed_at is None
