@@ -1,0 +1,23 @@
+{
+  "version": "v0.1",
+  "entries": [
+    {
+      "chain": "report",
+      "case_id": "demo-report",
+      "input_hash": null,
+      "file": "reports/demo-report.json",
+      "model": "precomputed:demo-v0.1",
+      "generated_at": "2026-11-04",
+      "note": "比赛离线演示样例，按 demo_data 人工审校"
+    },
+    {
+      "chain": "learning",
+      "case_id": "demo-learning",
+      "input_hash": null,
+      "file": "learning/demo-learning.json",
+      "model": "precomputed:demo-v0.1",
+      "generated_at": "2026-11-04",
+      "note": "比赛离线演示样例，按 demo_data 人工审校"
+    }
+  ]
+}
