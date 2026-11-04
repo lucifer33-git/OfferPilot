@@ -1,0 +1,8 @@
+{
+  "configured": true,
+  "provider": "DeepSeek",
+  "baseUrl": "https://api.deepseek.com/v1",
+  "model": "deepseek-chat",
+  "apiKeyTail": "8f3c",
+  "updatedAt": "2026-11-02 14:30"
+}

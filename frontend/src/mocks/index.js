@@ -1,0 +1,343 @@
+/**
+ * 轻量 fetch 拦截（DEV ONLY）
+ * -------------------------------------------------
+ * 不引入 MSW / Service Worker，直接替换 window.fetch：
+ * - 仅拦截 /api/v1/*，其余请求透传给原生 fetch；
+ * - 统一返回 { code, message, data }；
+ * - 支持 ?__scenario=normal|empty|loading|error|restricted 场景模拟；
+ * - 数据来自 ./fixtures/*.json 静态文件，不连接任何数据库。
+ *
+ * 演示账号不限额度：这里没有任何配额、次数或积分扣减逻辑，
+ * entitlement 字段只是数据结构里的注释性占位。
+ */
+import aiConfigFixture from './fixtures/ai-config.json'
+import communityFixture from './fixtures/community.json'
+import dashboardFixture from './fixtures/dashboard.json'
+import homeFixture from './fixtures/home.json'
+import messagesFixture from './fixtures/messages.json'
+import reportsFixture from './fixtures/job-reports.json'
+import resumeFixture from './fixtures/resume.json'
+import studyFixture from './fixtures/study-plan.json'
+import userCenterFixture from './fixtures/user-center.json'
+import { getScenario } from './scenario'
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** 私信内存副本：发送消息会追加，便于同一页面内轮询刷新 */
+const messageStore = JSON.parse(JSON.stringify(messagesFixture))
+/** 记录已失败过一次的发送，保证「重试」能成功 */
+const failedOnce = new Set()
+/** AI 配置内存副本：保存 / 删除会立即生效（仅开发模式） */
+let aiConfig = { ...aiConfigFixture }
+/** AI 连接测试：按配置内容模拟三类可读失败，便于演示错误提示 */
+function testAiRoute(body) {
+  const baseUrl = String(body?.baseUrl || '')
+  const model = String(body?.model || '')
+  const apiKey = String(body?.apiKey || '')
+  if (/offline|unreachable/i.test(baseUrl)) return { code: 5003, message: '网络不通', data: null }
+  if (/invalid/i.test(apiKey)) return { code: 40102, message: '密钥无效', data: null }
+  if (/missing|unknown/i.test(model)) return { code: 40403, message: '模型不存在', data: null }
+  return {
+    code: 0,
+    message: 'ok',
+    data: {
+      models: [...new Set([model, 'deepseek-chat', 'deepseek-reasoner'])],
+      latencyMs: 132,
+      testedAt: '刚刚',
+    },
+  }
+}
+
+/** 会话摘要：列表不返回消息正文 */
+function conversationList() {
+  return messageStore.conversations.map(({ messages: _messages, ...summary }) => summary)
+}
+function sendMessageRoute(conversationId, body) {
+  const conversation = messageStore.conversations.find((item) => item.id === conversationId)
+  if (!conversation) return { code: 40402, message: '未找到该会话', data: null }
+  const content = String(body?.content || '').trim()
+  if (!content) return { code: 40001, message: '消息内容不能为空', data: null }
+
+  // 便于验证「发送失败可重试」：内容包含 #fail 时首次失败，重试成功
+  if (content.includes('#fail') && !failedOnce.has(`${conversationId}:${content}`)) {
+    failedOnce.add(`${conversationId}:${content}`)
+    return { code: 5002, message: '消息发送失败（mock 演示），可点击重试', data: null }
+  }
+
+  const message = {
+    id: `m-sent-${Date.now()}`,
+    sender: 'me',
+    day: '今天',
+    time: '刚刚',
+    content,
+  }
+  conversation.messages.push(message)
+  conversation.lastMessage = content
+  conversation.updatedAt = '刚刚'
+  return { code: 0, message: 'ok', data: message }
+}
+
+/** 组装统一响应 */
+function respond(code, message, data, status = 200) {
+  return new Response(JSON.stringify({ code, message, data }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+/** 分页：默认每页 5 条 */
+function paginate(list, url) {
+  const page = Math.max(Number(url.searchParams.get('page')) || 1, 1)
+  const pageSize = Math.max(Number(url.searchParams.get('pageSize')) || 5, 1)
+  const start = (page - 1) * pageSize
+  return { list: list.slice(start, start + pageSize), page, pageSize, total: list.length }
+}
+
+/** 空态：列表清空 */
+function emptyPage() {
+  return { list: [], page: 1, pageSize: 5, total: 0 }
+}
+
+function filterDashboard(url) {
+  const category = url.searchParams.get('category') || '全部'
+  const keyword = (url.searchParams.get('keyword') || '').trim().toLowerCase()
+  const tag = url.searchParams.get('tag') || ''
+
+  return dashboardFixture.records.filter((item) => {
+    if (category !== '全部' && item.category !== category) return false
+    if (tag && tag !== '全部' && !item.tags.includes(tag)) return false
+    if (!keyword) return true
+    const haystack = [item.title, item.company, item.summary, ...item.tags].join(' ').toLowerCase()
+    return haystack.includes(keyword)
+  })
+}
+
+function filterResources(url) {
+  const type = url.searchParams.get('type') || '全部'
+  const keyword = (url.searchParams.get('keyword') || '').trim().toLowerCase()
+  return studyFixture.resources.filter((item) => {
+    if (type !== '全部' && item.type !== type) return false
+    if (!keyword) return true
+    return [item.title, item.provider, item.summary, ...item.tags].join(' ').toLowerCase().includes(keyword)
+  })
+}
+
+/** 学习详情：资源优先；计划则拼一份可读的占位详情 */
+function studyDetail(id) {
+  const resource = studyFixture.resources.find((item) => item.id === id)
+  if (resource) return resource
+  const plan = studyFixture.plans.find((item) => item.id === id)
+  if (!plan) return null
+  return {
+    ...plan,
+    detail: {
+      outline: [`目标：${plan.goal}`, `进度：${plan.tasksDone}/${plan.tasksTotal}`, `截止：${plan.dueDate}`],
+      documents: [],
+      practice: {
+        title: '推进本周任务',
+        duration: '按计划执行',
+        outcome: plan.goal,
+        steps: ['查看本周任务清单', '完成后回到计划勾选', '记录实际投入时间'],
+      },
+    },
+  }
+}
+
+function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
+  const path = url.pathname
+  const empty = scenario === 'empty'
+
+  if (path === '/api/v1/home') {
+    return {
+      code: 0,
+      message: 'ok',
+      data: empty
+        ? { notice: '当前为空态场景，暂无推荐数据。', stats: [], recommendedJobs: [] }
+        : homeFixture,
+    }
+  }
+
+  if (path === '/api/v1/dashboard') {
+    const list = empty ? [] : filterDashboard(url)
+    const page = empty ? { ...emptyPage() } : paginate(list, url)
+    return {
+      code: 0,
+      message: 'ok',
+      data: { ...page, source: empty ? null : dashboardFixture.source },
+    }
+  }
+
+  if (path.startsWith('/api/v1/dashboard/')) {
+    const id = path.split('/').pop()
+    const record = empty ? null : dashboardFixture.records.find((item) => item.id === id)
+    return { code: 0, message: record ? 'ok' : '未找到该条数据', data: record || null }
+  }
+
+  if (path === '/api/v1/study-plan/plans') {
+    const list = empty ? [] : studyFixture.plans
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
+  }
+
+  if (path === '/api/v1/study-plan/resources') {
+    const list = empty ? [] : filterResources(url)
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
+  }
+
+  if (path.startsWith('/api/v1/study-plan/')) {
+    const id = path.split('/').pop()
+    const detail = empty ? null : studyDetail(id)
+    return { code: 0, message: detail ? 'ok' : '未找到该条数据', data: detail }
+  }
+
+  if (path === '/api/v1/community/posts') {
+    const list = empty
+      ? []
+      : communityFixture.posts.map(({ body: _body, replies: _replies, ...summary }) => summary)
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
+  }
+
+  if (path.startsWith('/api/v1/community/posts/')) {
+    const id = path.split('/').pop()
+    const post = empty ? null : communityFixture.posts.find((item) => item.id === id)
+    return { code: 0, message: post ? 'ok' : '未找到该帖子', data: post || null }
+  }
+
+  if (path === '/api/v1/job-reports') {
+    const list = empty
+      ? []
+      : reportsFixture.reports.map(({ sections: _sections, ...summary }) => summary)
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
+  }
+
+  if (path === '/api/v1/job-reports/tasks') {
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(reportsFixture.tasks, url) }
+  }
+
+  if (path.startsWith('/api/v1/job-reports/')) {
+    const id = path.split('/').pop()
+    const report = empty ? null : reportsFixture.reports.find((item) => item.id === id)
+    return { code: 0, message: report ? 'ok' : '未找到该报告', data: report || null }
+  }
+
+  if (path === '/api/v1/resume') {
+    return { code: 0, message: 'ok', data: empty ? null : resumeFixture }
+  }
+
+  if (path === '/api/v1/messages/conversations') {
+    const list = empty ? [] : conversationList()
+    return { code: 0, message: 'ok', data: { list, total: list.length } }
+  }
+
+  if (path.startsWith('/api/v1/messages/conversations/')) {
+    const segments = path.split('/').filter(Boolean)
+    const id = segments[3]
+    const conversation = empty
+      ? null
+      : messageStore.conversations.find((item) => item.id === id)
+
+    if (method === 'POST' && segments[4] === 'messages') {
+      const result = sendMessageRoute(id, body)
+      return { code: result.code, message: result.message, data: result.data }
+    }
+
+    if (!conversation) {
+      return { code: 0, message: '未找到该会话', data: null }
+    }
+    // 打开会话即视为已读
+    conversation.unread = 0
+    return { code: 0, message: 'ok', data: conversation }
+  }
+
+  if (path === '/api/v1/ai/config') {
+    if (method === 'PUT' || method === 'POST') {
+      const { provider = '', baseUrl = '', model = '', apiKey = '' } = body || {}
+      aiConfig = {
+        configured: true,
+        provider: provider || aiConfig?.provider || 'OpenAI 兼容',
+        baseUrl,
+        model,
+        apiKeyTail: String(apiKey).slice(-4) || aiConfig?.apiKeyTail || '----',
+        updatedAt: '刚刚',
+      }
+      return { code: 0, message: 'ok', data: aiConfig }
+    }
+    if (method === 'DELETE') {
+      aiConfig = null
+      return { code: 0, message: '已删除', data: null }
+    }
+    return { code: 0, message: 'ok', data: empty ? null : aiConfig }
+  }
+
+  if (path === '/api/v1/ai/test' && method === 'POST') {
+    return testAiRoute(body)
+  }
+
+  if (path === '/api/v1/user-center') {
+    if (empty) {
+      return {
+        code: 0,
+        message: 'ok',
+        data: {
+          profile: null,
+          quota: null,
+          stats: [],
+          notifications: [],
+          friends: [],
+          entitlement: userCenterFixture.entitlement,
+        },
+      }
+    }
+    return { code: 0, message: 'ok', data: userCenterFixture }
+  }
+
+  return { code: 40401, message: `Mock 接口未实现：${path}`, data: null }
+}
+
+/**
+ * 安装拦截器。只在 main.js 的 DEV 分支调用。
+ * 返回卸载函数，便于测试环境清理。
+ */
+export function installMockFetch() {
+  if (typeof window === 'undefined' || window.__offerpilotMockFetch) return () => {}
+
+  const nativeFetch = window.fetch.bind(window)
+  window.__offerpilotMockFetch = true
+
+  window.fetch = async (input, init) => {
+    const rawUrl = typeof input === 'string' ? input : input.url
+    const url = new URL(rawUrl, window.location.origin)
+    if (!url.pathname.startsWith('/api/v1/')) return nativeFetch(input, init)
+
+    const method = String(init?.method || 'GET').toUpperCase()
+    let body = null
+    if (typeof init?.body === 'string') {
+      try {
+        body = JSON.parse(init.body)
+      } catch {
+        body = null
+      }
+    }
+
+    const scenario = getScenario()
+    if (scenario === 'loading') await delay(4500)
+    else if (scenario === 'error') await delay(600)
+    else await delay(220)
+
+    if (scenario === 'error') {
+      return respond(5001, '模拟服务异常：请切换场景后重试', null, 500)
+    }
+    if (scenario === 'restricted') {
+      return respond(40301, '当前为受限场景：请登录或切换场景', null, 403)
+    }
+
+    const result = routeApi(url, scenario, { method, body })
+    return respond(result.code, result.message, result.data, result.code === 40401 ? 404 : 200)
+  }
+
+  console.info('[OfferPilot] Mock fetch 已启用，场景：', getScenario())
+
+  return () => {
+    window.fetch = nativeFetch
+    window.__offerpilotMockFetch = false
+  }
+}

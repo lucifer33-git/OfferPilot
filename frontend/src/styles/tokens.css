@@ -1,0 +1,139 @@
+/**
+ * Apple 语义设计令牌（对应规划文档 §3）
+ * -------------------------------------------------
+ * 该文件只放"原子变量"：颜色、字体、间距、圆角、阴影、动效。
+ * 不在这里写任何具体组件样式，避免主题与业务/布局耦合。
+ */
+
+/* ========== 亮色（默认） ========== */
+:root {
+  color-scheme: light;
+
+  /* 背景与表面：页面用分组背景，卡片用表面色 */
+  --color-bg: #f5f5f7;
+  --color-surface: #ffffff;
+  --color-surface-secondary: #f2f2f7;
+  --color-surface-elevated: #ffffff;
+  /* 材质：仅用于工具栏 / 侧边栏 / 检查器 / 弹层 */
+  --color-material: rgb(255 255 255 / 0.72);
+
+  /* 文本层级：用灰度降级而不是一味缩小字号 */
+  --color-label: #1d1d1f;
+  --color-label-secondary: #6e6e73;
+  --color-label-tertiary: #86868b;
+  --color-label-quaternary: #a1a1a6;
+
+  /* 分割线 / 填充 */
+  --color-separator: rgb(60 60 67 / 0.12);
+  --color-fill: rgb(120 120 128 / 0.12);
+  --color-fill-secondary: rgb(120 120 128 / 0.08);
+
+  /* 全站唯一强调色：系统蓝 */
+  --color-accent: #007aff;
+  --color-accent-hover: #0071e3;
+  --color-focus-ring: rgb(0 122 255 / 0.28);
+
+  /* 语义反馈色：只用于状态，不用于装饰 */
+  --color-success: #34c759;
+  --color-warning: #ff9500;
+  --color-danger: #ff3b30;
+  --color-info: #8e8e93;
+
+  /* 字体栈：不加载 SF Pro 字体文件，直接使用系统字体 */
+  --font-body:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue',
+    'Microsoft YaHei', sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Helvetica Neue',
+    'Microsoft YaHei', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  /* 8pt 间距体系，4px 只用于微调 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --space-7: 64px;
+  --space-8: 80px;
+  --space-9: 96px;
+
+  /* 圆角：控件 → 卡片 → 弹层 */
+  --radius-sm: 8px;
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-sheet: 24px;
+  --radius-pill: 999px;
+
+  /* 材质与阴影：不使用彩色阴影 */
+  --material-blur: saturate(180%) blur(24px);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+  --shadow-2: 0 8px 32px rgb(0 0 0 / 0.08);
+
+  /* 动效：轻、短、缓 */
+  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 350ms;
+
+  /* 布局尺寸（§4.2）：外壳各区域固定规格 */
+  --shell-toolbar-height: 60px;
+  --shell-toolbar-height-mobile: 56px;
+  --shell-sidebar-width: 260px;
+  --shell-sidebar-width-compact: 240px;
+  --shell-sidebar-width-collapsed: 76px;
+  --shell-inspector-width: 340px;
+  --shell-inspector-width-floating: 360px;
+  --shell-content-max-width: 1120px;
+  --shell-page-gutter: 40px;
+  --shell-page-gutter-compact: 32px;
+  --shell-page-gutter-mobile: 20px;
+}
+
+/* ========== 深色：跟随系统，不提供手动开关 ========== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --color-bg: #000000;
+    --color-surface: #1c1c1e;
+    --color-surface-secondary: #2c2c2e;
+    --color-surface-elevated: #2c2c2e;
+    --color-material: rgb(28 28 30 / 0.72);
+
+    --color-label: #f5f5f7;
+    --color-label-secondary: #aeaeb2;
+    --color-label-tertiary: #8e8e93;
+    --color-label-quaternary: #636366;
+
+    --color-separator: rgb(84 84 88 / 0.65);
+    --color-fill: rgb(120 120 128 / 0.24);
+    --color-fill-secondary: rgb(120 120 128 / 0.16);
+
+    --color-accent: #0a84ff;
+    --color-accent-hover: #409cff;
+    --color-focus-ring: rgb(10 132 255 / 0.32);
+
+    --color-success: #30d158;
+    --color-warning: #ff9f0a;
+    --color-danger: #ff453a;
+    --color-info: #8e8e93;
+
+    /* 深色下阴影要更重一点，才能在纯黑背景上形成层级 */
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.24);
+    --shadow-2: 0 8px 32px rgb(0 0 0 / 0.45);
+  }
+}
+
+/* 尊重系统"减少动态效果"设置 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

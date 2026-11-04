@@ -1,0 +1,83 @@
+/**
+ * 命令式服务组件样式（对应规划文档 §5.1 / §5.4）
+ * -------------------------------------------------
+ * ElMessage / ElNotification / ElMessageBox / ElLoading 由 unplugin 按需引入，
+ * 这里只做视觉贴合：顶部居中、材质、14px 圆角、轻阴影、按钮用 accent。
+ * 同样用 html 嵌套提升权重，避免运行时注入顺序导致覆盖失效。
+ */
+
+html {
+  /* ========== Message：顶部居中、轻材质 ========== */
+  .el-message {
+    top: 20px;
+    padding: 12px 18px;
+    border: none;
+    border-radius: 14px;
+    background-color: var(--color-material);
+    backdrop-filter: var(--material-blur);
+    box-shadow: var(--shadow-2);
+    font-size: 14px;
+    color: var(--color-label);
+  }
+
+  .el-message .el-message__content {
+    font-size: 14px;
+    color: var(--color-label);
+  }
+
+  /* ========== Notification ========== */
+  .el-notification {
+    padding: 18px;
+    border: none;
+    border-radius: var(--radius-card);
+    background-color: var(--color-surface-elevated);
+    box-shadow: var(--shadow-2);
+  }
+
+  .el-notification__title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--color-label);
+  }
+
+  .el-notification__content {
+    font-size: 14px;
+    color: var(--color-label-secondary);
+  }
+
+  /* ========== MessageBox：24px 圆角、右对齐按钮 ========== */
+  .el-message-box {
+    padding: 28px;
+    border: none;
+    border-radius: var(--radius-sheet);
+    background-color: var(--color-surface-elevated);
+    box-shadow: var(--shadow-2);
+  }
+
+  .el-message-box__title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--color-label);
+  }
+
+  .el-message-box__message {
+    font-size: 15px;
+    color: var(--color-label-secondary);
+  }
+
+  .el-message-box__btns {
+    padding-top: var(--space-4);
+  }
+
+  /* ========== Loading：克制的中性遮罩 ========== */
+  .el-loading-mask {
+    background-color: color-mix(in srgb, var(--color-surface) 65%, transparent);
+    backdrop-filter: blur(2px);
+  }
+}
+
+/* ========== 深色模式下的局部修正 ========== */
+html.dark .el-message {
+  border: 1px solid var(--color-separator);
+}

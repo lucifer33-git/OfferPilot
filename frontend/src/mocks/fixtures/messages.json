@@ -1,0 +1,180 @@
+{
+  "conversations": [
+    {
+      "id": "conv-001",
+      "name": "林雨桐",
+      "avatarText": "林",
+      "school": "上海财经大学 2026 届",
+      "targetRole": "券商行研",
+      "unread": 2,
+      "updatedAt": "09:42",
+      "lastMessage": "那我今晚把资产负债表那版发你，你再对着改。",
+      "messages": [
+        { "id": "m-001", "sender": "them", "day": "2026-11-03", "time": "20:12", "content": "思远，你那份行研实习的简历投了吗？" },
+        { "id": "m-002", "sender": "me", "day": "2026-11-03", "time": "20:15", "content": "还没，想再改改。国泰君安那个数据分析实习 JD 要求 Wind 和 SQL，我 SQL 还行，Wind 用得少。" },
+        { "id": "m-003", "sender": "them", "day": "2026-11-03", "time": "20:18", "content": "Wind 其实上手很快，先把行业指标口径搞明白。" },
+        { "id": "m-004", "sender": "me", "day": "2026-11-03", "time": "20:24", "content": "嗯，我准备这周把券商营收跟踪表做一遍。" },
+        { "id": "m-005", "sender": "them", "day": "昨天", "time": "21:05", "content": "你上次说的 12 家上市券商营收表，做出来了吗？" },
+        { "id": "m-006", "sender": "me", "day": "昨天", "time": "21:10", "content": "做了个初版，季度同比算出来了，但环比口径有点拿不准。" },
+        { "id": "m-007", "sender": "them", "day": "昨天", "time": "21:18", "content": "环比记得用单季度值，别拿累计值直接除。" },
+        { "id": "m-008", "sender": "them", "day": "今天", "time": "09:20", "content": "面试通知下来了吗？" },
+        { "id": "m-009", "sender": "me", "day": "今天", "time": "09:36", "content": "刚收到，周五下午一面，说是会问财务报表和行业理解。" },
+        { "id": "m-010", "sender": "them", "day": "今天", "time": "09:42", "content": "那我今晚把资产负债表那版发你，你再对着改。" }
+      ]
+    },
+    {
+      "id": "conv-002",
+      "name": "王浩宇",
+      "avatarText": "王",
+      "school": "上海财经大学 2027 届",
+      "targetRole": "互联网数据分析",
+      "unread": 0,
+      "updatedAt": "昨天",
+      "lastMessage": "行，我把题和答案整理成文档发你。",
+      "messages": [
+        { "id": "m-011", "sender": "me", "day": "2026-11-02", "time": "18:30", "content": "浩宇，美团那个数据分析岗你面到第几轮了？" },
+        { "id": "m-012", "sender": "them", "day": "2026-11-02", "time": "18:34", "content": "刚过二面，等 HR。二面全是 SQL 场景题。" },
+        { "id": "m-013", "sender": "me", "day": "2026-11-02", "time": "18:40", "content": "都考什么？窗口函数吗？" },
+        { "id": "m-014", "sender": "them", "day": "2026-11-02", "time": "18:45", "content": "对，连续登录、留存率、还有一道 GMV 拆解。" },
+        { "id": "m-015", "sender": "me", "day": "昨天", "time": "10:12", "content": "留存那道你怎么写的？我老是卡在去重。" },
+        { "id": "m-016", "sender": "them", "day": "昨天", "time": "10:20", "content": "先按用户和日期聚合，再用 row_number 分组排序，最后算次日留存。" },
+        { "id": "m-017", "sender": "me", "day": "昨天", "time": "10:26", "content": "明白了，我今晚照着练一遍。" },
+        { "id": "m-018", "sender": "them", "day": "昨天", "time": "11:02", "content": "还有一个坑：新老客口径要先定义清楚，不然结果对不上。" },
+        { "id": "m-019", "sender": "me", "day": "昨天", "time": "11:10", "content": "好，我先把口径写进注释。" },
+        { "id": "m-020", "sender": "them", "day": "昨天", "time": "11:15", "content": "行，我把题和答案整理成文档发你。" }
+      ]
+    },
+    {
+      "id": "conv-003",
+      "name": "李欣怡",
+      "avatarText": "李",
+      "school": "上海财经大学 2027 届",
+      "targetRole": "财务分析",
+      "unread": 1,
+      "updatedAt": "昨天",
+      "lastMessage": "你看看这段要不要拆成两条，读起来轻松一点。",
+      "messages": [
+        { "id": "m-021", "sender": "them", "day": "2026-11-02", "time": "15:00", "content": "思远，你简历发我看看？我帮你挑挑问题。" },
+        { "id": "m-022", "sender": "me", "day": "2026-11-02", "time": "15:08", "content": "发你邮箱了，主要想改实习经历那段。" },
+        { "id": "m-023", "sender": "them", "day": "2026-11-02", "time": "15:20", "content": "整体不错，但实习经历写得太满了，HR 一眼看不到结果。" },
+        { "id": "m-024", "sender": "me", "day": "2026-11-02", "time": "15:26", "content": "我是想多写点工作内容，怕显得空。" },
+        { "id": "m-025", "sender": "them", "day": "2026-11-02", "time": "15:34", "content": "内容多不等于有说服力，最好按 STAR 拆，结果放前面。" },
+        { "id": "m-026", "sender": "me", "day": "昨天", "time": "09:40", "content": "STAR 我试着改了，但项目背景那句还是有点长。" },
+        { "id": "m-027", "sender": "them", "day": "昨天", "time": "09:52", "content": "你把「负责维护行业数据库，按周更新上市公司财务与经营指标，使用 Wind 提取行业数据并完成基础清洗与校验，协助撰写周报中的数据图表与结论摘要」这一整段拆开看，其实是三件事：数据维护、取数清洗、图表输出。建议每条都压缩到 40 字以内，动词开头，能量化的地方直接给数字，比如覆盖了多少家公司、维护了多少张表、把周报产出时间从几小时降到多久。这样招聘方扫一眼就能抓到你的贡献，而不是被一串职责描述淹没。如果你愿意，也可以把「12 家上市券商、8 个季度」这类数字直接放进经历标题里，效果会更直接。" },
+        { "id": "m-028", "sender": "me", "day": "昨天", "time": "10:05", "content": "有道理，我按这个思路重写，每条控制在两行内。" },
+        { "id": "m-029", "sender": "them", "day": "昨天", "time": "10:20", "content": "对，还有项目经历那栏可以再补一个数据结果。" },
+        { "id": "m-030", "sender": "them", "day": "昨天", "time": "10:32", "content": "你看看这段要不要拆成两条，读起来轻松一点。" }
+      ]
+    },
+    {
+      "id": "conv-004",
+      "name": "赵嘉明",
+      "avatarText": "赵",
+      "school": "上海财经大学 2027 届",
+      "targetRole": "量化研究",
+      "unread": 0,
+      "updatedAt": "2026-11-02",
+      "lastMessage": "笔试过了记得跟我说一声。",
+      "messages": [
+        { "id": "m-031", "sender": "them", "day": "2026-11-01", "time": "19:00", "content": "明汯的量化暑期实习你投了吗？" },
+        { "id": "m-032", "sender": "me", "day": "2026-11-01", "time": "19:05", "content": "投了，还没消息。听说笔试有编程题。" },
+        { "id": "m-033", "sender": "them", "day": "2026-11-01", "time": "19:12", "content": "嗯，两道 Python，一道概率，时间挺紧。" },
+        { "id": "m-034", "sender": "me", "day": "2026-11-01", "time": "19:20", "content": "Python 我平时用 pandas 多，算法题练得少。" },
+        { "id": "m-035", "sender": "them", "day": "2026-11-02", "time": "08:40", "content": "先把 pandas 的 groupby 和 merge 练熟，笔试常考。" },
+        { "id": "m-036", "sender": "me", "day": "2026-11-02", "time": "08:46", "content": "好，我今天刷几道。" },
+        { "id": "m-037", "sender": "them", "day": "2026-11-02", "time": "09:10", "content": "概率题会考期望和条件概率，别只看代码题。" },
+        { "id": "m-038", "sender": "me", "day": "2026-11-02", "time": "09:30", "content": "收到，我找几道真题做做。" },
+        { "id": "m-039", "sender": "them", "day": "2026-11-02", "time": "09:44", "content": "做完可以对一下思路，我这边有去年的题。" },
+        { "id": "m-040", "sender": "them", "day": "2026-11-02", "time": "09:50", "content": "笔试过了记得跟我说一声。" }
+      ]
+    },
+    {
+      "id": "conv-005",
+      "name": "孙语嫣",
+      "avatarText": "孙",
+      "school": "上海财经大学 2026 届",
+      "targetRole": "金融科技产品",
+      "unread": 3,
+      "updatedAt": "2026-11-01",
+      "lastMessage": "那我们周六上午一起过一遍 PRD？",
+      "messages": [
+        { "id": "m-041", "sender": "them", "day": "2026-10-31", "time": "14:00", "content": "蚂蚁那个产品岗，你简历里项目写的是哪个？" },
+        { "id": "m-042", "sender": "me", "day": "2026-10-31", "time": "14:06", "content": "写的信贷申请漏斗那个课设，但感觉不够产品。" },
+        { "id": "m-043", "sender": "them", "day": "2026-10-31", "time": "14:15", "content": "可以，重点是你能不能讲清楚为什么这么设计。" },
+        { "id": "m-044", "sender": "me", "day": "2026-10-31", "time": "14:22", "content": "我准备补一页需求分析和指标定义。" },
+        { "id": "m-045", "sender": "them", "day": "2026-11-01", "time": "09:30", "content": "指标那块建议先定义转化率，再说通过率和支用率。" },
+        { "id": "m-046", "sender": "me", "day": "2026-11-01", "time": "09:40", "content": "好，我先画个漏斗图。" },
+        { "id": "m-047", "sender": "them", "day": "2026-11-01", "time": "10:10", "content": "还有个小程序交互的原型，你顺手做一下更分。" },
+        { "id": "m-048", "sender": "me", "day": "2026-11-01", "time": "10:18", "content": "我周末做，用 Figma 画几屏。" },
+        { "id": "m-049", "sender": "them", "day": "2026-11-01", "time": "10:35", "content": "做完发我，我帮你看看信息层级。" },
+        { "id": "m-050", "sender": "them", "day": "2026-11-01", "time": "10:40", "content": "那我们周六上午一起过一遍 PRD？" }
+      ]
+    },
+    {
+      "id": "conv-006",
+      "name": "吴承泽",
+      "avatarText": "吴",
+      "school": "上海财经大学 2027 届",
+      "targetRole": "数据开发",
+      "unread": 0,
+      "updatedAt": "2026-10-31",
+      "lastMessage": "好，我把建表语句发你。",
+      "messages": [
+        { "id": "m-051", "sender": "me", "day": "2026-10-30", "time": "21:00", "content": "承泽，数据开发岗一般问什么？" },
+        { "id": "m-052", "sender": "them", "day": "2026-10-30", "time": "21:06", "content": "SQL、Hive 分区、简单的数仓分层，还会问一点 Spark。" },
+        { "id": "m-053", "sender": "me", "day": "2026-10-30", "time": "21:14", "content": "数仓分层我只知道 ODS、DWD、ADS，细节说不清。" },
+        { "id": "m-054", "sender": "them", "day": "2026-10-30", "time": "21:20", "content": "先把每层职责背熟，再准备一个自己写过的链路。" },
+        { "id": "m-055", "sender": "me", "day": "2026-10-31", "time": "09:20", "content": "我课设做过一个订单宽表，可以讲吗？" },
+        { "id": "m-056", "sender": "them", "day": "2026-10-31", "time": "09:30", "content": "可以，讲清楚事实表和维度表怎么关联就行。" },
+        { "id": "m-057", "sender": "them", "day": "2026-10-31", "time": "09:40", "content": "面试官一般会追问数据倾斜怎么处理。" },
+        { "id": "m-058", "sender": "me", "day": "2026-10-31", "time": "09:50", "content": "这个我还没准备，得补一下。" },
+        { "id": "m-059", "sender": "them", "day": "2026-10-31", "time": "10:00", "content": "先记着 map join 和小文件合并两个方向。" },
+        { "id": "m-060", "sender": "them", "day": "2026-10-31", "time": "10:05", "content": "好，我把建表语句发你。" }
+      ]
+    },
+    {
+      "id": "conv-007",
+      "name": "郑亦凡",
+      "avatarText": "郑",
+      "school": "上海财经大学 2027 届",
+      "targetRole": "风控策略",
+      "unread": 0,
+      "updatedAt": "2026-10-30",
+      "lastMessage": "评分卡那套我先整理个框架。",
+      "messages": [
+        { "id": "m-061", "sender": "them", "day": "2026-10-29", "time": "16:00", "content": "风控策略分析师的面经你要吗？" },
+        { "id": "m-062", "sender": "me", "day": "2026-10-29", "time": "16:05", "content": "要！我下周有个面试。" },
+        { "id": "m-063", "sender": "them", "day": "2026-10-29", "time": "16:12", "content": "会问反欺诈规则、命中率误杀率，还有评分卡。" },
+        { "id": "m-064", "sender": "me", "day": "2026-10-29", "time": "16:20", "content": "评分卡我只在课上见过，没实操。" },
+        { "id": "m-065", "sender": "them", "day": "2026-10-30", "time": "09:10", "content": "至少把 WOE 和 IV 搞明白，能讲清分箱逻辑。" },
+        { "id": "m-066", "sender": "me", "day": "2026-10-30", "time": "09:20", "content": "好，我今晚补一下。" },
+        { "id": "m-067", "sender": "them", "day": "2026-10-30", "time": "09:40", "content": "还有一道题会让你评估一条规则的收益和误杀。" },
+        { "id": "m-068", "sender": "me", "day": "2026-10-30", "time": "09:50", "content": "这个我会，可以按混淆矩阵算。" },
+        { "id": "m-069", "sender": "them", "day": "2026-10-30", "time": "10:10", "content": "对，记得把阈值也一起讲。" },
+        { "id": "m-070", "sender": "them", "day": "2026-10-30", "time": "10:15", "content": "评分卡那套我先整理个框架。" }
+      ]
+    },
+    {
+      "id": "conv-008",
+      "name": "何若曦",
+      "avatarText": "何",
+      "school": "上海财经大学 2026 届",
+      "targetRole": "商业分析",
+      "unread": 0,
+      "updatedAt": "2026-10-29",
+      "lastMessage": "下周我约个时间，我们模拟面一次。",
+      "messages": [
+        { "id": "m-071", "sender": "me", "day": "2026-10-28", "time": "20:00", "content": "若曦，商业分析的 case 面怎么准备？" },
+        { "id": "m-072", "sender": "them", "day": "2026-10-28", "time": "20:08", "content": "先练结构化，别急着算数。" },
+        { "id": "m-073", "sender": "me", "day": "2026-10-28", "time": "20:15", "content": "我老是上来就想公式，面试官说我没框架。" },
+        { "id": "m-074", "sender": "them", "day": "2026-10-28", "time": "20:24", "content": "可以按「定义问题—拆解指标—验证假设—给建议」四步走。" },
+        { "id": "m-075", "sender": "me", "day": "2026-10-29", "time": "09:30", "content": "有推荐的案例吗？" },
+        { "id": "m-076", "sender": "them", "day": "2026-10-29", "time": "09:40", "content": "拿瑞幸或者蜜雪的门店模型练，数据网上都有。" },
+        { "id": "m-077", "sender": "me", "day": "2026-10-29", "time": "09:50", "content": "好，我先做一版。" },
+        { "id": "m-078", "sender": "them", "day": "2026-10-29", "time": "10:05", "content": "做完发我，重点看你的假设是否可验证。" },
+        { "id": "m-079", "sender": "me", "day": "2026-10-29", "time": "10:20", "content": "行，我周末整理。" },
+        { "id": "m-080", "sender": "them", "day": "2026-10-29", "time": "10:30", "content": "下周我约个时间，我们模拟面一次。" }
+      ]
+    }
+  ]
+}

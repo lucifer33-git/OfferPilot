@@ -1,0 +1,119 @@
+/**
+ * Element Plus 主题令牌映射（对应规划文档 §5.2 / §5.3）
+ * -------------------------------------------------
+ * 思路：Element Plus 暴露的 --el-* 变量全部指向 §3 的语义令牌，
+ * 这样"苹果观感"只需维护一套颜色 / 圆角 / 高度，不去逐个组件改样式。
+ *
+ * 选择器统一写成 html:root（而非裸 :root）：
+ * 按需引入时，懒加载页面的 Element Plus 组件样式会在运行时晚于本文件注入，
+ * 提高一级选择器权重可保证主题变量始终生效，避免被组件默认值覆盖。
+ */
+
+html:root {
+  /* ---- 主色：替换默认 #409EFF，统一为系统蓝 ---- */
+  --el-color-primary: var(--color-accent);
+  --el-color-primary-light-3: color-mix(in srgb, var(--color-accent) 70%, white);
+  --el-color-primary-light-5: color-mix(in srgb, var(--color-accent) 50%, white);
+  --el-color-primary-light-7: color-mix(in srgb, var(--color-accent) 30%, white);
+  --el-color-primary-light-8: color-mix(in srgb, var(--color-accent) 20%, white);
+  --el-color-primary-light-9: color-mix(in srgb, var(--color-accent) 10%, white);
+  --el-color-primary-dark-2: color-mix(in srgb, var(--color-accent) 80%, black);
+
+  /* ---- 语义色 ---- */
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-error: var(--color-danger);
+  --el-color-info: var(--color-info);
+
+  /* ---- 背景 ---- */
+  --el-bg-color: var(--color-surface);
+  --el-bg-color-page: var(--color-bg);
+  --el-bg-color-overlay: var(--color-surface-elevated);
+  --el-fill-color-blank: var(--color-surface);
+
+  /* ---- 文本 ---- */
+  --el-text-color-primary: var(--color-label);
+  --el-text-color-regular: var(--color-label-secondary);
+  --el-text-color-secondary: var(--color-label-tertiary);
+  --el-text-color-placeholder: var(--color-label-quaternary);
+  --el-text-color-disabled: var(--color-label-quaternary);
+
+  /* ---- 边框 / 填充 ---- */
+  --el-border-color: var(--color-separator);
+  --el-border-color-light: color-mix(in srgb, var(--color-separator) 70%, transparent);
+  --el-border-color-lighter: color-mix(in srgb, var(--color-separator) 45%, transparent);
+  --el-border-color-extra-light: color-mix(in srgb, var(--color-separator) 30%, transparent);
+  --el-border-color-hover: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  --el-fill-color: var(--color-fill);
+  --el-fill-color-light: var(--color-fill-secondary);
+  --el-fill-color-lighter: color-mix(in srgb, var(--color-fill-secondary) 60%, transparent);
+  --el-fill-color-dark: var(--color-fill);
+
+  /* ---- 圆角：控件 12px，替换默认 4px ---- */
+  --el-border-radius-base: var(--radius-control);
+  --el-border-radius-small: var(--radius-sm);
+  --el-border-radius-round: var(--radius-pill);
+  --el-border-radius-circle: 50%;
+
+  /* ---- 控件高度：默认 40px，替换默认 32px ---- */
+  --el-component-size: 40px;
+  --el-component-size-large: 48px;
+  --el-component-size-small: 32px;
+
+  /* ---- 字体与字号 ---- */
+  --el-font-family: var(--font-body);
+  --el-font-size-base: 15px;
+  --el-font-size-small: 13px;
+  --el-font-size-medium: 16px;
+  --el-font-size-large: 18px;
+  --el-font-size-extra-large: 20px;
+
+  /* ---- 阴影 / 遮罩 ---- */
+  --el-box-shadow: var(--shadow-2);
+  --el-box-shadow-light: var(--shadow-1);
+  --el-box-shadow-lighter: var(--shadow-1);
+  --el-box-shadow-dark: var(--shadow-2);
+  --el-mask-color: rgb(0 0 0 / 0.28);
+  --el-mask-color-extra-light: rgb(0 0 0 / 0.12);
+
+  /* ---- 过渡：统一缓动，动效不超过 350ms ---- */
+  --el-transition-duration: var(--duration-base);
+  --el-transition-duration-fast: var(--duration-fast);
+}
+
+/**
+ * 深色模式：Element Plus 官方深色变量依赖 html.dark 类，
+ * 该类由 src/styles/theme-sync.js 根据系统偏好自动切换（不提供手动开关）。
+ * 使用 html:root.dark 提升权重，确保覆盖官方 dark/css-vars.css。
+ */
+html:root.dark {
+  --el-color-primary: var(--color-accent);
+  --el-color-primary-light-3: color-mix(in srgb, var(--color-accent) 65%, black);
+  --el-color-primary-light-5: color-mix(in srgb, var(--color-accent) 45%, black);
+  --el-color-primary-light-7: color-mix(in srgb, var(--color-accent) 30%, black);
+  --el-color-primary-light-8: color-mix(in srgb, var(--color-accent) 22%, black);
+  --el-color-primary-light-9: color-mix(in srgb, var(--color-accent) 12%, black);
+  --el-color-primary-dark-2: color-mix(in srgb, var(--color-accent) 75%, white);
+
+  --el-bg-color: var(--color-surface);
+  --el-bg-color-page: var(--color-bg);
+  --el-bg-color-overlay: var(--color-surface-elevated);
+  --el-fill-color-blank: var(--color-surface);
+
+  --el-text-color-primary: var(--color-label);
+  --el-text-color-regular: var(--color-label-secondary);
+  --el-text-color-secondary: var(--color-label-tertiary);
+  --el-text-color-placeholder: var(--color-label-quaternary);
+  --el-text-color-disabled: var(--color-label-quaternary);
+
+  --el-border-color: var(--color-separator);
+  --el-border-color-light: color-mix(in srgb, var(--color-separator) 70%, transparent);
+  --el-border-color-lighter: color-mix(in srgb, var(--color-separator) 45%, transparent);
+
+  --el-fill-color: var(--color-fill);
+  --el-fill-color-light: var(--color-fill-secondary);
+
+  --el-mask-color: rgb(0 0 0 / 0.48);
+  --el-mask-color-extra-light: rgb(0 0 0 / 0.24);
+}

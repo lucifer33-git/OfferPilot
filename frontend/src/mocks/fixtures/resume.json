@@ -1,0 +1,72 @@
+{
+  "id": "resume-001",
+  "name": "陈思远",
+  "school": "上海财经大学",
+  "major": "经济统计学",
+  "degree": "本科 · 2027 届",
+  "gpa": "3.78 / 4.0",
+  "targetRole": "券商研究所 · 数据分析实习生",
+  "template": "财经简约",
+  "updatedAt": "2026-11-02 09:40",
+  "completeness": 82,
+  "contact": {
+    "phone": "138****0000",
+    "email": "chensiyuan@example.com",
+    "city": "上海"
+  },
+  "sections": [
+    { "key": "education", "title": "教育背景", "completeness": 100, "summary": "上海财经大学 经济统计学 · GPA 3.78" },
+    { "key": "internship", "title": "实习经历", "completeness": 90, "summary": "城商行数据岗 3 个月；券商行研 2 个月" },
+    { "key": "project", "title": "项目经历", "completeness": 75, "summary": "电商订单清洗与城市透视；行业营收底稿" },
+    { "key": "skills", "title": "技能证书", "completeness": 85, "summary": "SQL、Python、Wind、Excel；CFA 一级备考" },
+    { "key": "honors", "title": "荣誉奖项", "completeness": 60, "summary": "校级优秀学生、行研大赛二等奖" }
+  ],
+  "education": [
+    {
+      "school": "上海财经大学",
+      "major": "经济统计学",
+      "period": "2023.09 – 2027.06",
+      "detail": "GPA 3.78 / 4.0，专业排名前 15%；主修计量经济学、抽样调查、回归分析。"
+    }
+  ],
+  "internships": [
+    {
+      "company": "上海银行",
+      "role": "数据分析实习生",
+      "period": "2026.07 – 2026.09",
+      "bullets": [
+        "维护 6 张核心经营报表，将每周重复流程自动化，单次处理时间从 90 分钟降至 15 分钟",
+        "使用 SQL 完成客户分层与交易频次统计，输出月度经营分析底稿"
+      ]
+    },
+    {
+      "company": "国泰君安证券",
+      "role": "研究所数据分析实习生",
+      "period": "2026.10 – 至今",
+      "bullets": [
+        "用 Wind 维护 12 家上市券商近 8 个季度营收数据，核对财报口径并标注缺失",
+        "协助完成行业周报的图表与结论摘要"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "电商订单数据清洗与城市透视",
+      "role": "独立完成",
+      "bullets": ["处理 8 万条订单数据，输出城市维度 GMV 与订单量", "用 pandas 完成缺失值处理与异常订单标记"]
+    },
+    {
+      "name": "券商行业营收跟踪底稿",
+      "role": "独立完成",
+      "bullets": ["整理 10 家公司三年营收，形成可追溯的数据底稿", "计算同比与毛利率变化，标注口径差异"]
+    }
+  ],
+  "skills": ["SQL（窗口函数、留存计算）", "Python（pandas、matplotlib）", "Wind / Choice", "Excel 财务建模", "CFA 一级备考"],
+  "honors": ["上海财经大学校级优秀学生", "券商行研大赛二等奖", "统计建模大赛上海市三等奖"],
+  "checks": [
+    { "label": "量化成果完整", "status": "通过" },
+    { "label": "求职方向一致", "status": "通过" },
+    { "label": "项目细节待补充", "status": "待优化" },
+    { "label": "荣誉奖项可精简", "status": "待优化" }
+  ]
+}

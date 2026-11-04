@@ -1,0 +1,59 @@
+{
+  "notice": "数据为 2026 届秋招模拟样本，来自上海财经大学学生画像，仅用于界面演示。",
+  "stats": [
+    { "key": "jobs", "label": "在招岗位", "value": 128, "suffix": "个" },
+    { "key": "resources", "label": "学习资源", "value": 46, "suffix": "份" },
+    { "key": "posts", "label": "社区讨论", "value": 32, "suffix": "条" },
+    { "key": "reports", "label": "匹配报告", "value": 18, "suffix": "份" }
+  ],
+  "recommendedJobs": [
+    {
+      "id": "job-001",
+      "title": "券商研究所 · 数据分析实习生",
+      "company": "国泰君安证券",
+      "location": "上海 · 陆家嘴",
+      "salary": "150–200 元/天",
+      "tags": ["行研", "SQL", "Wind", "数据"]
+    },
+    {
+      "id": "job-004",
+      "title": "互联网数据分析师（校招）",
+      "company": "拼多多",
+      "location": "上海 · 长宁",
+      "salary": "25–35K · 16 薪",
+      "tags": ["SQL", "Python", "数据"]
+    },
+    {
+      "id": "job-002",
+      "title": "固定收益研究助理",
+      "company": "中信证券",
+      "location": "上海 · 浦东",
+      "salary": "180–220 元/天",
+      "tags": ["固收", "Excel", "行研"]
+    },
+    {
+      "id": "job-007",
+      "title": "量化研究员（暑期实习）",
+      "company": "明汯投资",
+      "location": "上海 · 虹口",
+      "salary": "400 元/天",
+      "tags": ["量化", "Python", "算法"]
+    },
+    {
+      "id": "job-005",
+      "title": "商业分析管培生",
+      "company": "美团",
+      "location": "上海 · 杨浦",
+      "salary": "22–28K · 15.5 薪",
+      "tags": ["商业分析", "SQL", "产品"]
+    },
+    {
+      "id": "job-003",
+      "title": "金融科技产品经理（校招）",
+      "company": "蚂蚁集团",
+      "location": "杭州 / 上海",
+      "salary": "24–32K · 16 薪",
+      "tags": ["金融科技", "产品", "数据"]
+    }
+  ]
+}
