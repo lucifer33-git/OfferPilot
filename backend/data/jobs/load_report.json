@@ -1,0 +1,8 @@
+{
+  "database": "D:\\OfferPilot\\backend\\data\\jobs\\job_market.sqlite3",
+  "schema": "D:\\OfferPilot\\backend\\data\\jobs\\job_market_schema.sql",
+  "active_samples": 1245,
+  "total_samples": 1245,
+  "stats_buckets": 431,
+  "data_as_of": "2026-11-04T17:23:35+08:00"
+}

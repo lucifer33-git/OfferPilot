@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-04",
+  "updated_at": "2026-11-04T17:23:35+08:00",
+  "sources": {
+    "tencent_campus": {
+      "source_id": "tencent_campus",
+      "count": 888,
+      "detail_success": 888,
+      "path": "D:\\OfferPilot\\backend\\data\\jobs\\raw\\2026-11-04\\tencent_campus.json",
+      "collected_at": "2026-11-04T17:23:32+08:00",
+      "reported_count": 888
+    },
+    "jd_campus": {
+      "source_id": "jd_campus",
+      "count": 357,
+      "plans": 7,
+      "path": "D:\\OfferPilot\\backend\\data\\jobs\\raw\\2026-11-04\\jd_campus.json",
+      "collected_at": "2026-11-04T17:23:35+08:00"
+    }
+  },
+  "errors": {}
+}

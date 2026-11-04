@@ -1,0 +1,2836 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-11-04T17:25:45+08:00",
+  "data_as_of": "2026-11-04T17:23:35+08:00",
+  "overview": {
+    "total_active_samples": 1245,
+    "text_available_samples": 1245,
+    "source_counts": {
+      "jd_campus": 357,
+      "tencent_campus": 888
+    },
+    "company_counts": {
+      "京东": 357,
+      "腾讯": 888
+    },
+    "distinct_titles": 852,
+    "city_postings": 1240,
+    "city_pairs": 3055,
+    "collected_range": {
+      "min": "2026-11-04T17:23:32+08:00",
+      "max": "2026-11-04T17:23:35+08:00"
+    },
+    "data_as_of": "2026-11-04T17:23:35+08:00"
+  },
+  "metrics": {
+    "job_family": {
+      "key": "job_family",
+      "label": "岗位类型分布",
+      "unit": "岗位条目",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "按来源岗位分类（腾讯 tidName、京东 jobDirection）归一化；缺失时用标题关键词兜底。",
+      "note": "",
+      "buckets": [
+        {
+          "key": "技术研发",
+          "label": "技术研发",
+          "count": 892,
+          "ratio": 0.7165
+        },
+        {
+          "key": "职能/管理",
+          "label": "职能/管理",
+          "count": 113,
+          "ratio": 0.0908
+        },
+        {
+          "key": "市场/销售",
+          "label": "市场/销售",
+          "count": 62,
+          "ratio": 0.0498
+        },
+        {
+          "key": "设计",
+          "label": "设计",
+          "count": 59,
+          "ratio": 0.0474
+        },
+        {
+          "key": "产品",
+          "label": "产品",
+          "count": 52,
+          "ratio": 0.0418
+        },
+        {
+          "key": "运营",
+          "label": "运营",
+          "count": 37,
+          "ratio": 0.0297
+        },
+        {
+          "key": "金融/保险",
+          "label": "金融/保险",
+          "count": 12,
+          "ratio": 0.0096
+        },
+        {
+          "key": "物流/供应链",
+          "label": "物流/供应链",
+          "count": 11,
+          "ratio": 0.0088
+        },
+        {
+          "key": "医疗健康",
+          "label": "医疗健康",
+          "count": 7,
+          "ratio": 0.0056
+        }
+      ]
+    },
+    "recruitment_type": {
+      "key": "recruitment_type",
+      "label": "实习 / 全职占比",
+      "unit": "岗位条目",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "依据来源项目/计划名称中的“实习/应届”标签判定；无法判定记入 unknown。",
+      "note": "",
+      "buckets": [
+        {
+          "key": "internship",
+          "label": "internship",
+          "count": 685,
+          "ratio": 0.5502
+        },
+        {
+          "key": "campus_fulltime",
+          "label": "campus_fulltime",
+          "count": 560,
+          "ratio": 0.4498
+        }
+      ]
+    },
+    "audience": {
+      "key": "audience",
+      "label": "招聘人群",
+      "unit": "岗位条目",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "校招全职记为应届毕业生，实习记为在校生（实习）；本次来源不含社招。",
+      "note": "",
+      "buckets": [
+        {
+          "key": "在校生（实习）",
+          "label": "在校生（实习）",
+          "count": 685,
+          "ratio": 0.5502
+        },
+        {
+          "key": "应届毕业生",
+          "label": "应届毕业生",
+          "count": 560,
+          "ratio": 0.4498
+        }
+      ]
+    },
+    "company": {
+      "key": "company",
+      "label": "企业分布",
+      "unit": "岗位条目",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "按采集来源所属企业统计，仅代表样本企业，不代表全市场。",
+      "note": "",
+      "buckets": [
+        {
+          "key": "腾讯",
+          "label": "腾讯",
+          "count": 888,
+          "ratio": 0.7133
+        },
+        {
+          "key": "京东",
+          "label": "京东",
+          "count": 357,
+          "ratio": 0.2867
+        }
+      ]
+    },
+    "education": {
+      "key": "education",
+      "label": "学历要求",
+      "unit": "岗位条目",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "从岗位要求文本抽取最低学历门槛；未写学历的保留为“未提及”，不做推断。",
+      "note": "explicit_buckets 仅统计明确写出学历的样本。",
+      "buckets": [
+        {
+          "key": "硕士及以上",
+          "label": "硕士及以上",
+          "count": 482,
+          "ratio": 0.3871
+        },
+        {
+          "key": "本科及以上",
+          "label": "本科及以上",
+          "count": 357,
+          "ratio": 0.2867
+        },
+        {
+          "key": "未提及",
+          "label": "未提及",
+          "count": 341,
+          "ratio": 0.2739
+        },
+        {
+          "key": "博士",
+          "label": "博士",
+          "count": 39,
+          "ratio": 0.0313
+        },
+        {
+          "key": "大专及以上",
+          "label": "大专及以上",
+          "count": 14,
+          "ratio": 0.0112
+        },
+        {
+          "key": "不限",
+          "label": "不限",
+          "count": 12,
+          "ratio": 0.0096
+        }
+      ],
+      "explicit_denominator": 904,
+      "explicit_buckets": [
+        {
+          "key": "硕士及以上",
+          "label": "硕士及以上",
+          "count": 482,
+          "ratio": 0.5332
+        },
+        {
+          "key": "本科及以上",
+          "label": "本科及以上",
+          "count": 357,
+          "ratio": 0.3949
+        },
+        {
+          "key": "博士",
+          "label": "博士",
+          "count": 39,
+          "ratio": 0.0431
+        },
+        {
+          "key": "大专及以上",
+          "label": "大专及以上",
+          "count": 14,
+          "ratio": 0.0155
+        },
+        {
+          "key": "不限",
+          "label": "不限",
+          "count": 12,
+          "ratio": 0.0133
+        }
+      ]
+    },
+    "city": {
+      "key": "city",
+      "label": "城市分布（岗位-城市对）",
+      "unit": "岗位-城市对",
+      "denominator": 3055,
+      "sample_size": 1240,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 883
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "一个岗位可写多个工作城市，按“岗位-城市对”计数；分母为城市提及总数，非岗位数。",
+      "note": "涉及城市的岗位 1240 条，城市提及 3055 次。",
+      "buckets": [
+        {
+          "key": "北京",
+          "label": "北京",
+          "count": 744,
+          "ratio": 0.2435
+        },
+        {
+          "key": "深圳",
+          "label": "深圳",
+          "count": 648,
+          "ratio": 0.2121
+        },
+        {
+          "key": "上海",
+          "label": "上海",
+          "count": 334,
+          "ratio": 0.1093
+        },
+        {
+          "key": "广州",
+          "label": "广州",
+          "count": 197,
+          "ratio": 0.0645
+        },
+        {
+          "key": "成都",
+          "label": "成都",
+          "count": 118,
+          "ratio": 0.0386
+        },
+        {
+          "key": "杭州",
+          "label": "杭州",
+          "count": 80,
+          "ratio": 0.0262
+        },
+        {
+          "key": "武汉",
+          "label": "武汉",
+          "count": 37,
+          "ratio": 0.0121
+        },
+        {
+          "key": "宿迁",
+          "label": "宿迁",
+          "count": 32,
+          "ratio": 0.0105
+        },
+        {
+          "key": "天津",
+          "label": "天津",
+          "count": 31,
+          "ratio": 0.0101
+        },
+        {
+          "key": "西安",
+          "label": "西安",
+          "count": 31,
+          "ratio": 0.0101
+        },
+        {
+          "key": "沈阳",
+          "label": "沈阳",
+          "count": 27,
+          "ratio": 0.0088
+        },
+        {
+          "key": "重庆",
+          "label": "重庆",
+          "count": 23,
+          "ratio": 0.0075
+        },
+        {
+          "key": "南京",
+          "label": "南京",
+          "count": 23,
+          "ratio": 0.0075
+        },
+        {
+          "key": "济南",
+          "label": "济南",
+          "count": 22,
+          "ratio": 0.0072
+        },
+        {
+          "key": "合肥",
+          "label": "合肥",
+          "count": 22,
+          "ratio": 0.0072
+        },
+        {
+          "key": "郑州",
+          "label": "郑州",
+          "count": 21,
+          "ratio": 0.0069
+        },
+        {
+          "key": "厦门",
+          "label": "厦门",
+          "count": 20,
+          "ratio": 0.0065
+        },
+        {
+          "key": "昆明",
+          "label": "昆明",
+          "count": 18,
+          "ratio": 0.0059
+        },
+        {
+          "key": "长沙",
+          "label": "长沙",
+          "count": 18,
+          "ratio": 0.0059
+        },
+        {
+          "key": "石家庄",
+          "label": "石家庄",
+          "count": 17,
+          "ratio": 0.0056
+        },
+        {
+          "key": "南昌",
+          "label": "南昌",
+          "count": 15,
+          "ratio": 0.0049
+        },
+        {
+          "key": "太原",
+          "label": "太原",
+          "count": 15,
+          "ratio": 0.0049
+        },
+        {
+          "key": "建邺区",
+          "label": "建邺区",
+          "count": 15,
+          "ratio": 0.0049
+        },
+        {
+          "key": "海口",
+          "label": "海口",
+          "count": 14,
+          "ratio": 0.0046
+        },
+        {
+          "key": "兰州",
+          "label": "兰州",
+          "count": 12,
+          "ratio": 0.0039
+        },
+        {
+          "key": "南宁",
+          "label": "南宁",
+          "count": 12,
+          "ratio": 0.0039
+        },
+        {
+          "key": "苏州",
+          "label": "苏州",
+          "count": 12,
+          "ratio": 0.0039
+        },
+        {
+          "key": "乌鲁木齐",
+          "label": "乌鲁木齐",
+          "count": 12,
+          "ratio": 0.0039
+        },
+        {
+          "key": "贵阳",
+          "label": "贵阳",
+          "count": 11,
+          "ratio": 0.0036
+        },
+        {
+          "key": "中国香港",
+          "label": "中国香港",
+          "count": 11,
+          "ratio": 0.0036
+        },
+        {
+          "key": "长春",
+          "label": "长春",
+          "count": 10,
+          "ratio": 0.0033
+        },
+        {
+          "key": "哈尔滨",
+          "label": "哈尔滨",
+          "count": 10,
+          "ratio": 0.0033
+        },
+        {
+          "key": "南通",
+          "label": "南通",
+          "count": 9,
+          "ratio": 0.0029
+        },
+        {
+          "key": "宁波",
+          "label": "宁波",
+          "count": 8,
+          "ratio": 0.0026
+        },
+        {
+          "key": "嘉定区",
+          "label": "嘉定区",
+          "count": 7,
+          "ratio": 0.0023
+        },
+        {
+          "key": "东莞",
+          "label": "东莞",
+          "count": 7,
+          "ratio": 0.0023
+        },
+        {
+          "key": "大同",
+          "label": "大同",
+          "count": 7,
+          "ratio": 0.0023
+        },
+        {
+          "key": "昆山",
+          "label": "昆山",
+          "count": 7,
+          "ratio": 0.0023
+        },
+        {
+          "key": "德州",
+          "label": "德州",
+          "count": 7,
+          "ratio": 0.0023
+        },
+        {
+          "key": "青岛",
+          "label": "青岛",
+          "count": 6,
+          "ratio": 0.002
+        },
+        {
+          "key": "泰州",
+          "label": "泰州",
+          "count": 5,
+          "ratio": 0.0016
+        },
+        {
+          "key": "大连",
+          "label": "大连",
+          "count": 5,
+          "ratio": 0.0016
+        },
+        {
+          "key": "福州",
+          "label": "福州",
+          "count": 5,
+          "ratio": 0.0016
+        },
+        {
+          "key": "无锡",
+          "label": "无锡",
+          "count": 5,
+          "ratio": 0.0016
+        },
+        {
+          "key": "佛山",
+          "label": "佛山",
+          "count": 5,
+          "ratio": 0.0016
+        },
+        {
+          "key": "镇江",
+          "label": "镇江",
+          "count": 5,
+          "ratio": 0.0016
+        },
+        {
+          "key": "廊坊",
+          "label": "廊坊",
+          "count": 5,
+          "ratio": 0.0016
+        },
+        {
+          "key": "鹿泉区",
+          "label": "鹿泉区",
+          "count": 4,
+          "ratio": 0.0013
+        },
+        {
+          "key": "香港",
+          "label": "香港",
+          "count": 4,
+          "ratio": 0.0013
+        },
+        {
+          "key": "泉州",
+          "label": "泉州",
+          "count": 4,
+          "ratio": 0.0013
+        },
+        {
+          "key": "柳州",
+          "label": "柳州",
+          "count": 4,
+          "ratio": 0.0013
+        },
+        {
+          "key": "澄迈县",
+          "label": "澄迈县",
+          "count": 4,
+          "ratio": 0.0013
+        },
+        {
+          "key": "芜湖",
+          "label": "芜湖",
+          "count": 4,
+          "ratio": 0.0013
+        },
+        {
+          "key": "蚌埠",
+          "label": "蚌埠",
+          "count": 4,
+          "ratio": 0.0013
+        },
+        {
+          "key": "常州",
+          "label": "常州",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "淮安",
+          "label": "淮安",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "银川",
+          "label": "银川",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "绍兴",
+          "label": "绍兴",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "呼和浩特",
+          "label": "呼和浩特",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "崂山区",
+          "label": "崂山区",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "吉阳区",
+          "label": "吉阳区",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "阜阳",
+          "label": "阜阳",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "滁州",
+          "label": "滁州",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "宿州",
+          "label": "宿州",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "淮南",
+          "label": "淮南",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "扬州",
+          "label": "扬州",
+          "count": 3,
+          "ratio": 0.001
+        },
+        {
+          "key": "漳州",
+          "label": "漳州",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "莆田",
+          "label": "莆田",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "宁德",
+          "label": "宁德",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "南平",
+          "label": "南平",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "乐山",
+          "label": "乐山",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "桂林",
+          "label": "桂林",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "玉林",
+          "label": "玉林",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "梧州",
+          "label": "梧州",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "贵港",
+          "label": "贵港",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "北海",
+          "label": "北海",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "湛江",
+          "label": "湛江",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "西宁",
+          "label": "西宁",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "吉安",
+          "label": "吉安",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "宜春",
+          "label": "宜春",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "潮州",
+          "label": "潮州",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "南阳",
+          "label": "南阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "新乡",
+          "label": "新乡",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "焦作",
+          "label": "焦作",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "安阳",
+          "label": "安阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "濮阳",
+          "label": "濮阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "鹤壁",
+          "label": "鹤壁",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "周口",
+          "label": "周口",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "商丘",
+          "label": "商丘",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "信阳",
+          "label": "信阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "驻马店",
+          "label": "驻马店",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "洛阳",
+          "label": "洛阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "三门峡",
+          "label": "三门峡",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "许昌",
+          "label": "许昌",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "漯河",
+          "label": "漯河",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "平顶山",
+          "label": "平顶山",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "开封",
+          "label": "开封",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "株洲",
+          "label": "株洲",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "衡阳",
+          "label": "衡阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "岳阳",
+          "label": "岳阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "常德",
+          "label": "常德",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "汕头",
+          "label": "汕头",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "广阳区",
+          "label": "广阳区",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "惠州",
+          "label": "惠州",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "江门",
+          "label": "江门",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "肇庆",
+          "label": "肇庆",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "安庆",
+          "label": "安庆",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "嘉兴",
+          "label": "嘉兴",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "中山",
+          "label": "中山",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "揭阳",
+          "label": "揭阳",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "义乌",
+          "label": "义乌",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "锦州",
+          "label": "锦州",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "保定",
+          "label": "保定",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "盐城",
+          "label": "盐城",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "徐州",
+          "label": "徐州",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "金水区",
+          "label": "金水区",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "韶关",
+          "label": "韶关",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "赣州",
+          "label": "赣州",
+          "count": 2,
+          "ratio": 0.0007
+        },
+        {
+          "key": "龙岩",
+          "label": "龙岩",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "固安县",
+          "label": "固安县",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "日本",
+          "label": "日本",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "头屯河区",
+          "label": "头屯河区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "房山区",
+          "label": "房山区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "金华",
+          "label": "金华",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "市南区",
+          "label": "市南区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "胶州",
+          "label": "胶州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "齐河县",
+          "label": "齐河县",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "新都区",
+          "label": "新都区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "李沧区",
+          "label": "李沧区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "朝阳区",
+          "label": "朝阳区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "历下区",
+          "label": "历下区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "历城区",
+          "label": "历城区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "包河区",
+          "label": "包河区",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "启东",
+          "label": "启东",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "涿州",
+          "label": "涿州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "伦敦",
+          "label": "伦敦",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "长丰县",
+          "label": "长丰县",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "白山",
+          "label": "白山",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "崇左",
+          "label": "崇左",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "百色",
+          "label": "百色",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "河池",
+          "label": "河池",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "来宾",
+          "label": "来宾",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "安康",
+          "label": "安康",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "黔南布依族苗族自治州",
+          "label": "黔南布依族苗族自治州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "安顺",
+          "label": "安顺",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "三亚",
+          "label": "三亚",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "咸阳",
+          "label": "咸阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "汉中",
+          "label": "汉中",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "宝鸡",
+          "label": "宝鸡",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "榆林",
+          "label": "榆林",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "延安",
+          "label": "延安",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "商洛",
+          "label": "商洛",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "渭南",
+          "label": "渭南",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "儋州",
+          "label": "儋州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "邢台",
+          "label": "邢台",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "张家口",
+          "label": "张家口",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "承德",
+          "label": "承德",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "铜仁",
+          "label": "铜仁",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "黔东南苗族侗族自治州",
+          "label": "黔东南苗族侗族自治州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "唐山",
+          "label": "唐山",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "遵义",
+          "label": "遵义",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "沧州",
+          "label": "沧州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "黔西南布依族苗族自治州",
+          "label": "黔西南布依族苗族自治州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "衡水",
+          "label": "衡水",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "毕节",
+          "label": "毕节",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "六盘水",
+          "label": "六盘水",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "邯郸",
+          "label": "邯郸",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "秦皇岛",
+          "label": "秦皇岛",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "潍坊",
+          "label": "潍坊",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "泰安",
+          "label": "泰安",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "威海",
+          "label": "威海",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "烟台",
+          "label": "烟台",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "菏泽",
+          "label": "菏泽",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "济宁",
+          "label": "济宁",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "临沂",
+          "label": "临沂",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "连云港",
+          "label": "连云港",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "珠海",
+          "label": "珠海",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "清远",
+          "label": "清远",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "阳江",
+          "label": "阳江",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "汕尾",
+          "label": "汕尾",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "河源",
+          "label": "河源",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "梅州",
+          "label": "梅州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "湖州",
+          "label": "湖州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "武威",
+          "label": "武威",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "金昌",
+          "label": "金昌",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "张掖",
+          "label": "张掖",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "伊宁",
+          "label": "伊宁",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "酒泉",
+          "label": "酒泉",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "嘉峪关",
+          "label": "嘉峪关",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "哈密",
+          "label": "哈密",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "石河子",
+          "label": "石河子",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "奎屯",
+          "label": "奎屯",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "喀什",
+          "label": "喀什",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "茂名",
+          "label": "茂名",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "云浮",
+          "label": "云浮",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "昌吉",
+          "label": "昌吉",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "吐鲁番",
+          "label": "吐鲁番",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "阿勒泰",
+          "label": "阿勒泰",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "塔城",
+          "label": "塔城",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "克拉玛依",
+          "label": "克拉玛依",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "库尔勒",
+          "label": "库尔勒",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "阿克苏",
+          "label": "阿克苏",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "阿拉尔",
+          "label": "阿拉尔",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "天水",
+          "label": "天水",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "陇南",
+          "label": "陇南",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "平凉",
+          "label": "平凉",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "庆阳",
+          "label": "庆阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "格尔木",
+          "label": "格尔木",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "贺州",
+          "label": "贺州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "钦州",
+          "label": "钦州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "防城港",
+          "label": "防城港",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "上饶",
+          "label": "上饶",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "景德镇",
+          "label": "景德镇",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "萍乡",
+          "label": "萍乡",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "抚州",
+          "label": "抚州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "鹰潭",
+          "label": "鹰潭",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "新余",
+          "label": "新余",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "亳州",
+          "label": "亳州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "黄山",
+          "label": "黄山",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "宣城",
+          "label": "宣城",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "池州",
+          "label": "池州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "晋中",
+          "label": "晋中",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "六安",
+          "label": "六安",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "吕梁",
+          "label": "吕梁",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "淮北",
+          "label": "淮北",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "忻州",
+          "label": "忻州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "马鞍山",
+          "label": "马鞍山",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "运城",
+          "label": "运城",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "铜陵",
+          "label": "铜陵",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "长治",
+          "label": "长治",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "鄂尔多斯",
+          "label": "鄂尔多斯",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "包头",
+          "label": "包头",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "泸州",
+          "label": "泸州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "南充",
+          "label": "南充",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "乌兰察布",
+          "label": "乌兰察布",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "攀枝花",
+          "label": "攀枝花",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "绵阳",
+          "label": "绵阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "眉山",
+          "label": "眉山",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "达州",
+          "label": "达州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "德阳",
+          "label": "德阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "拉萨",
+          "label": "拉萨",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "宜昌",
+          "label": "宜昌",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "恩施",
+          "label": "恩施",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "荆州",
+          "label": "荆州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "荆门",
+          "label": "荆门",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "潜江",
+          "label": "潜江",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "孝感",
+          "label": "孝感",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "随州",
+          "label": "随州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "仙桃",
+          "label": "仙桃",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "天门",
+          "label": "天门",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "黄冈",
+          "label": "黄冈",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "鄂州",
+          "label": "鄂州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "黄石",
+          "label": "黄石",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "咸宁",
+          "label": "咸宁",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "襄阳",
+          "label": "襄阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "十堰",
+          "label": "十堰",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "四平",
+          "label": "四平",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "辽源",
+          "label": "辽源",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "通化",
+          "label": "通化",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "延吉",
+          "label": "延吉",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "牡丹江",
+          "label": "牡丹江",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "鸡西",
+          "label": "鸡西",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "大庆",
+          "label": "大庆",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "绥化",
+          "label": "绥化",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "佳木斯",
+          "label": "佳木斯",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "伊春",
+          "label": "伊春",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "齐齐哈尔",
+          "label": "齐齐哈尔",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "松原",
+          "label": "松原",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "吉林",
+          "label": "吉林",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "济源",
+          "label": "济源",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "台州",
+          "label": "台州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "邵阳",
+          "label": "邵阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "娄底",
+          "label": "娄底",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "湘潭",
+          "label": "湘潭",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "永州",
+          "label": "永州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "郴州",
+          "label": "郴州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "张家界",
+          "label": "张家界",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "湘西土家族苗族自治州",
+          "label": "湘西土家族苗族自治州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "益阳",
+          "label": "益阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "怀化",
+          "label": "怀化",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "淄博",
+          "label": "淄博",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "大理白族自治州",
+          "label": "大理白族自治州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "普洱",
+          "label": "普洱",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "玉溪",
+          "label": "玉溪",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "曲靖",
+          "label": "曲靖",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "温州",
+          "label": "温州",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "九江",
+          "label": "九江",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "抚顺",
+          "label": "抚顺",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "铁岭",
+          "label": "铁岭",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "葫芦岛",
+          "label": "葫芦岛",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "朝阳",
+          "label": "朝阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "通辽",
+          "label": "通辽",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "阜新",
+          "label": "阜新",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "赤峰",
+          "label": "赤峰",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "鞍山",
+          "label": "鞍山",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "辽阳",
+          "label": "辽阳",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "盘锦",
+          "label": "盘锦",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "丹东",
+          "label": "丹东",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "本溪",
+          "label": "本溪",
+          "count": 1,
+          "ratio": 0.0003
+        },
+        {
+          "key": "营口",
+          "label": "营口",
+          "count": 1,
+          "ratio": 0.0003
+        }
+      ]
+    },
+    "primary_city": {
+      "key": "primary_city",
+      "label": "城市分布（首列城市）",
+      "unit": "岗位条目",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "取岗位城市列表的第一个城市作为主城市；多城市岗位只计一次。",
+      "note": "",
+      "buckets": [
+        {
+          "key": "深圳",
+          "label": "深圳",
+          "count": 585,
+          "ratio": 0.4699
+        },
+        {
+          "key": "北京",
+          "label": "北京",
+          "count": 492,
+          "ratio": 0.3952
+        },
+        {
+          "key": "上海",
+          "label": "上海",
+          "count": 66,
+          "ratio": 0.053
+        },
+        {
+          "key": "广州",
+          "label": "广州",
+          "count": 40,
+          "ratio": 0.0321
+        },
+        {
+          "key": "成都",
+          "label": "成都",
+          "count": 17,
+          "ratio": 0.0137
+        },
+        {
+          "key": "未标注",
+          "label": "未标注",
+          "count": 5,
+          "ratio": 0.004
+        },
+        {
+          "key": "南通",
+          "label": "南通",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "天津",
+          "label": "天津",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "杭州",
+          "label": "杭州",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "厦门",
+          "label": "厦门",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "宿迁",
+          "label": "宿迁",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "合肥",
+          "label": "合肥",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "西安",
+          "label": "西安",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "重庆",
+          "label": "重庆",
+          "count": 2,
+          "ratio": 0.0016
+        },
+        {
+          "key": "沈阳",
+          "label": "沈阳",
+          "count": 2,
+          "ratio": 0.0016
+        },
+        {
+          "key": "泰州",
+          "label": "泰州",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "太原",
+          "label": "太原",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "广阳区",
+          "label": "广阳区",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "香港",
+          "label": "香港",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "大同",
+          "label": "大同",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "保定",
+          "label": "保定",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "扬州",
+          "label": "扬州",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "长春",
+          "label": "长春",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "德州",
+          "label": "德州",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "海口",
+          "label": "海口",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "中国香港",
+          "label": "中国香港",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "青岛",
+          "label": "青岛",
+          "count": 1,
+          "ratio": 0.0008
+        }
+      ]
+    },
+    "skills": {
+      "key": "skills",
+      "label": "技能要求频次",
+      "unit": "有文本岗位",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "按岗位是否显式提及技能计数（每岗位每技能最多 1 次）；分母为有岗位描述/要求文本的样本。",
+      "note": "",
+      "buckets": [
+        {
+          "key": "大模型",
+          "label": "大模型",
+          "count": 599,
+          "ratio": 0.4811
+        },
+        {
+          "key": "算法",
+          "label": "算法",
+          "count": 566,
+          "ratio": 0.4546
+        },
+        {
+          "key": "PyTorch",
+          "label": "PyTorch",
+          "count": 396,
+          "ratio": 0.3181
+        },
+        {
+          "key": "深度学习",
+          "label": "深度学习",
+          "count": 341,
+          "ratio": 0.2739
+        },
+        {
+          "key": "机器学习",
+          "label": "机器学习",
+          "count": 268,
+          "ratio": 0.2153
+        },
+        {
+          "key": "C++",
+          "label": "C++",
+          "count": 264,
+          "ratio": 0.212
+        },
+        {
+          "key": "Agent",
+          "label": "Agent",
+          "count": 246,
+          "ratio": 0.1976
+        },
+        {
+          "key": "分布式系统",
+          "label": "分布式系统",
+          "count": 238,
+          "ratio": 0.1912
+        },
+        {
+          "key": "Python",
+          "label": "Python",
+          "count": 207,
+          "ratio": 0.1663
+        },
+        {
+          "key": "数据分析",
+          "label": "数据分析",
+          "count": 169,
+          "ratio": 0.1357
+        },
+        {
+          "key": "自然语言处理",
+          "label": "自然语言处理",
+          "count": 165,
+          "ratio": 0.1325
+        },
+        {
+          "key": "沟通协作",
+          "label": "沟通协作",
+          "count": 146,
+          "ratio": 0.1173
+        },
+        {
+          "key": "TensorFlow",
+          "label": "TensorFlow",
+          "count": 145,
+          "ratio": 0.1165
+        },
+        {
+          "key": "计算机视觉",
+          "label": "计算机视觉",
+          "count": 121,
+          "ratio": 0.0972
+        },
+        {
+          "key": "AIGC",
+          "label": "AIGC",
+          "count": 110,
+          "ratio": 0.0884
+        },
+        {
+          "key": "网络安全",
+          "label": "网络安全",
+          "count": 98,
+          "ratio": 0.0787
+        },
+        {
+          "key": "数据结构",
+          "label": "数据结构",
+          "count": 85,
+          "ratio": 0.0683
+        },
+        {
+          "key": "Java",
+          "label": "Java",
+          "count": 63,
+          "ratio": 0.0506
+        },
+        {
+          "key": "推荐系统",
+          "label": "推荐系统",
+          "count": 61,
+          "ratio": 0.049
+        },
+        {
+          "key": "培训",
+          "label": "培训",
+          "count": 57,
+          "ratio": 0.0458
+        },
+        {
+          "key": "数据挖掘",
+          "label": "数据挖掘",
+          "count": 41,
+          "ratio": 0.0329
+        },
+        {
+          "key": "RAG",
+          "label": "RAG",
+          "count": 41,
+          "ratio": 0.0329
+        },
+        {
+          "key": "供应链管理",
+          "label": "供应链管理",
+          "count": 38,
+          "ratio": 0.0305
+        },
+        {
+          "key": "Prompt",
+          "label": "Prompt",
+          "count": 35,
+          "ratio": 0.0281
+        },
+        {
+          "key": "后端",
+          "label": "后端",
+          "count": 32,
+          "ratio": 0.0257
+        },
+        {
+          "key": "MATLAB",
+          "label": "MATLAB",
+          "count": 32,
+          "ratio": 0.0257
+        },
+        {
+          "key": "全栈",
+          "label": "全栈",
+          "count": 29,
+          "ratio": 0.0233
+        },
+        {
+          "key": "缓存",
+          "label": "缓存",
+          "count": 29,
+          "ratio": 0.0233
+        },
+        {
+          "key": "项目管理",
+          "label": "项目管理",
+          "count": 28,
+          "ratio": 0.0225
+        },
+        {
+          "key": "前端",
+          "label": "前端",
+          "count": 24,
+          "ratio": 0.0193
+        },
+        {
+          "key": "Spark",
+          "label": "Spark",
+          "count": 23,
+          "ratio": 0.0185
+        },
+        {
+          "key": "审计",
+          "label": "审计",
+          "count": 21,
+          "ratio": 0.0169
+        },
+        {
+          "key": "招聘",
+          "label": "招聘",
+          "count": 21,
+          "ratio": 0.0169
+        },
+        {
+          "key": "云计算",
+          "label": "云计算",
+          "count": 20,
+          "ratio": 0.0161
+        },
+        {
+          "key": "C#",
+          "label": "C#",
+          "count": 20,
+          "ratio": 0.0161
+        },
+        {
+          "key": "SQL",
+          "label": "SQL",
+          "count": 16,
+          "ratio": 0.0129
+        },
+        {
+          "key": "用户研究",
+          "label": "用户研究",
+          "count": 16,
+          "ratio": 0.0129
+        },
+        {
+          "key": "用户增长",
+          "label": "用户增长",
+          "count": 13,
+          "ratio": 0.0104
+        },
+        {
+          "key": "内容运营",
+          "label": "内容运营",
+          "count": 13,
+          "ratio": 0.0104
+        },
+        {
+          "key": "React",
+          "label": "React",
+          "count": 12,
+          "ratio": 0.0096
+        },
+        {
+          "key": "微服务",
+          "label": "微服务",
+          "count": 9,
+          "ratio": 0.0072
+        },
+        {
+          "key": "活动策划",
+          "label": "活动策划",
+          "count": 8,
+          "ratio": 0.0064
+        },
+        {
+          "key": "Vue",
+          "label": "Vue",
+          "count": 8,
+          "ratio": 0.0064
+        },
+        {
+          "key": "Flink",
+          "label": "Flink",
+          "count": 8,
+          "ratio": 0.0064
+        },
+        {
+          "key": "Tableau",
+          "label": "Tableau",
+          "count": 7,
+          "ratio": 0.0056
+        },
+        {
+          "key": "品牌营销",
+          "label": "品牌营销",
+          "count": 7,
+          "ratio": 0.0056
+        },
+        {
+          "key": "SPSS",
+          "label": "SPSS",
+          "count": 6,
+          "ratio": 0.0048
+        },
+        {
+          "key": "TypeScript",
+          "label": "TypeScript",
+          "count": 6,
+          "ratio": 0.0048
+        },
+        {
+          "key": "Node.js",
+          "label": "Node.js",
+          "count": 6,
+          "ratio": 0.0048
+        },
+        {
+          "key": "财务分析",
+          "label": "财务分析",
+          "count": 6,
+          "ratio": 0.0048
+        },
+        {
+          "key": "Kubernetes",
+          "label": "Kubernetes",
+          "count": 5,
+          "ratio": 0.004
+        },
+        {
+          "key": "Go",
+          "label": "Go",
+          "count": 5,
+          "ratio": 0.004
+        },
+        {
+          "key": "Power BI",
+          "label": "Power BI",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "成本管理",
+          "label": "成本管理",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "薪酬",
+          "label": "薪酬",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "消息队列",
+          "label": "消息队列",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "Linux",
+          "label": "Linux",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "Docker",
+          "label": "Docker",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "Hadoop",
+          "label": "Hadoop",
+          "count": 4,
+          "ratio": 0.0032
+        },
+        {
+          "key": "Rust",
+          "label": "Rust",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "物流运营",
+          "label": "物流运营",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "Excel",
+          "label": "Excel",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "法务",
+          "label": "法务",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "PPT",
+          "label": "PPT",
+          "count": 3,
+          "ratio": 0.0024
+        },
+        {
+          "key": "Redis",
+          "label": "Redis",
+          "count": 2,
+          "ratio": 0.0016
+        },
+        {
+          "key": "Kafka",
+          "label": "Kafka",
+          "count": 2,
+          "ratio": 0.0016
+        },
+        {
+          "key": "仓储运营",
+          "label": "仓储运营",
+          "count": 2,
+          "ratio": 0.0016
+        },
+        {
+          "key": "渠道管理",
+          "label": "渠道管理",
+          "count": 2,
+          "ratio": 0.0016
+        },
+        {
+          "key": "JavaScript",
+          "label": "JavaScript",
+          "count": 2,
+          "ratio": 0.0016
+        },
+        {
+          "key": "Hive",
+          "label": "Hive",
+          "count": 1,
+          "ratio": 0.0008
+        },
+        {
+          "key": "MySQL",
+          "label": "MySQL",
+          "count": 1,
+          "ratio": 0.0008
+        }
+      ]
+    },
+    "majors": {
+      "key": "majors",
+      "label": "面向专业（大类）",
+      "unit": "有文本岗位",
+      "denominator": 1245,
+      "sample_size": 1245,
+      "source_counts": {
+        "jd_campus": 357,
+        "tencent_campus": 888
+      },
+      "collected_range": {
+        "min": "2026-11-04T17:23:32+08:00",
+        "max": "2026-11-04T17:23:35+08:00"
+      },
+      "method": "仅当文本出现“专业/学科/背景”等上下文时匹配专业大类；一个岗位可命中多个大类，占比不可相加。",
+      "note": "",
+      "buckets": [
+        {
+          "key": "计算机类",
+          "label": "计算机类",
+          "count": 765,
+          "ratio": 0.6145
+        },
+        {
+          "key": "电子信息类",
+          "label": "电子信息类",
+          "count": 425,
+          "ratio": 0.3414
+        },
+        {
+          "key": "数学统计类",
+          "label": "数学统计类",
+          "count": 369,
+          "ratio": 0.2964
+        },
+        {
+          "key": "金融财会类",
+          "label": "金融财会类",
+          "count": 68,
+          "ratio": 0.0546
+        },
+        {
+          "key": "经管类",
+          "label": "经管类",
+          "count": 50,
+          "ratio": 0.0402
+        },
+        {
+          "key": "外语类",
+          "label": "外语类",
+          "count": 36,
+          "ratio": 0.0289
+        },
+        {
+          "key": "医学健康类",
+          "label": "医学健康类",
+          "count": 25,
+          "ratio": 0.0201
+        },
+        {
+          "key": "法学类",
+          "label": "法学类",
+          "count": 18,
+          "ratio": 0.0145
+        },
+        {
+          "key": "物流供应链类",
+          "label": "物流供应链类",
+          "count": 17,
+          "ratio": 0.0137
+        },
+        {
+          "key": "新闻传播类",
+          "label": "新闻传播类",
+          "count": 15,
+          "ratio": 0.012
+        },
+        {
+          "key": "心理学类",
+          "label": "心理学类",
+          "count": 14,
+          "ratio": 0.0112
+        },
+        {
+          "key": "设计类",
+          "label": "设计类",
+          "count": 13,
+          "ratio": 0.0104
+        }
+      ]
+    },
+    "salary": {
+      "key": "salary",
+      "label": "薪资区间分布",
+      "available": false,
+      "sample_size": 0,
+      "denominator": 0,
+      "reason": "腾讯、京东校招公开岗位均未提供薪资字段；不做事后估算，避免编造数据。",
+      "method": "未统计"
+    }
+  },
+  "sources": {
+    "tencent_campus": {
+      "count": 888,
+      "collected_at": "2026-11-04T17:23:32+08:00"
+    },
+    "jd_campus": {
+      "count": 357,
+      "collected_at": "2026-11-04T17:23:35+08:00"
+    }
+  }
+}
