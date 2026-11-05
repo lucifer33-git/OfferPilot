@@ -97,6 +97,18 @@ def _degree_label(degree: str | None) -> str:
     }.get(degree or "", degree or "")
 
 
+_SKILL_LEVEL_LABELS = {
+    "ADVANCED": "熟练",
+    "INTERMEDIATE": "掌握",
+    "BEGINNER": "了解",
+}
+
+
+def _skill_level_label(level: str | None) -> str:
+    """仅渲染层中文化；数据库与接口仍存英文枚举，未知值原样保留。"""
+    return _SKILL_LEVEL_LABELS.get(level or "", level or "")
+
+
 def _date_range(start: str, end: str | None, is_current: bool = False) -> str:
     return f"{start} – {'至今' if is_current or not end else end}"
 
@@ -201,7 +213,11 @@ def _build_tex(
     if skills:
         lines += _section("技能")
         lines.append(
-            _tex_escape("、".join(f"{item['name']}（{item['level']}）" for item in skills))
+            _tex_escape(
+                "、".join(
+                    f"{item['name']}（{_skill_level_label(item['level'])}）" for item in skills
+                )
+            )
         )
 
     if template.columns == 2:
