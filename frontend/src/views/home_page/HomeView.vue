@@ -190,7 +190,7 @@ const PAGE_LINKS = NAV_GROUPS.flatMap((group) => group.items)
 }
 
 .home__feature:active {
-  transform: scale(0.99);
+  transform: scale(0.98);
 }
 
 .home__feature-icon {
@@ -261,12 +261,17 @@ const PAGE_LINKS = NAV_GROUPS.flatMap((group) => group.items)
   background-color: var(--color-fill-secondary);
   transition:
     background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 
 .home__index-link:hover {
   background-color: var(--color-fill);
   color: var(--color-label);
+}
+
+.home__index-link:active {
+  transform: scale(0.98);
 }
 
 .home__section {

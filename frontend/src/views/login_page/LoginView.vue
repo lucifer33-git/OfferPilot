@@ -1,11 +1,5 @@
 <template>
   <div class="login">
-    <!-- 氛围背景：静态渐变 + 两处低饱和光晕，不做轮播/视频 -->
-    <div class="login__atmosphere" aria-hidden="true">
-      <span class="login__glow login__glow--accent" />
-      <span class="login__glow login__glow--soft" />
-    </div>
-
     <main class="login__panel">
       <header class="login__header">
         <img class="login__logo" src="@/assets/imgs/logo.png" alt="" />
@@ -155,40 +149,11 @@ function fillDemoAccount({ account, password }) {
   /* 内容高于视口时允许纵向滚动，避免演示入口/页脚被裁切 */
   overflow-x: hidden;
   overflow-y: auto;
+  /* 扁平背景：不铺全屏渐变，材质只用于居中浮层本身 */
   background-color: var(--color-bg);
 }
 
-/* 氛围背景：低于内容的装饰层，不参与交互 */
-.login__atmosphere {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.login__glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.5;
-}
-
-.login__glow--accent {
-  top: -120px;
-  right: -80px;
-  width: 480px;
-  height: 480px;
-  background-color: color-mix(in srgb, var(--color-accent) 32%, transparent);
-}
-
-.login__glow--soft {
-  bottom: -160px;
-  left: -100px;
-  width: 520px;
-  height: 520px;
-  background-color: color-mix(in srgb, var(--color-label) 16%, transparent);
-}
-
-/* 420px 居中浮层：24px 圆角 + 材质 + 轻阴影 */
+/* 420px 居中浮层：24px 圆角 + 材质 + 轻阴影（页面唯一的材质层） */
 .login__panel {
   position: relative;
   /* auto 外边距实现"可滚动时安全居中"：空间不足时自动退化为顶部对齐 */
@@ -257,8 +222,6 @@ function fillDemoAccount({ account, password }) {
   justify-content: center;
   gap: var(--space-4);
   margin-top: var(--space-5);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-separator);
 }
 
 .login__link {

@@ -66,6 +66,12 @@
   --radius-sheet: 24px;
   --radius-pill: 999px;
 
+  /* 嵌套圆角：内层 = 外层 − 内边距；结果 ≤2px 时统一取 2px，避免内外圆角打架 */
+  --radius-nested-card: max(2px, calc(var(--radius-card) - var(--space-2)));
+  --radius-nested-card-lg: max(2px, calc(var(--radius-card) - var(--space-3)));
+  --radius-nested-sheet: max(2px, calc(var(--radius-sheet) - var(--space-3)));
+  --radius-nested-sheet-lg: max(2px, calc(var(--radius-sheet) - var(--space-4)));
+
   /* 材质与阴影：不使用彩色阴影 */
   --material-blur: saturate(180%) blur(24px);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);

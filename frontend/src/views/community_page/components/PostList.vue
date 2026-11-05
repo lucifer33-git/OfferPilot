@@ -225,8 +225,7 @@ onMounted(loadPage)
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-separator);
+  margin-top: var(--space-3);
 }
 
 .post-list__count {

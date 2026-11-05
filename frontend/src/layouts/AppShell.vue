@@ -1,5 +1,13 @@
 <template>
-  <div class="app-shell" :data-breakpoint="breakpoint">
+  <div
+    class="app-shell"
+    :data-breakpoint="breakpoint"
+    :class="{
+      'has-sidebar': isSidebarDocked,
+      'is-sidebar-collapsed': sidebarCollapsed,
+      'has-inspector': isInspectorDocked && inspectorOpen,
+    }"
+  >
     <!-- 顶部工具栏：固定 60px（移动 56px），材质吸顶 -->
     <AppToolbar
       :sidebar-collapsed="isSidebarDocked ? sidebarCollapsed : true"
@@ -13,7 +21,7 @@
       <AppSidebar
         v-if="isSidebarDocked"
         :collapsed="sidebarCollapsed"
-        :class="['app-shell__sidebar', { 'is-collapsed': sidebarCollapsed }]"
+        :class="['app-shell__sidebar']"
       />
 
       <!-- 主内容：flex:1 + min-width:0，独立滚动，内部用 .page 限制 1120px 居中 -->
@@ -21,10 +29,9 @@
         <RouterView />
       </main>
 
-      <!-- Inspector：仅宽屏停靠；可折叠 -->
+      <!-- Inspector：仅宽屏停靠；宽度由 grid 列驱动，收起时列宽为 0 -->
       <InspectorPanel
         v-if="isInspectorDocked"
-        v-show="inspectorOpen"
         class="app-shell__inspector"
         @close="inspectorOpen = false"
       />
@@ -147,43 +154,56 @@ function handleToggleInspector() {
   height: 100dvh;
   overflow: hidden;
   background-color: var(--color-bg);
+
+  /* 三栏宽度用 CSS 变量驱动，grid-template-columns 负责过渡，避免直接动画 width */
+  --shell-sidebar-current: 0px;
+  --shell-inspector-current: 0px;
+}
+
+.app-shell.has-sidebar {
+  --shell-sidebar-current: var(--shell-sidebar-width);
+}
+
+.app-shell.has-sidebar.is-sidebar-collapsed {
+  --shell-sidebar-current: var(--shell-sidebar-width-collapsed);
+}
+
+/* 常规 PC 侧边栏收窄到 240px（§4.2）；选择器需直接命中根节点（data-breakpoint 挂在根上） */
+.app-shell[data-breakpoint='pc'].has-sidebar:not(.is-sidebar-collapsed) {
+  --shell-sidebar-current: var(--shell-sidebar-width-compact);
+}
+
+.app-shell.has-inspector {
+  --shell-inspector-current: var(--shell-inspector-width);
 }
 
 .app-shell__body {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--shell-sidebar-current) minmax(0, 1fr) var(--shell-inspector-current);
   flex: 1;
   min-height: 0;
+  transition: grid-template-columns var(--duration-base) var(--ease-standard);
 }
 
-/* 停靠侧边栏：260px，折叠后 76px */
+/* 停靠侧边栏：260px，折叠后 76px；宽度由父级 grid 列控制 */
 .app-shell__sidebar {
-  flex: 0 0 var(--shell-sidebar-width);
+  grid-column: 1;
   min-width: 0;
-  transition: flex-basis var(--duration-base) var(--ease-standard);
 }
 
-.app-shell__sidebar.is-collapsed {
-  flex-basis: var(--shell-sidebar-width-collapsed);
-}
-
-/* 常规 PC 侧边栏收窄到 240px（§4.2） */
-[data-breakpoint='pc'] .app-shell__sidebar {
-  flex-basis: var(--shell-sidebar-width-compact);
-}
-
-/* 主内容：flex:1; min-width:0，独立滚动 */
+/* 主内容：min-width:0，独立滚动 */
 .app-shell__main {
-  flex: 1;
+  grid-column: 2;
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
 
-/* 停靠 Inspector：340px，可折叠 */
+/* 停靠 Inspector：340px；收起时 grid 列宽为 0，内容裁切不占位 */
 .app-shell__inspector {
-  flex: 0 0 var(--shell-inspector-width);
+  grid-column: 3;
   min-width: 0;
-  border-left: 1px solid var(--color-separator);
+  overflow: hidden;
 }
 
 /* ===== 常规 PC：Inspector 浮层（360px） ===== */

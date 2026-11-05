@@ -104,7 +104,6 @@ function handleSend() {
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-4);
-  border-bottom: 1px solid var(--color-separator);
 }
 
 .inspector__heading {
@@ -211,9 +210,14 @@ function handleSend() {
   color: var(--color-label-tertiary);
 }
 
+.inspector__context {
+  padding: var(--space-3);
+  border-radius: var(--radius-nested-sheet-lg);
+  background-color: var(--color-fill-secondary);
+}
+
 .inspector__composer {
   padding: var(--space-3) var(--space-4) var(--space-4);
-  border-top: 1px solid var(--color-separator);
 }
 
 .inspector__composer-actions {

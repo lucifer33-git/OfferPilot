@@ -70,10 +70,17 @@ defineEmits(['page-change'])
 .records__item {
   display: block;
   padding: var(--space-3);
-  border-radius: var(--radius-card);
+  /* 外层是 18px 卡片，内层行与卡片边缘间距 ≥16px，按嵌套公式收至 2px */
+  border-radius: var(--radius-nested-card-lg);
   color: inherit;
   background-color: var(--color-fill-secondary);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.records__item:active {
+  transform: scale(0.98);
 }
 
 .records__item:hover {
@@ -159,9 +166,8 @@ defineEmits(['page-change'])
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-separator);
+  margin-top: var(--space-4);
+  padding-top: 0;
 }
 
 .records__count {

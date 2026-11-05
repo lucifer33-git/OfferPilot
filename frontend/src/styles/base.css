@@ -86,6 +86,23 @@ img {
   outline-offset: 2px;
 }
 
+/* 按下反馈：主要按钮 / 可点卡片 / 导航项统一轻微缩放，时长沿用 150ms */
+@media (prefers-reduced-motion: no-preference) {
+  .el-button:not(.is-disabled) {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-standard);
+  }
+
+  .el-button:not(.is-disabled):active,
+  .toolbar-icon-button:active,
+  .app-sidebar__item:active,
+  .home__feature:active,
+  .home-highlights__job:active {
+    transform: scale(0.98);
+  }
+}
+
 /* 细滚动条，避免默认粗灰条破坏通透感 */
 * {
   scrollbar-width: thin;
@@ -232,6 +249,19 @@ img {
   border-radius: var(--radius-card);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-1);
+}
+
+/* 嵌套圆角工具类：用于卡片内部的次级面板 / 列表行，避免内外圆角互相打架 */
+.radius-nested {
+  border-radius: var(--radius-nested-card);
+}
+
+.radius-nested-lg {
+  border-radius: var(--radius-nested-card-lg);
+}
+
+.radius-nested-sheet {
+  border-radius: var(--radius-nested-sheet);
 }
 
 @media (max-width: 767px) {

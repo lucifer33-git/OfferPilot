@@ -80,7 +80,6 @@ function isActive(routeName) {
   overflow-y: auto;
   background-color: var(--color-material);
   backdrop-filter: var(--material-blur);
-  border-right: 1px solid var(--color-separator);
 }
 
 .app-sidebar__groups {
@@ -109,7 +108,8 @@ function isActive(routeName) {
   color: var(--color-label-secondary);
   transition:
     background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 
 .app-sidebar__item:hover {

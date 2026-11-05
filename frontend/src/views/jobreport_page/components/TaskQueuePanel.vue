@@ -92,7 +92,7 @@ onMounted(loadTasks)
 }
 
 .task-queue__item + .task-queue__item {
-  border-top: 1px solid var(--color-separator);
+  margin-top: 2px;
 }
 
 .task-queue__name {

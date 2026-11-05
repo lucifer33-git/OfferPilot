@@ -129,7 +129,7 @@ html {
 
   .el-table td.el-table__cell {
     padding: 16px;
-    border-bottom: 1px solid var(--color-separator);
+    border-bottom: none;
   }
 
   /* 去掉默认外框与竖线，避免"表格框"感 */

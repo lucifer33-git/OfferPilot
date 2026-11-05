@@ -187,6 +187,10 @@ onMounted(load)
   transform: translateY(-1px);
 }
 
+.home-highlights__job:active {
+  transform: scale(0.98);
+}
+
 .home-highlights__job-main {
   min-width: 0;
 }

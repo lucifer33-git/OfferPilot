@@ -216,7 +216,8 @@ onBeforeUnmount(() => {
 }
 
 .messages__list {
-  border-right: 1px solid var(--color-separator);
+  /* 用背景色差分隔两栏，不再用单边竖线 */
+  background-color: var(--color-surface-secondary);
 }
 
 .messages__thread {
@@ -232,7 +233,6 @@ onBeforeUnmount(() => {
 
   .messages__list {
     height: 100%;
-    border-right: none;
   }
 
   .messages:not(.is-mobile-thread) .messages__thread {

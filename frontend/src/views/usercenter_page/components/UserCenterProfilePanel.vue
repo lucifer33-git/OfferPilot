@@ -117,7 +117,7 @@ watch(
 }
 
 .panel__notice + .panel__notice {
-  border-top: 1px solid var(--color-separator);
+  margin-top: var(--space-2);
 }
 
 .panel__notice-dot {

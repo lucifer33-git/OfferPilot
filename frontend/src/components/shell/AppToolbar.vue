@@ -162,10 +162,9 @@ function handleLogout() {
   flex: 0 0 var(--shell-toolbar-height);
   height: var(--shell-toolbar-height);
   padding: 0 var(--space-3);
-  /* 材质：仅导航层使用半透明 + 模糊 */
+  /* 材质：仅导航层使用半透明 + 模糊；不用单边描边，靠材质与背景差分层 */
   background-color: var(--color-material);
   backdrop-filter: var(--material-blur);
-  border-bottom: 1px solid var(--color-separator);
 }
 
 .app-toolbar__left,
@@ -212,7 +211,8 @@ function handleLogout() {
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 
 .toolbar-icon-button:hover {

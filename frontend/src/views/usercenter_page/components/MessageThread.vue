@@ -154,8 +154,7 @@ function send() {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-separator);
+  padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
 .thread__back {
@@ -312,8 +311,7 @@ function send() {
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--color-separator);
+  padding: var(--space-3);
 }
 
 .thread__input {
