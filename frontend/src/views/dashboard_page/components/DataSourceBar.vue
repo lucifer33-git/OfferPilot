@@ -4,12 +4,14 @@
     <template v-if="source && source.available">
       <p class="source__headline">{{ source.description }}</p>
       <p class="source__caveat">{{ source.caveat }}</p>
+      <!-- source_note 也来自接口；未返回时不占位 -->
+      <p v-if="source.sourceNote" class="source__note">{{ source.sourceNote }}</p>
       <p class="source__salary">{{ source.salaryNote }}</p>
     </template>
 
     <p v-else class="source__empty">
       <span class="source__label">数据来源</span>
-      <span class="source__value">数据来源待更新</span>
+      <span class="source__value">数据待更新</span>
     </p>
   </section>
 </template>
@@ -47,6 +49,7 @@ defineProps({
 }
 
 .source__caveat,
+.source__note,
 .source__salary {
   color: var(--color-label-secondary);
   overflow-wrap: anywhere;

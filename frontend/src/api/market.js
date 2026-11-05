@@ -15,13 +15,14 @@ export function isMockMode() {
   return Boolean(import.meta.env.DEV) && import.meta.env.VITE_USE_MOCK !== 'false'
 }
 
-/** 后端来源标识 → 展示名；未知标识原样展示，不猜公司。 */
+/** 后端来源标识 → 展示名；只保留契约内来源，未知 code 不直接展示。 */
 const SOURCE_LABELS = {
-  tencent: '腾讯',
   tencent_campus: '腾讯',
-  jd: '京东',
   jd_campus: '京东',
 }
+
+/** 数据集口径来源（`jobs` 是未导入聚合表时的回退来源） */
+const DATASET_SOURCES = new Set(['tencent_campus', 'jd_campus'])
 
 function formatDate(value) {
   if (typeof value !== 'string' || !value) return null
@@ -32,30 +33,55 @@ function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-/** 归一化采集元信息：样本量 / 采集日期 / 来源说明 / 口径提示 */
+/**
+ * 归一化采集元信息：样本量 / 统计日期 / 来源说明 / 口径提示
+ * -------------------------------------------------
+ * 硬要求：来源条文案完全由接口返回值渲染。
+ * - 数据集态：`source=tencent_campus,jd_campus` 且带 `stat_date`；
+ * - 回退态：`source="jobs"` 或无 `stat_date`（聚合表未导入），
+ *   此时不展示样本量与日期，页面统一显示「数据待更新」。
+ */
 export function normalizeMarketMeta(meta) {
   if (!meta) return null
 
   const sampleSize = isFiniteNumber(meta.sample_size) ? meta.sample_size : null
   const collectedAt = formatDate(meta.collected_at)
+  const statDate = formatDate(meta.stat_date)
+  const sourceNote = typeof meta.source_note === 'string' ? meta.source_note : ''
+
   const rawSources = String(meta.source || '')
     .split(',')
-    .map((item) => item.trim())
+    .map((item) => item.trim().toLowerCase())
     .filter(Boolean)
+
+  const isFallback =
+    rawSources.includes('jobs') || !statDate || !rawSources.some((item) => DATASET_SOURCES.has(item))
+
+  if (isFallback) {
+    // 聚合表未导入：不输出任何样本口径，避免让人误以为数据已就绪
+    return {
+      sampleSize,
+      collectedAt,
+      sourceNames: [],
+      description: null,
+      caveat: '',
+      salaryNote: '',
+      sourceNote,
+      available: false,
+      fallback: true,
+    }
+  }
+
   const sourceNames = [
     ...new Set(
-      rawSources.map((item) => SOURCE_LABELS[item] || SOURCE_LABELS[item.toLowerCase()] || item),
+      rawSources
+        .map((item) => SOURCE_LABELS[item])
+        .filter(Boolean),
     ),
-  ].sort((a, b) => {
-    // 固定展示顺序为「腾讯、京东」，与对外口径文案一致
-    const order = ['腾讯', '京东']
-    const ai = order.indexOf(a)
-    const bi = order.indexOf(b)
-    return (ai === -1 ? order.length : ai) - (bi === -1 ? order.length : bi)
-  })
+  ]
 
   const description = sampleSize
-    ? `样本来源：${sourceNames.length ? `${sourceNames.join('、')}公开岗位` : '公开岗位'}（${sampleSize} 条${collectedAt ? `，截至 ${collectedAt}` : ''}）`
+    ? `样本来源：${sourceNames.length ? `${sourceNames.join('、')}公开岗位` : '公开岗位'}（${sampleSize} 条${statDate ? `，统计日期 ${statDate}` : ''}）`
     : null
 
   if (!description) {
@@ -66,19 +92,25 @@ export function normalizeMarketMeta(meta) {
       description: null,
       caveat: '',
       salaryNote: '',
+      sourceNote,
       available: false,
+      fallback: false,
     }
   }
 
-  const covered = sourceNames.length ? sourceNames.join('、') : '腾讯、京东'
   return {
     sampleSize,
     collectedAt,
     sourceNames,
     description,
-    caveat: `注意：样本仅覆盖${covered}两家公司的公开校招岗位，技术研发等高占比项是该样本的结构，不代表整个市场。`,
+    // 覆盖范围只由接口 source 生成，不写死公司名
+    caveat: sourceNames.length
+      ? `注意：样本仅覆盖${sourceNames.join('、')}两家公司的公开校招岗位，技术研发等高占比项是该样本的结构，不代表整个市场。`
+      : '',
     salaryNote: '薪资：来源未公开（岗位来源未提供薪资字段，未做估算）。',
+    sourceNote,
     available: true,
+    fallback: false,
   }
 }
 

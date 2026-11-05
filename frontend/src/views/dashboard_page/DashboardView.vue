@@ -58,10 +58,11 @@
       </div>
 
       <div v-else-if="isEmpty" class="dashboard__state">
-        <EmptyState
-          title="当前筛选下暂无记录"
-          description="数据源已连接，可调整筛选条件后重试；这不代表库中没有岗位。"
-        />
+        <EmptyState :title="emptyTitle" :description="emptyDescription">
+          <template v-if="hasActiveFilters && !sampleMissing" #action>
+            <el-button @click="clearFilters">清除全部筛选</el-button>
+          </template>
+        </EmptyState>
       </div>
 
       <DashboardRecords
@@ -132,6 +133,38 @@ const metrics = computed(() => overview.value?.metrics || null)
 const dataSource = computed(() => overview.value?.marketMeta || null)
 const isEmpty = computed(() => !loading.value && !error.value && total.value === 0)
 
+/** 当前是否存在任何筛选条件（用于 0 结果时区分「筛选空」和「样本空」） */
+const hasActiveFilters = computed(() => {
+  if (filters.keyword.trim()) return true
+  return mockMode && (filters.category !== '全部' || filters.tag !== '全部')
+})
+
+/**
+ * 岗位样本尚未导入：真实模式下 `/jobs.total=0` 且统计口径的
+ * `published_jobs=0`、同时没有任何筛选条件。
+ * 与「筛选后 0 结果」是两种含义，不能显示同一个空态。
+ */
+const sampleMissing = computed(() => {
+  if (mockMode || !isEmpty.value || hasActiveFilters.value) return false
+  const published = metrics.value?.publishedJobs
+  return published === null || published === 0
+})
+
+const emptyTitle = computed(() => {
+  if (sampleMissing.value) return '岗位样本尚未导入'
+  return hasActiveFilters.value ? '当前筛选下暂无记录' : '暂无数据记录'
+})
+
+const emptyDescription = computed(() => {
+  if (sampleMissing.value) {
+    return '后端 jobs 表暂无已发布岗位，与筛选条件无关；导入完成后会自动恢复。'
+  }
+  if (hasActiveFilters.value) {
+    return '数据源已连接，可清除筛选或调整关键词后重试；这不代表库中没有岗位。'
+  }
+  return '数据源已连接，但当前没有可展示的记录。'
+})
+
 function params() {
   return {
     keyword: filters.keyword.trim(),
@@ -155,6 +188,15 @@ function reloadList() {
 
 function handlePageChange(page) {
   filters.page = page
+  reloadList()
+}
+
+/** 筛选导致 0 结果时的一键恢复：清空关键词与分类/标签 */
+function clearFilters() {
+  filters.keyword = ''
+  filters.category = '全部'
+  filters.tag = '全部'
+  filters.page = 1
   reloadList()
 }
 
