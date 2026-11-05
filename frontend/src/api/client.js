@@ -30,7 +30,7 @@ function buildQuery(params = {}) {
   return query ? `?${query}` : ''
 }
 
-export async function request(path, { params, method = 'GET', body } = {}) {
+export async function request(path, { params, method = 'GET', body, skipUnauthorized = false } = {}) {
   const headers = {}
   if (body) headers['Content-Type'] = 'application/json'
   const token = getToken()
@@ -50,15 +50,23 @@ export async function request(path, { params, method = 'GET', body } = {}) {
     throw new ApiError('网络异常，请检查本地服务是否启动', 0)
   }
 
-  let payload
+  // 先处理 HTTP 401：登录接口自身返回 401 时只提示，不触发跳转，避免 /login 自我重定向
+  let payload = null
   try {
     payload = await response.json()
   } catch {
-    throw new ApiError('响应格式异常，请稍后重试', response.status)
+    payload = null
   }
 
+  if (response.status === 401) {
+    if (!skipUnauthorized) handleUnauthorized()
+    throw new ApiError(payload?.message || '登录状态已失效，请重新登录', payload?.code || 40101)
+  }
+
+  if (!payload) throw new ApiError('响应格式异常，请稍后重试', response.status)
+
   if (payload.code !== 0) {
-    if (payload.code === 40101 || response.status === 401) handleUnauthorized()
+    if (payload.code === 40101) handleUnauthorized()
     throw new ApiError(payload.message || '请求失败，请稍后重试', payload.code)
   }
 

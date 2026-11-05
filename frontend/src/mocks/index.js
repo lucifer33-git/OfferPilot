@@ -229,13 +229,14 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
   }
 
   if (path.startsWith('/api/v1/messages/conversations/')) {
+    // 路径为 /api/v1/messages/conversations/:id，过滤空段后 id 位于第 5 段
     const segments = path.split('/').filter(Boolean)
-    const id = segments[3]
+    const id = segments[4]
     const conversation = empty
       ? null
       : messageStore.conversations.find((item) => item.id === id)
 
-    if (method === 'POST' && segments[4] === 'messages') {
+    if (method === 'POST' && segments[5] === 'messages') {
       const result = sendMessageRoute(id, body)
       return { code: result.code, message: result.message, data: result.data }
     }

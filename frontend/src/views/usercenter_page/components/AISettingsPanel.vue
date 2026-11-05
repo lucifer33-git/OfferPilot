@@ -16,7 +16,12 @@
       <!-- 当前配置摘要 -->
       <section class="surface-card ai__summary">
         <div class="ai__summary-main">
-          <p class="ai__summary-title">{{ config ? '已配置' : '尚未配置 AI 服务' }}</p>
+          <p class="ai__summary-title">
+            {{ config ? '已配置' : '尚未配置 AI 服务' }}
+            <el-tag v-if="byokStatus" :type="byokStatus.type" size="small" class="ai__status">
+              {{ byokStatus.label }}
+            </el-tag>
+          </p>
           <p v-if="config" class="ai__summary-text">
             {{ config.provider }} · {{ config.model }} · 密钥尾号 {{ config.apiKeyTail }}
           </p>
@@ -48,7 +53,13 @@
           </el-form-item>
 
           <el-form-item label="API Key">
-            <el-input v-model="form.apiKey" type="password" show-password :placeholder="keyPlaceholder" />
+            <el-input
+              v-model="form.apiKey"
+              type="password"
+              show-password
+              autocomplete="off"
+              :placeholder="keyPlaceholder"
+            />
             <p class="ai__hint">已保存的密钥不会完整展示；留空表示沿用已保存的密钥。</p>
           </el-form-item>
 
@@ -126,6 +137,19 @@ const form = ref({ provider: 'OpenAI 兼容', baseUrl: '', model: '', apiKey: ''
 const keyPlaceholder = computed(() =>
   config.value ? `已保存，密钥尾号 ${config.value.apiKeyTail}` : '请输入 API Key',
 )
+
+/**
+ * BYOK 校验状态（供后续接真实契约时复用）：
+ * unconfigured 未配置 / verifying 校验中 / verified 校验通过 / failed 校验失败
+ * 失败原因只展示 TEST_ERRORS 的可读文案，不透出原始报错。
+ */
+const byokStatus = computed(() => {
+  if (testing.value) return { key: 'verifying', label: '校验中', type: 'info' }
+  if (testResult.value?.ok) return { key: 'verified', label: '校验通过', type: 'success' }
+  if (testResult.value) return { key: 'failed', label: '校验失败', type: 'danger' }
+  if (!config.value) return { key: 'unconfigured', label: '未配置', type: 'info' }
+  return null
+})
 
 function applyConfig(data) {
   config.value = data
@@ -248,6 +272,11 @@ load()
   font-size: 14px;
   font-weight: 600;
   color: var(--color-label);
+}
+
+.ai__status {
+  margin-left: 6px;
+  vertical-align: middle;
 }
 
 .ai__summary-text {

@@ -29,7 +29,16 @@ registerGuards(router)
  */
 export function handleUnauthorized(redirectPath) {
   clearToken()
-  const redirect = redirectPath || `${window.location.pathname}${window.location.search}`
+
+  const current = `${window.location.pathname}${window.location.search}`
+  // 已在登录页时只清理令牌，不再重复跳转；登录页自身也不作为回跳目标
+  if (current.startsWith('/login')) return
+
+  const redirect = redirectPath || current
+  if (redirect.startsWith('/login')) {
+    router.replace({ name: 'login' })
+    return
+  }
   router.replace({ name: 'login', query: { redirect } })
 }
 

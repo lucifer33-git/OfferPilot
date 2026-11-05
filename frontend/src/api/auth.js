@@ -23,6 +23,8 @@ export async function loginWithPassword({ account, password }) {
       const data = await request('/auth/login', {
         method: 'POST',
         body: { account, password },
+        // 登录失败（401）只提示，不触发全局 401 跳转，避免登录页自我重定向
+        skipUnauthorized: true,
       })
       return { code: 0, message: '登录成功', data }
     } catch (error) {

@@ -103,6 +103,8 @@ const rules = {
 function resolveRedirect(rawRedirect) {
   if (typeof rawRedirect !== 'string') return '/'
   if (!rawRedirect.startsWith('/') || rawRedirect.startsWith('//')) return '/'
+  // 回跳目标指向登录页时视为未提供，避免登录成功后又停在登录页
+  if (rawRedirect.startsWith('/login')) return '/'
   return rawRedirect
 }
 
