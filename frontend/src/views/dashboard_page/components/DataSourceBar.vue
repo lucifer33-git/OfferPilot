@@ -1,24 +1,15 @@
 <template>
   <!-- 数据来源信息条：统计口径透明化，字段缺失时不做推测 -->
   <section class="surface-card source" aria-label="数据来源">
-    <template v-if="source">
-      <div class="source__item">
-        <span class="source__label">样本量</span>
-        <span class="source__value">{{ sampleSizeText }}</span>
-      </div>
-      <div class="source__item">
-        <span class="source__label">采集时间</span>
-        <span class="source__value">{{ source.collectedAt || '数据待更新' }}</span>
-      </div>
-      <div class="source__item source__item--desc">
-        <span class="source__label">来源说明</span>
-        <span class="source__value">{{ source.description || '数据待更新' }}</span>
-      </div>
+    <template v-if="source && source.available">
+      <p class="source__headline">{{ source.description }}</p>
+      <p class="source__caveat">{{ source.caveat }}</p>
+      <p class="source__salary">{{ source.salaryNote }}</p>
     </template>
 
     <p v-else class="source__empty">
       <span class="source__label">数据来源</span>
-      <span class="source__value">数据待更新</span>
+      <span class="source__value">数据来源待更新</span>
     </p>
   </section>
 </template>
@@ -27,40 +18,44 @@
 /**
  * 数据看板 · 数据来源信息条
  * -------------------------------------------------
- * 只展示接口返回的 source 字段（样本量 / 采集时间 / 来源说明）；
- * 没有该字段时显示「数据待更新」，不编造采集口径。
+ * 只展示接口返回的 market_meta（经 api/market.js 归一化）。
+ * - 主行固定展示「样本来源：…（样本量，截至日期）」；
+ * - 副行提示样本公司范围与结构代表性；
+ * - 薪资缺失时明确写「来源未公开」，不留空、不估算。
+ * 没有 market_meta 时显示「数据来源待更新」，不编造口径。
  */
-import { computed } from 'vue'
-
-const props = defineProps({
+defineProps({
   source: { type: Object, default: null },
-})
-
-const sampleSizeText = computed(() => {
-  const size = props.source?.sampleSize
-  return Number.isFinite(size) ? `${size} 条` : '数据待更新'
 })
 </script>
 
 <style scoped>
 .source {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
+  flex-direction: column;
+  gap: 4px;
   padding: var(--space-2) var(--space-4);
   font-size: 12px;
   line-height: 18px;
 }
 
-.source__item {
+.source__headline {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.source__caveat,
+.source__salary {
+  color: var(--color-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.source__empty {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  min-width: 0;
-}
-
-.source__item--desc {
-  flex: 1 1 320px;
 }
 
 .source__label {
@@ -70,12 +65,5 @@ const sampleSizeText = computed(() => {
 
 .source__value {
   color: var(--color-label-secondary);
-  overflow-wrap: anywhere;
-}
-
-.source__empty {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
 }
 </style>

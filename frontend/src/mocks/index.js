@@ -163,7 +163,27 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     return {
       code: 0,
       message: 'ok',
-      data: { ...page, source: empty ? null : dashboardFixture.source },
+      data: {
+        ...page,
+        // 与真实 /dashboard 保持同结构：统计指标 + 采集口径
+        metrics: empty ? null : dashboardFixture.metrics,
+        market_meta: empty ? null : dashboardFixture.market_meta,
+        // 首页推荐岗位：mock 用样本记录转成后端字段形状，保持与真实接口一致的归一化路径
+        recommended_jobs: empty
+          ? []
+          : dashboardFixture.records.slice(0, 4).map((record) => ({
+              id: record.id,
+              title: record.title,
+              company_name: record.company,
+              city: record.location,
+              salary_min: 0,
+              salary_max: 0,
+              skills: (record.tags || []).map((name) => ({ name })),
+              description: record.summary,
+              published_at: record.updatedAt,
+            })),
+        source: empty ? null : dashboardFixture.source,
+      },
     }
   }
 

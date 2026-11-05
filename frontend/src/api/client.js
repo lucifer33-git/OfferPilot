@@ -10,6 +10,8 @@ import { handleUnauthorized } from '@/router'
 import { getToken } from '@/composables/useAuth'
 
 const API_PREFIX = '/api/v1'
+/** 单次请求上限：超时后中止，避免现场网络抖动导致页面一直转圈 */
+const REQUEST_TIMEOUT_MS = 10_000
 
 export class ApiError extends Error {
   constructor(message, code) {
@@ -43,11 +45,24 @@ export async function request(path, { params, method = 'GET', body, skipUnauthor
   // GET 请求不允许携带 body
   if (method !== 'GET' && body) init.body = JSON.stringify(body)
 
+  // 超时用 AbortController 兜底；浏览器原生不支持时降级为不超时
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  let timeoutId
+  if (controller) {
+    init.signal = controller.signal
+    timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  }
+
   let response
   try {
     response = await fetch(`${API_PREFIX}${path}${buildQuery(params)}`, init)
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new ApiError('请求超时，请检查网络后重试', 0)
+    }
     throw new ApiError('网络异常，请检查本地服务是否启动', 0)
+  } finally {
+    clearTimeout(timeoutId)
   }
 
   // 先处理 HTTP 401：登录接口自身返回 401 时只提示，不触发跳转，避免 /login 自我重定向

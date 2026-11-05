@@ -1,13 +1,15 @@
 <template>
   <div class="page">
-    <PageTitle title="数据看板" description="查找岗位、技能与热门数据；数据来自本地样本，支持搜索、筛选与分页。">
+    <PageTitle title="数据看板" description="岗位统计来自公开岗位样本；来源、样本量与口径见下方信息条。">
       <!-- TODO: RAG 检索与排序字段待产品确认 -->
     </PageTitle>
 
-    <!-- 搜索与分段筛选 -->
+    <!-- 指标卡：数值缺失不显示 0，薪资缺失显示来源未公开 -->
+    <DashboardMetrics :metrics="metrics" :loading="overviewLoading" />
+
+    <!-- 搜索与分段筛选：真实模式下隐藏后端不支持的分类/标签 -->
     <section class="dashboard__toolbar">
       <div class="dashboard__search">
-        <!-- TODO(api): 搜索请求与 RAG 检索未接入；当前仅保留输入框结构 -->
         <el-input v-model="filters.keyword" clearable placeholder="搜索岗位、技能或关键词">
           <template #prefix>
             <Search :size="18" class="dashboard__search-icon" />
@@ -15,11 +17,11 @@
         </el-input>
       </div>
 
-      <el-segmented v-model="filters.category" :options="CATEGORY_OPTIONS" />
+      <el-segmented v-if="mockMode" v-model="filters.category" :options="CATEGORY_OPTIONS" />
     </section>
 
-    <!-- 标签筛选：胶囊按钮，激活态用强调色 -->
-    <section class="dashboard__tags" aria-label="标签筛选">
+    <!-- 标签筛选：胶囊按钮，激活态用强调色（仅 mock 样本支持） -->
+    <section v-if="mockMode" class="dashboard__tags" aria-label="标签筛选">
       <button
         v-for="tag in TAGS"
         :key="tag"
@@ -48,7 +50,7 @@
       </div>
 
       <div v-else-if="error" class="dashboard__state">
-        <el-result icon="warning" title="数据加载失败" :sub-title="error">
+        <el-result icon="warning" title="数据源不可用" :sub-title="error">
           <template #extra>
             <el-button type="primary" @click="reload">重试</el-button>
           </template>
@@ -58,7 +60,7 @@
       <div v-else-if="isEmpty" class="dashboard__state">
         <EmptyState
           title="当前筛选下暂无记录"
-          description="可以调整筛选条件或稍后重试查看样本数据。"
+          description="数据源已连接，可调整筛选条件后重试；这不代表库中没有岗位。"
         />
       </div>
 
@@ -78,8 +80,10 @@
 /**
  * 数据看板（规划文档 §4.6 P-03，模板 T2）
  * -------------------------------------------------
- * 大标题 → 搜索 + 分段控件 + 标签筛选 → 列表与分页。
- * 数据来自 DEV mock；页面覆盖 loading / error / empty / normal 四态。
+ * 大标题 → 指标卡 → 搜索 + 分段控件 + 标签筛选 → 列表与分页。
+ * - 指标与来源条来自 `GET /dashboard`（真实岗位市场统计）；
+ * - 列表 mock 模式走 fixtures，真实模式走 `GET /jobs`；
+ * - 页面覆盖 loading / error / empty / normal 四态，接口失败显示「数据源不可用」。
  */
 import { computed, onMounted, reactive, watch } from 'vue'
 import { Search } from 'lucide-vue-next'
@@ -87,13 +91,18 @@ import { Search } from 'lucide-vue-next'
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
+import DashboardMetrics from './components/DashboardMetrics.vue'
 import DashboardRecords from './components/DashboardRecords.vue'
 import DataSourceBar from './components/DataSourceBar.vue'
-import { getDashboard } from '@/api/resources'
+import { getDashboard, getMarketOverview } from '@/api/resources'
+import { isMockMode } from '@/api/market'
 import { useAsyncData } from '@/composables/useAsyncData'
 
 const CATEGORY_OPTIONS = ['全部', '岗位', '技能', '热门']
 const TAGS = ['全部', '数据', '行研', '金融科技', '产品', '算法', '后端']
+
+/** 真实后端没有分类/标签字段，隐藏对应筛选，避免点了没反应 */
+const mockMode = isMockMode()
 
 /** 筛选与分页状态（参与请求） */
 const filters = reactive({
@@ -104,26 +113,49 @@ const filters = reactive({
 })
 const pageSize = 5
 
-const { data, loading, error, load } = useAsyncData(getDashboard, null)
+const { data, loading: listLoading, error: listError, load: loadList } = useAsyncData(
+  getDashboard,
+  null,
+)
+const {
+  data: overview,
+  loading: overviewLoading,
+  error: overviewError,
+  load: loadOverview,
+} = useAsyncData(getMarketOverview, null)
 
+const loading = computed(() => listLoading.value || overviewLoading.value)
+const error = computed(() => overviewError.value || listError.value)
 const records = computed(() => data.value?.list || [])
 const total = computed(() => data.value?.total || 0)
-const dataSource = computed(() => data.value?.source || null)
+const metrics = computed(() => overview.value?.metrics || null)
+const dataSource = computed(() => overview.value?.marketMeta || null)
 const isEmpty = computed(() => !loading.value && !error.value && total.value === 0)
 
-function reload() {
-  load({
+function params() {
+  return {
     keyword: filters.keyword.trim(),
     category: filters.category,
     tag: filters.tag,
     page: filters.page,
     pageSize,
-  })
+  }
+}
+
+/** 错误重试：统计与列表一起重拉，避免只恢复一半 */
+function reload() {
+  loadOverview()
+  loadList(params())
+}
+
+/** 筛选/分页只影响列表，不重复拉统计 */
+function reloadList() {
+  loadList(params())
 }
 
 function handlePageChange(page) {
   filters.page = page
-  reload()
+  reloadList()
 }
 
 /** 关键词输入做 300ms 防抖，避免每次按键都请求 */
@@ -134,7 +166,7 @@ watch(
     clearTimeout(keywordTimer)
     keywordTimer = setTimeout(() => {
       filters.page = 1
-      reload()
+      reloadList()
     }, 300)
   },
 )
@@ -143,7 +175,7 @@ watch(
   () => [filters.category, filters.tag],
   () => {
     filters.page = 1
-    reload()
+    reloadList()
   },
 )
 

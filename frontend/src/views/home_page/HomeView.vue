@@ -13,8 +13,8 @@
         </el-button>
         <el-button text @click="router.push({ name: 'study-plan' })">查看学习规划</el-button>
       </div>
-      <!-- 诚实标注当前阶段：数据来自 DEV mock，真实接口尚未接入 -->
-      <p class="home__note">当前数据为本地样本，真实接口尚未接入。</p>
+      <!-- 诚实标注数据口径：样本仅覆盖两家公司，来源条给出具体范围 -->
+      <p class="home__note">岗位统计来自公开岗位样本，样本范围与统计口径见下方来源说明。</p>
     </section>
 
     <!-- 数据概览与推荐岗位：loading / error / empty / normal 四态 -->

@@ -646,9 +646,25 @@
       }
     }
   ],
+  "metrics": {
+    "published_jobs": 1245,
+    "companies": 2,
+    "cities": null,
+    "industries": null,
+    "skills": null,
+    "average_salary": null,
+    "sample_size": 1245
+  },
+  "market_meta": {
+    "sample_size": 1245,
+    "collected_at": "2026-11-04T17:23:35+08:00",
+    "source": "tencent,jd",
+    "source_note": "OfferPilot 岗位市场数据集（公开岗位信息聚合）",
+    "stat_date": "2026-11-04"
+  },
   "source": {
-    "sampleSize": 16,
-    "collectedAt": "2026-11-01 09:00",
-    "description": "汇总自公开岗位信息、上财学生社区讨论与 mock 简历样本，仅用于本地演示，不代表实时招聘数据。"
+    "sampleSize": 1245,
+    "collectedAt": "2026-11-04",
+    "description": "样本来源：腾讯、京东公开岗位（1245 条，截至 2026-11-04）"
   }
 }

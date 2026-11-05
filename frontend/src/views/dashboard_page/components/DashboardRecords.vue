@@ -7,9 +7,11 @@
           :to="{ name: 'dashboard-detail', params: { id: record.id } }"
         >
           <div class="records__head">
-            <span class="records__category">{{ record.category }}</span>
+            <span v-if="record.category" class="records__category">{{ record.category }}</span>
             <span class="records__company">{{ record.company }}</span>
-            <span class="records__heat">热度 {{ record.heat }}</span>
+            <span v-if="record.heat !== null && record.heat !== undefined" class="records__heat">
+              热度 {{ record.heat }}
+            </span>
           </div>
           <p class="records__title">{{ record.title }}</p>
           <p class="records__summary">{{ record.summary }}</p>

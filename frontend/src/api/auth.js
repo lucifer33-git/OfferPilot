@@ -20,13 +20,20 @@ const DEMO_DISABLED_MESSAGE = '登录接口待接入'
 export async function loginWithPassword({ account, password }) {
   if (!USE_MOCK) {
     try {
-      const data = await request('/auth/login', {
+      // 后端 LoginRequest 为 { phone, password }（StrictModel 拒绝未知字段），
+      // 因此账号输入框的值按手机号提交；邮箱登录待后端扩展契约后再接。
+      const payload = await request('/auth/login', {
         method: 'POST',
-        body: { account, password },
+        body: { phone: account.trim(), password },
         // 登录失败（401）只提示，不触发全局 401 跳转，避免登录页自我重定向
         skipUnauthorized: true,
       })
-      return { code: 0, message: '登录成功', data }
+      // 真实响应为 { user, tokens: { access_token, ... } }，统一成页面使用的 { token, user }
+      const token = payload?.tokens?.access_token || payload?.token
+      if (!token) {
+        return { code: 40101, message: '登录响应缺少访问令牌，请检查接口契约', data: null }
+      }
+      return { code: 0, message: '登录成功', data: { token, user: payload.user } }
     } catch (error) {
       return {
         code: error.code || 40101,

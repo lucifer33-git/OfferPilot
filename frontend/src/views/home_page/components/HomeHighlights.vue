@@ -1,36 +1,36 @@
 <template>
   <section class="home-highlights">
     <SectionHeader
-      title="今日概览"
-      description="来自本地样本：岗位、资源与社区数据，用于预览真实信息密度。"
+      title="岗位市场概览"
+      description="指标与来源来自公开岗位样本；样本范围与口径见下方信息条。"
     />
 
-    <!-- 加载态：骨架屏，4 个指标 + 2 行岗位 -->
+    <!-- 加载态：骨架屏 -->
     <div v-if="loading" class="surface-card home-highlights__state">
       <el-skeleton :rows="4" animated />
     </div>
 
-    <!-- 错误态：展示原因并允许重试 -->
+    <!-- 错误态：数据源不可用，明确区别于「暂无数据」 -->
     <div v-else-if="error" class="surface-card home-highlights__state">
-      <el-result icon="warning" title="数据加载失败" :sub-title="error">
+      <el-result icon="warning" title="数据源不可用" :sub-title="error">
         <template #extra>
           <el-button type="primary" @click="load">重试</el-button>
         </template>
       </el-result>
     </div>
 
-    <!-- 空态 -->
+    <!-- 空态：接口成功但没有返回指标 -->
     <div v-else-if="isEmpty" class="surface-card home-highlights__state">
       <EmptyState
-        title="暂无推荐数据"
-        description="当前为空态场景，可稍后重试查看样本数据。"
+        title="暂无统计数据"
+        description="数据源已连接，但当前没有返回指标；可稍后重试。"
       />
     </div>
 
     <template v-else>
       <!-- 指标：4 列 Grid，移动端两列 -->
       <dl class="home-highlights__stats">
-        <div v-for="stat in data.stats" :key="stat.key" class="surface-card home-highlights__stat">
+        <div v-for="stat in stats" :key="stat.key" class="surface-card home-highlights__stat">
           <dt class="home-highlights__stat-label">{{ stat.label }}</dt>
           <dd class="home-highlights__stat-value">
             {{ stat.value }}<span class="home-highlights__stat-suffix">{{ stat.suffix }}</span>
@@ -38,11 +38,12 @@
         </div>
       </dl>
 
-      <p class="home-highlights__notice">{{ data.notice }}</p>
+      <!-- 数据来源条：样本量与口径透明化 -->
+      <DataSourceBar :source="marketMeta" />
 
       <!-- 推荐岗位：每条可进入详情 -->
       <ul class="home-highlights__jobs">
-        <li v-for="job in data.recommendedJobs" :key="job.id">
+        <li v-for="job in recommendedJobs" :key="job.id">
           <RouterLink
             class="surface-card home-highlights__job"
             :to="{ name: 'dashboard-detail', params: { id: job.id } }"
@@ -69,8 +70,9 @@
 /**
  * 首页数据概览
  * -------------------------------------------------
- * 从 /api/home 拉取指标与推荐岗位；覆盖 loading / error / empty / normal 四态。
- * 抽成独立组件，避免首页主文件超过 300 行。
+ * 数据来自 `GET /dashboard`（真实岗位市场统计，mock 模式下由 fixtures 兜底）。
+ * 覆盖 loading / error / empty / normal 四态；错误文案为「数据源不可用」，
+ * 与「暂无数据」区分，避免误判为库中没有岗位。
  */
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -78,14 +80,38 @@ import { ArrowUpRight } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { getHome } from '@/api/resources'
+import DataSourceBar from '@/views/dashboard_page/components/DataSourceBar.vue'
+import { getMarketOverview } from '@/api/resources'
 import { useAsyncData } from '@/composables/useAsyncData'
 
-const { data, loading, error, load } = useAsyncData(getHome, null)
+const { data, loading, error, load } = useAsyncData(getMarketOverview, null)
+
+const marketMeta = computed(() => data.value?.marketMeta || null)
+const recommendedJobs = computed(() => data.value?.recommendedJobs || [])
+
+/** 指标：数值缺失显示「数据待更新」，薪资缺失显示「来源未公开」 */
+const stats = computed(() => {
+  const metrics = data.value?.metrics || {}
+  return [
+    { key: 'jobs', label: '在招岗位', value: countText(metrics.publishedJobs), suffix: '个' },
+    { key: 'cities', label: '覆盖城市', value: countText(metrics.cities), suffix: '个' },
+    { key: 'skills', label: '技能标签', value: countText(metrics.skills), suffix: '个' },
+    {
+      key: 'salary',
+      label: '平均薪资',
+      value: metrics.averageSalary == null ? '来源未公开' : Math.round(metrics.averageSalary / 1000),
+      suffix: metrics.averageSalary == null ? '' : 'K',
+    },
+  ]
+})
+
+function countText(value) {
+  return value == null ? '数据待更新' : value.toLocaleString('zh-CN')
+}
 
 const isEmpty = computed(() => {
   if (!data.value) return true
-  return !data.value.stats?.length && !data.value.recommendedJobs?.length
+  return !data.value.metrics && !recommendedJobs.value.length
 })
 
 onMounted(load)
@@ -124,17 +150,13 @@ onMounted(load)
   line-height: 36px;
   font-weight: 600;
   color: var(--color-label);
+  overflow-wrap: anywhere;
 }
 
 .home-highlights__stat-suffix {
   margin-left: 2px;
   font-size: 12px;
   font-weight: 400;
-  color: var(--color-label-tertiary);
-}
-
-.home-highlights__notice {
-  font-size: 12px;
   color: var(--color-label-tertiary);
 }
 
