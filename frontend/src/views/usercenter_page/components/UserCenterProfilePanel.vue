@@ -104,7 +104,7 @@
  * - 保存成功 toast 并更新快照；失败保留用户输入并展示可读原因；
  * - mock 模式由 mocks/index.js 拦截同一路径，保持演示链路可跑。
  */
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { buildProfilePatch, parseJobTitles, updateMyProfile } from '@/api/profile'
 import SectionHeader from '@/components/common/SectionHeader.vue'
@@ -114,6 +114,9 @@ const props = defineProps({
   center: { type: Object, required: true },
   tab: { type: String, required: true },
 })
+
+/** 资料对象：真实模式由 `/users/me` 组装，mock 模式沿用 fixture，缺省时给空对象 */
+const profile = computed(() => props.center?.profile || {})
 
 const DEGREE_OPTIONS = [
   { value: 'ASSOCIATE', label: '专科' },

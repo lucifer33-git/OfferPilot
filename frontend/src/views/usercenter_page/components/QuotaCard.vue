@@ -12,7 +12,10 @@
     <div class="quota__value">
       <template v-if="quota && quota.remaining !== undefined && quota.remaining !== null">
         <span class="quota__remaining">{{ quota.remaining }}</span>
-        <span class="quota__total">/ {{ quota.total ?? '—' }} {{ quota.unit || '次' }}</span>
+        <span v-if="quota.total" class="quota__total">
+          / {{ quota.total }} {{ quota.unit || '次' }}
+        </span>
+        <span v-else class="quota__total">{{ quota.unit || '次' }}可用</span>
       </template>
       <span v-else class="quota__unknown">额度未知</span>
     </div>

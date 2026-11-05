@@ -72,6 +72,7 @@ import { defineAsyncComponent, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { loginWithPassword } from '@/api/auth'
+import { isMockMode } from '@/api/market'
 import { setSession } from '@/composables/useAuth'
 import { resolveRedirect } from '@/utils/redirect'
 
@@ -79,10 +80,11 @@ const formRef = ref(null)
 const route = useRoute()
 const router = useRouter()
 
-/** 演示账号入口只在开发模式加载；生产构建时该分支会被静态剔除 */
-const DemoAccountEntry = import.meta.env.DEV
-  ? defineAsyncComponent(() => import('@/components/dev/DemoAccountEntry.vue'))
-  : null
+/** 演示账号入口只在「开发模式 + mock 数据」时加载；真实模式不提供不存在的演示凭据 */
+const DemoAccountEntry =
+  import.meta.env.DEV && isMockMode()
+    ? defineAsyncComponent(() => import('@/components/dev/DemoAccountEntry.vue'))
+    : null
 
 const form = reactive({
   account: '',
