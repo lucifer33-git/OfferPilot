@@ -150,4 +150,7 @@ POST /api/v1/resumes (202, QUEUED)  →  GET /resumes/{task_id} 轮询
   冷启动会明显变慢，建议预构建镜像并使用独立编译服务/队列。
 - 当前 BackgroundTasks 在 Web 进程内执行：进程重启会丢失 `QUEUED` 任务，
   多实例部署也不会自动分发。上线前需替换为队列 + 独立 worker（已标注 TODO）。
+- **启动兜底（2026-11-05）**：应用启动时会把残留的 `QUEUED` / `PROCESSING` 统一标记为
+  `FAILED`，`error.code="RESUME_TASK_INTERRUPTED"`、`retryable=true`，避免前端无限轮询。
+  接入带 lease/ack 的真队列后，可删除 `recover_interrupted_tasks()` 及其启动调用。
 - 产物当前落 `ARTIFACT_STORAGE_DIR`（本地开发）；生产必须替换为 COS，数据库只存相对 `object_key`。

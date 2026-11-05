@@ -52,7 +52,7 @@
 - 仓库内数据集（`backend/data/jobs/job_market.sqlite3`）：`sample_size=1245`、`data_as_of/collected_at=2026-11-04T17:23:35+08:00`、来源 id 为 **`tencent_campus` / `jd_campus`**（英文 id，不是 `tencent`/`jd`，也不返回中文名；中文名仅存在于数据集的 `market_source.source_name`）。
 - **导入方式**：在 `backend` 目录执行 `python scripts/import_market_stats.py`。脚本只读 `data/jobs/aggregates/job_market_stats.json`，按 `stat_date` 先删后插（幂等），写入应用库 `job_market_stats`。已实测接口返回：`{"sample_size":1245,"collected_at":"2026-11-04T17:23:35+08:00","source":"tencent_campus,jd_campus","stat_date":"2026-11-04"}`。
 - **未导入时的回退口径**：`GET /dashboard` 与 `GET /jobs` 的 `market_meta` 都会回退为 `source="jobs"`、`sample_size`=已发布岗位数、`collected_at=null`、`stat_date=null`。**不要以为「看板显示 1245 条」永远成立**，它以 `job_market_stats` 存在当日数据为前提。
-- **注意**：该导入只写聚合表，不写 `jobs` 表。`GET /jobs` 的列表项读 `jobs` 表，导入后列表仍为空（已实测 `total=0`），需要另行导入岗位样本后才有列表数据。
+- **岗位列表**：`GET /jobs` 的列表项读 `jobs` 表，需执行 `python scripts/import_jobs_samples.py` 导入 `data/jobs/normalized/jobs_samples.csv`（幂等，实测 `total=1245`）。CSV 无薪资列，`salary_min` / `salary_max` 返回 `null`；无描述/要求原文，`description` / `requirements` 为空串；腾讯 888 条 `published_at` 回退为 `collected_at`。
 
 ### 公测学号直注（第 3 条补充）
 
@@ -237,3 +237,4 @@
 | v0.2-auth | 2026-11-01 | 实施范围收敛为登录注册 5 个接口，新增 `10-auth.md`；`01-user-api.md` §2 与其冲突时以 10 号文档为准 |
 | v0.3-beta | 2026-11-05 | 简历生成改异步（`20-resume.md`）、新增 `GET /resume-templates`、新增公测学号直注通道（`10-auth.md` §17）；接口清单实际落地 59 个 |
 | v0.3.1 | 2026-11-05 | 新增 `scripts/import_market_stats.py`，看板 `market_meta` 可返回真实数据集口径；补充未导入时的回退说明；修正 0010 迁移在 SQLite 下的兼容性 |
+| v0.3.2 | 2026-11-05 | 新增 `scripts/import_jobs_samples.py`，`jobs` 表可导入 1245 条样本；薪资改为可空（`0011`）；简历任务启动兜底 `RESUME_TASK_INTERRUPTED` |

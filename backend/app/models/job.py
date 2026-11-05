@@ -50,8 +50,9 @@ class Job(TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
     industry_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     city: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
-    salary_min: Mapped[int] = mapped_column(Integer, nullable=False)
-    salary_max: Mapped[int] = mapped_column(Integer, nullable=False)
+    # 数据集常缺薪资：允许 NULL，接口返回 null，不臆造 0
+    salary_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    salary_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
     education_required: Mapped[str] = mapped_column(
         String(16), default="UNLIMITED", nullable=False
     )

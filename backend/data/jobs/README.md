@@ -150,7 +150,25 @@ python scripts/import_market_stats.py
 - **未导入时回退**：`source="jobs"`、`sample_size`=已发布岗位数、`collected_at=null`、`stat_date=null`。页面不得写死「1245 条」。
 - **注意**：本脚本只写聚合表，不写业务 `jobs` 表；`GET /jobs` 的列表项来自 `jobs` 表，导入聚合后列表仍为空，需另行导入岗位样本。
 
-## 8. 已知限制
+## 8. 导入岗位样本（列表页 `/jobs`）
+
+```powershell
+cd backend
+python scripts/import_jobs_samples.py
+```
+
+- **输入**：只读 `normalized/jobs_samples.csv`（1245 条），不重新采集、不改数据内容。
+- **幂等**：岗位 id 由 `source_id:source_job_id`（缺失时 `company|title|primary_city|publish_date`）的 SHA-256 派生；重复执行只更新不新增（实测第二次 `jobs_added=0, jobs_updated=1245`）。
+- **同步创建**：`companies`、`dim_skill` / `dim_major` 字典及 `job_skills` / `job_majors` 关系；行业无数据，`industry_code` 留空。
+- **缺失字段口径**：
+  - CSV 没有薪资列 → `salary_min` / `salary_max` 写 `NULL`，接口返回 `null`，**不填 0**；
+  - 没有描述 / 要求原文 → `description` / `requirements` 为空串；
+  - 腾讯 888 条无 `publish_date` → `published_at` 回退为 `collected_at`；
+  - `headcount` 默认 1。
+- **实测**：`GET /api/v1/jobs?page_size=5` → `total=1245`；`/dashboard.metrics.published_jobs=1245`，与列表 total 一致。
+- **数据集更新后**：替换 CSV → 重跑本命令；再重跑 `import_market_stats.py` 更新聚合口径。无需清库。
+
+## 9. 已知限制
 
 1. 仅覆盖腾讯、京东两家校招页面，不含社招、中小企业、非互联网行业，不能代表全市场。
 2. 两个来源均未公开薪资，因此没有薪资区间统计。

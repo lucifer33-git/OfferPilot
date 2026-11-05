@@ -30,6 +30,7 @@ from app.routers import (
     study_plans,
     users,
 )
+from app.services import resume as resume_service
 from app.utils.context import set_request_id
 
 AUTH_PATH_PREFIX = f"{settings.api_v1_prefix}/auth"
@@ -42,6 +43,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # 生产库结构只由 Alembic 管理；本地/测试才允许自动建表
     if settings.app_env != "production":
         await init_db()
+    # 进程重启后残留的简历任务不会被执行，启动时标记为可重试失败，避免前端无限轮询
+    await resume_service.recover_interrupted_tasks()
     yield
     await dispose_db()
 

@@ -31,7 +31,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -483,6 +483,32 @@ async def _fail_task(db: AsyncSession, task: ResumeTask, error: dict) -> None:
     task.error = error
     task.completed_at = utcnow()
     await db.commit()
+
+
+async def recover_interrupted_tasks() -> int:
+    """启动兜底：进程重启后残留的 QUEUED/PROCESSING 不会再被执行，标记为可重试失败。
+
+    BackgroundTasks 在进程内执行，重启即丢失；换真队列（带 lease/ack）后可删除本函数。
+    """
+    async with db_session.session_scope() as db:
+        result = await db.execute(
+            update(ResumeTask)
+            .where(ResumeTask.status.in_(("QUEUED", "PROCESSING")))
+            .values(
+                status="FAILED",
+                error={
+                    "code": "RESUME_TASK_INTERRUPTED",
+                    "message": "服务重启导致任务中断，请重新提交",
+                    "retryable": True,
+                },
+                completed_at=utcnow(),
+            )
+        )
+        await db.commit()
+    count = result.rowcount or 0
+    if count:
+        logger.warning("resume: %s 个残留任务已标记为失败（服务重启）", count)
+    return count
 
 
 async def run_task(task_id: str) -> None:
