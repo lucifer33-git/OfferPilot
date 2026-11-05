@@ -1,0 +1,55 @@
+/**
+ * 注册校验常量（前端唯一来源）
+ * -------------------------------------------------
+ * 学号规则由学校/环境配置决定，不在这里写死位数：
+ * - VITE_STUDENT_ID_PATTERN 可覆盖；
+ * - 缺省值与后端 `app/core/config.py` 的 student_id_pattern 默认值保持一致。
+ * 密码与昵称长度对齐后端 `RegisterRequest`（8–64 / 2–20）。
+ */
+const DEFAULT_STUDENT_ID_PATTERN = '^\\d{8,12}$'
+
+export const STUDENT_ID_PATTERN =
+  import.meta.env.VITE_STUDENT_ID_PATTERN || DEFAULT_STUDENT_ID_PATTERN
+
+/** 全局复用同一个正则（无 g 标志，test 不依赖 lastIndex） */
+export const STUDENT_ID_REGEX = new RegExp(STUDENT_ID_PATTERN)
+
+export const STUDENT_ID_HINT = '学号格式不正确，请按学校规则填写（默认 8–12 位数字）'
+
+export const PASSWORD_MIN_LENGTH = 8
+export const PASSWORD_MAX_LENGTH = 64
+export const NICKNAME_MIN_LENGTH = 2
+export const NICKNAME_MAX_LENGTH = 20
+
+/** 后端密码策略：长度 + 字母 + 数字，且不能与学号相同 */
+export const PASSWORD_HINT = '密码需 8–64 位，且同时包含字母和数字'
+
+export function isValidPassword(password, studentId = '') {
+  if (typeof password !== 'string') return false
+  if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) return false
+  if (password === studentId) return false
+  return /[A-Za-z]/.test(password) && /\d/.test(password)
+}
+
+/**
+ * 注册错误码 → 可读文案（逐类区分，不统一「注册失败」）。
+ * 30008 同时覆盖「学号已注册」与「不在本次公测名单」：
+ * 后端刻意同码同文案防枚举，前端合并展示（见 docs/api/10-auth.md）。
+ */
+export const REGISTER_ERROR_MESSAGES = {
+  30004: '密码不符合安全策略：需 8–64 位，且同时包含字母和数字',
+  30006: '学号注册通道未开放，请联系管理员或改用其他方式',
+  30007: '学号格式不正确，请核对后重新填写',
+  30008: '该学号已注册或不在本次公测名单，请核对后直接登录',
+  30009: '学号注册通道暂不可用，请稍后重试',
+  10004: '操作过于频繁，请稍后再试',
+  10001: '提交的信息格式不正确，请检查学号、密码与昵称',
+}
+
+/** 把接口异常/业务码转换成注册页可读文案 */
+export function describeRegisterError(error) {
+  if (!error) return '注册失败，请稍后重试'
+  const mapped = REGISTER_ERROR_MESSAGES[error.code]
+  if (mapped) return mapped
+  return error.message || '注册失败，请稍后重试'
+}

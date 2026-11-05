@@ -20,8 +20,8 @@
         label-position="top"
         @submit.prevent="handleSubmit"
       >
-        <el-form-item label="手机号 / 账号" prop="account">
-          <el-input v-model="form.account" placeholder="请输入手机号或账号" autocomplete="username" />
+        <el-form-item label="手机号 / 学号" prop="account">
+          <el-input v-model="form.account" placeholder="请输入手机号或学号" autocomplete="username" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input
@@ -46,6 +46,12 @@
         </el-button>
       </el-form>
 
+      <!-- 公测学号注册入口：透传当前回跳目标 -->
+      <p class="login__register">
+        还没有账号？
+        <RouterLink class="login__register-link" :to="registerTarget">用学号注册</RouterLink>
+      </p>
+
       <!-- DEV ONLY：演示入口按需加载，生产构建中被静态剔除 -->
       <component :is="DemoAccountEntry" v-if="DemoAccountEntry" @fill="fillDemoAccount" />
 
@@ -67,6 +73,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { loginWithPassword } from '@/api/auth'
 import { setSession } from '@/composables/useAuth'
+import { resolveRedirect } from '@/utils/redirect'
 
 const formRef = ref(null)
 const route = useRoute()
@@ -87,19 +94,21 @@ const submitting = ref(false)
 /** 接口返回的失败信息 */
 const errorMessage = ref('')
 
+/** 注册页入口：带上当前 redirect，注册成功后可回到原页面 */
+const registerTarget = {
+  name: 'register',
+  query: route.query.redirect ? { redirect: route.query.redirect } : {},
+}
+
 // 仅基础必填校验；账号规则以后端契约为准
 const rules = {
-  account: [{ required: true, message: '请输入账号', trigger: 'blur' }],
+  account: [{ required: true, message: '请输入手机号或学号', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
-/** 只接受站内路径，避免开放重定向 */
-function resolveRedirect(rawRedirect) {
-  if (typeof rawRedirect !== 'string') return '/'
-  if (!rawRedirect.startsWith('/') || rawRedirect.startsWith('//')) return '/'
-  // 回跳目标指向登录页时视为未提供，避免登录成功后又停在登录页
-  if (rawRedirect.startsWith('/login')) return '/'
-  return rawRedirect
+// 注册后未拿到令牌而回到登录页时，给一次明确提示
+if (route.query.registered === '1') {
+  ElMessage.success('注册成功，请使用学号登录')
 }
 
 /**
@@ -206,6 +215,23 @@ function fillDemoAccount({ account, password }) {
 .login__submit {
   width: 100%;
   margin-top: var(--space-3);
+}
+
+/* 学号注册入口：与登录页同一视觉层级，不抢主按钮 */
+.login__register {
+  margin-top: var(--space-3);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--color-label-tertiary);
+}
+
+.login__register-link {
+  color: var(--color-accent);
+}
+
+.login__register-link:hover {
+  text-decoration: underline;
 }
 
 /* 接口失败提示：只展示文案，不用 Element Plus 的错误态输入框 */

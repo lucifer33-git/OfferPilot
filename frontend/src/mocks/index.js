@@ -19,6 +19,7 @@ import reportsFixture from './fixtures/job-reports.json'
 import resumeFixture from './fixtures/resume.json'
 import studyFixture from './fixtures/study-plan.json'
 import userCenterFixture from './fixtures/user-center.json'
+import { STUDENT_ID_REGEX } from '@/constants/register'
 import { getScenario } from './scenario'
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -75,6 +76,60 @@ function sendMessageRoute(conversationId, body) {
   conversation.lastMessage = content
   conversation.updatedAt = '刚刚'
   return { code: 0, message: 'ok', data: message }
+}
+
+/** 学号脱敏：仅保留前后各 2 位，与后端 mask_student_id 口径一致 */
+function maskStudentId(value) {
+  const text = String(value || '')
+  if (text.length <= 4) return text
+  return `${text.slice(0, 2)}${'*'.repeat(text.length - 4)}${text.slice(-2)}`
+}
+
+/**
+ * 学号注册（mock）：返回与真实接口相同的 { user, tokens } 结构。
+ * 便于演示错误分支：学号以 0000 结尾 → 30008（已注册/不在名单）；
+ * 密码不合策略 → 30004；空学号由前端先拦。
+ */
+function registerByStudentId(body) {
+  const studentId = String(body?.student_id || '').trim()
+  const password = String(body?.password || '')
+  if (body?.method !== 'student_id') {
+    return { code: 30006, message: '当前注册方式未开放', data: null }
+  }
+  if (!STUDENT_ID_REGEX.test(studentId)) {
+    return { code: 30007, message: '学号格式不正确', data: null }
+  }
+  if (studentId.endsWith('0000')) {
+    return { code: 30008, message: '注册失败，请核对信息或直接登录', data: null }
+  }
+  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return { code: 30004, message: '密码不符合安全策略', data: null }
+  }
+  const nickname = String(body?.nickname || '').trim() || `同学_${studentId.slice(-4)}`
+  const now = new Date().toISOString()
+  return {
+    code: 0,
+    message: 'created',
+    data: {
+      user: {
+        id: `mock-${studentId}`,
+        phone: null,
+        student_id: maskStudentId(studentId),
+        nickname,
+        avatar_url: null,
+        status: 'ACTIVE',
+        entitlement_type: 'SUFE_FREE',
+        quota_remaining: 20,
+        created_at: now,
+      },
+      tokens: {
+        access_token: `demo.reg.${Date.now().toString(36)}`,
+        refresh_token: 'demo-refresh-token',
+        token_type: 'Bearer',
+        expires_in: 3600,
+      },
+    },
+  }
 }
 
 /** 组装统一响应 */
@@ -146,6 +201,10 @@ function studyDetail(id) {
 function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
   const path = url.pathname
   const empty = scenario === 'empty'
+
+  if (path === '/api/v1/auth/register' && method === 'POST') {
+    return registerByStudentId(body)
+  }
 
   if (path === '/api/v1/home') {
     return {

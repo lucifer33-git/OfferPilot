@@ -10,12 +10,19 @@
  */
 
 export const routes = [
-  /* ---------- 独立页面：登录 ---------- */
+  /* ---------- 独立页面：登录 / 注册 ---------- */
   {
     path: '/login',
     name: 'login',
     component: () => import('@/views/login_page/LoginView.vue'),
     meta: { title: '登录', requiresAuth: false },
+  },
+  {
+    // 公测学号注册：独立整屏，不套 AppShell（与登录页同视觉体系）
+    path: '/register',
+    name: 'register',
+    component: () => import('@/views/register_page/RegisterView.vue'),
+    meta: { title: '学号注册', requiresAuth: false },
   },
 
   /* ---------- 主站外壳 ---------- */
