@@ -14,6 +14,7 @@ declare module 'vue' {
     AppSidebar: typeof import('./components/shell/AppSidebar.vue')['default']
     AppToolbar: typeof import('./components/shell/AppToolbar.vue')['default']
     DemoAccountEntry: typeof import('./components/dev/DemoAccountEntry.vue')['default']
+    ElAlert: typeof import('element-plus/es')['ElAlert']
     ElBadge: typeof import('element-plus/es')['ElBadge']
     ElButton: typeof import('element-plus/es')['ElButton']
     ElCheckbox: typeof import('element-plus/es')['ElCheckbox']

@@ -56,7 +56,15 @@ export const getReports = (params) => request('/job-reports', { params })
 export const getReportTasks = (params) => request('/job-reports/tasks', { params })
 export const getReportDetail = (id) => request(`/job-reports/${id}`)
 
-export const getResume = () => request('/resume')
+/**
+ * 简历预览样本：mock 模式用 fixtures；
+ * 真实模式后端暂无「简历预览」接口，返回 null 由页面展示预览空态，
+ * 不影响模板选择、生成任务与下载（那三项走 /resume-templates 与 /resumes）。
+ */
+export async function getResume() {
+  if (isMockMode()) return request('/resume')
+  return null
+}
 
 /**
  * 个人中心：

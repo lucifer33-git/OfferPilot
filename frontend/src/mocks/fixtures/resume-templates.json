@@ -1,0 +1,38 @@
+[
+  {
+    "template_id": "classic",
+    "name": "经典单栏",
+    "scenario": "通用投递 / 互联网与金融岗位",
+    "description": "单栏、留白适中，适合大多数校招与实习投递。",
+    "preview_url": null,
+    "recommended": true,
+    "columns": 1
+  },
+  {
+    "template_id": "compact",
+    "name": "双栏紧凑",
+    "scenario": "经历较多 / 需要压缩到一页",
+    "description": "双栏排版，信息密度高；项目较多时优先一页展示。",
+    "preview_url": null,
+    "recommended": false,
+    "columns": 2
+  },
+  {
+    "template_id": "academic",
+    "name": "学术型",
+    "scenario": "科研助理 / 读研申请",
+    "description": "加大行距与留白，突出教育与项目经历，版式更克制。",
+    "preview_url": null,
+    "recommended": false,
+    "columns": 1
+  },
+  {
+    "template_id": "cjk",
+    "name": "中文优化版",
+    "scenario": "中文内容为主 / 阅读舒适优先",
+    "description": "中文字体优先，行距更宽松，适合长篇项目描述。",
+    "preview_url": null,
+    "recommended": false,
+    "columns": 1
+  }
+]

@@ -32,8 +32,11 @@ function buildQuery(params = {}) {
   return query ? `?${query}` : ''
 }
 
-export async function request(path, { params, method = 'GET', body, skipUnauthorized = false } = {}) {
-  const headers = {}
+export async function request(
+  path,
+  { params, method = 'GET', body, headers: extraHeaders, skipUnauthorized = false } = {},
+) {
+  const headers = { ...extraHeaders }
   if (body) headers['Content-Type'] = 'application/json'
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
@@ -86,4 +89,80 @@ export async function request(path, { params, method = 'GET', body, skipUnauthor
   }
 
   return payload.data
+}
+
+/** 从 Content-Disposition 里解析文件名（后端固定 resume.pdf / resume.tex） */
+function resolveFilename(disposition, fallback) {
+  if (!disposition) return fallback
+  const match = /filename="?([^";]+)"?/i.exec(disposition)
+  return match?.[1] || fallback
+}
+
+/**
+ * 文件流下载（PDF / .tex）
+ * -------------------------------------------------
+ * 与 `request()` 不同：后端返回 `FileResponse` 二进制而不是 JSON 信封，
+ * 因此单独用 fetch 读 blob，再通过 object URL 触发浏览器保存。
+ * 鉴权、超时与 401 处理保持一致。
+ */
+export async function downloadFile(path, fallbackName = 'download') {
+  const headers = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  let timeoutId
+  if (controller) {
+    timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  }
+
+  let response
+  try {
+    response = await fetch(`${API_PREFIX}${path}`, {
+      method: 'GET',
+      headers,
+      signal: controller?.signal,
+    })
+  } catch (err) {
+    if (err?.name === 'AbortError') throw new ApiError('下载超时，请检查网络后重试', 0)
+    throw new ApiError('网络异常，文件下载失败', 0)
+  } finally {
+    clearTimeout(timeoutId)
+  }
+
+  if (response.status === 401) {
+    handleUnauthorized()
+    throw new ApiError('登录状态已失效，请重新登录', 40101)
+  }
+
+  if (!response.ok) {
+    // 409（尚未生成完成）/ 404（任务不存在或非本人）都会带 JSON 错误信封
+    let payload = null
+    try {
+      payload = await response.clone().json()
+    } catch {
+      payload = null
+    }
+    if (payload?.code === 40101) handleUnauthorized()
+    throw new ApiError(
+      payload?.message || `文件下载失败（HTTP ${response.status}）`,
+      payload?.code || response.status,
+    )
+  }
+
+  const filename = resolveFilename(
+    response.headers.get('Content-Disposition'),
+    fallbackName,
+  )
+  const blob = await response.blob()
+  const objectUrl = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = objectUrl
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  // 延迟释放，避免部分浏览器取消下载
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500)
+  return { filename, size: blob.size }
 }

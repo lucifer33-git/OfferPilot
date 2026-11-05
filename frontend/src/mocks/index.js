@@ -17,6 +17,7 @@ import homeFixture from './fixtures/home.json'
 import messagesFixture from './fixtures/messages.json'
 import reportsFixture from './fixtures/job-reports.json'
 import resumeFixture from './fixtures/resume.json'
+import resumeTemplatesFixture from './fixtures/resume-templates.json'
 import studyFixture from './fixtures/study-plan.json'
 import userCenterFixture from './fixtures/user-center.json'
 import { STUDENT_ID_REGEX } from '@/constants/register'
@@ -133,6 +134,148 @@ const PROFILE_PATCH_KEYS = [
   'target_industries',
   'target_job_titles',
 ]
+
+/* ---------------- 简历生成任务（mock 内存态，按轮询推进） ---------------- */
+
+let resumeTasks = null
+function getResumeTasks() {
+  if (!resumeTasks) resumeTasks = new Map()
+  return resumeTasks
+}
+
+function createMockResumeTask(body) {
+  const id = `mock-resume-${Date.now()}`
+  const task = {
+    task_id: id,
+    status: 'QUEUED',
+    title: String(body?.title || '我的简历'),
+    template: String(body?.template_id || 'classic'),
+    target_job_id: body?.target_job_id || null,
+    error: null,
+    artifacts: [],
+    createdAt: new Date().toISOString(),
+    polls: 0,
+    failAt: String(body?.title || '').includes('#fail') ? 3 : 0,
+  }
+  getResumeTasks().set(id, task)
+  return task
+}
+
+/** 轮询推进：1–2 次 QUEUED，3–5 次 PROCESSING，第 6 次成功（或按需失败） */
+function advanceMockResumeTask(taskId) {
+  const task = getResumeTasks().get(taskId)
+  if (!task) return null
+  task.polls += 1
+
+  if (task.failAt && task.polls >= task.failAt) {
+    task.status = 'FAILED'
+    task.error = {
+      code: 'MOCK_LATEX_ERROR',
+      message: 'LaTeX 编译失败：中文模板缺少字体，请重试或更换模板',
+      retryable: true,
+    }
+    task.artifacts = []
+    return task
+  }
+
+  if (task.polls < 3) {
+    task.status = 'QUEUED'
+  } else if (task.polls < 6) {
+    task.status = 'PROCESSING'
+  } else {
+    task.status = 'SUCCEEDED'
+    task.completedAt = new Date().toISOString()
+    task.artifacts = [
+      {
+        file_type: 'PDF',
+        mime_type: 'application/pdf',
+        size_bytes: 1024,
+        sha256: 'mock-sha256-pdf',
+        download_url: `/api/v1/resumes/${task.task_id}/files/pdf`,
+      },
+      {
+        file_type: 'TEX',
+        mime_type: 'text/x-tex',
+        size_bytes: 256,
+        sha256: 'mock-sha256-tex',
+        download_url: `/api/v1/resumes/${task.task_id}/files/tex`,
+      },
+    ]
+  }
+  return task
+}
+
+function serializeMockTask(task) {
+  return {
+    task_id: task.task_id,
+    status: task.status,
+    title: task.title,
+    template: task.template,
+    target_job_id: task.target_job_id,
+    error: task.error,
+    created_at: task.createdAt,
+    completed_at: task.completedAt || null,
+    artifacts: task.artifacts,
+  }
+}
+
+/** mock .tex：用真实 LaTeX 结构，便于现场验证「.tex 可下载」 */
+function buildMockTex(task) {
+  const text = `% OfferPilot 演示简历（mock，非真实编译产物）
+\\documentclass[11pt]{article}
+\\usepackage[margin=1.8cm]{geometry}
+\\usepackage{fontspec}
+\\setmainfont{Noto Serif CJK SC}
+\\begin{document}
+\\begin{center}
+{\\Large \\textbf{OfferPilot Demo Resume}}\\\\
+模板：${task.template}
+\\end{center}
+\\section*{教育背景}
+上海财经大学 · 经济统计学
+\\section*{实习经历}
+券商研究所 · 数据分析实习生
+\\end{document}
+`
+  return new Blob([text], { type: 'text/plain; charset=utf-8' })
+}
+
+/** mock PDF：动态计算 xref 偏移，生成可直接打开的最小 PDF（仅 ASCII） */
+function buildMockPdf(task) {
+  const lines = [
+    'OfferPilot Demo Resume',
+    `Template: ${task.template}`,
+    `Task: ${task.task_id}`,
+    'Generated in mock mode. Real PDF is compiled by backend LaTeX.',
+  ]
+  const stream = `BT /F1 12 Tf 56 780 Td 18 TL ${lines
+    .map((line) => `(${line.replace(/[()\\]/g, '')}) Tj T*`)
+    .join(' ')} ET`
+
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ]
+
+  let pdf = '%PDF-1.4\n'
+  const offsets = []
+  objects.forEach((object, index) => {
+    offsets.push(pdf.length)
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`
+  })
+
+  const xrefStart = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  offsets.forEach((offset) => {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`
+  })
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`
+
+  return new Blob([pdf], { type: 'application/pdf' })
+}
 
 /**
  * 学号注册（mock）：返回与真实接口相同的 { user, tokens } 结构。
@@ -351,6 +494,36 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     return { code: 0, message: 'ok', data: empty ? null : resumeFixture }
   }
 
+  // 模板目录：与后端 `data.templates` 一致，preview_url 恒为 null
+  if (path === '/api/v1/resume-templates' && method === 'GET') {
+    return {
+      code: 0,
+      message: 'ok',
+      data: { templates: empty ? [] : resumeTemplatesFixture },
+    }
+  }
+
+  if (path === '/api/v1/resumes' && method === 'POST') {
+    const task = createMockResumeTask(body)
+    return {
+      code: 0,
+      message: 'accepted',
+      data: {
+        task_id: task.task_id,
+        status: task.status,
+        poll_url: `/api/v1/resumes/${task.task_id}`,
+        quota_remaining: 19,
+      },
+    }
+  }
+
+  const resumeTaskMatch = /^\/api\/v1\/resumes\/([^/]+)$/.exec(path)
+  if (resumeTaskMatch && method === 'GET') {
+    const task = advanceMockResumeTask(resumeTaskMatch[1])
+    if (!task) return { code: 10002, message: '简历任务不存在', data: null }
+    return { code: 0, message: 'ok', data: { task: serializeMockTask(task) } }
+  }
+
   if (path === '/api/v1/messages/conversations') {
     const list = empty ? [] : conversationList()
     return { code: 0, message: 'ok', data: { list, total: list.length } }
@@ -471,6 +644,25 @@ export function installMockFetch() {
     }
     if (scenario === 'restricted') {
       return respond(40301, '当前为受限场景：请登录或切换场景', null, 403)
+    }
+
+    // 简历产物下载是文件流，不能走 JSON 响应封装
+    const resumeFileMatch = /^\/api\/v1\/resumes\/([^/]+)\/files\/(pdf|tex)$/.exec(url.pathname)
+    if (method === 'GET' && resumeFileMatch) {
+      const task = getResumeTasks().get(resumeFileMatch[1])
+      if (!task) return respond(10002, '简历任务不存在', null, 404)
+      if (task.status !== 'SUCCEEDED') {
+        return respond(10003, '简历尚未生成完成', null, 409)
+      }
+      const blob =
+        resumeFileMatch[2] === 'tex' ? buildMockTex(task) : buildMockPdf(task)
+      return new Response(blob, {
+        status: 200,
+        headers: {
+          'Content-Type': blob.type,
+          'Content-Disposition': `attachment; filename="resume.${resumeFileMatch[2]}"`,
+        },
+      })
     }
 
     const result = routeApi(url, scenario, { method, body })
