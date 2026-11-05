@@ -19,8 +19,51 @@
 |---|---|---|
 | 登录注册（`10-auth.md`） | 🟢 **已实现（2026-11-02）** | 5 个接口：验证码、注册、登录、刷新、登出；18 个 pytest 用例通过 |
 | JWT 鉴权体系 | 🟢 **已实现（2026-11-03）** | `get_current_user` 依赖、access 与会话绑定（登出即失效）、`GET /users/me`；10 个 pytest 用例通过 |
-| 其余用户端 50 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
+| 简历模板列表 | 🟢 **已实现（2026-11-05）** | `GET /resume-templates` 公开只读，4 个真实可编译 LaTeX 模板 |
+| 简历生成（异步） | 🟢 **已实现（2026-11-05）** | `POST /resumes` 202 排队 + 轮询 + PDF/.tex 文件流下载，见 `20-resume.md` |
+| 学号直注（公测） | 🟢 **已实现（2026-11-05）** | `REGISTRATION_MODE` 默认 `sms`（fail-closed），见 `10-auth.md` §17 |
+| 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
 | 管理端 39 个接口 | ⚪ 草案 | 见 `02-admin-api.md`，未排期 |
+
+## 当前实现契约对照（2026-11-05，以 `backend/app` 代码为准）
+
+> 所有响应统一信封 `{code, message, data, request_id, server_time}`；HTTP 2xx 时 `code=0`。
+> 下表只列已实现接口；未列出的接口仍是草案。
+
+| 接口 | 请求 | 响应 | 备注 |
+|---|---|---|---|
+| `POST /auth/login` | `{phone \| student_id, password}`，二选一且只能一个；无 `login_type` 字段；未知字段 422 | `data.user`（`phone`/`student_id` 已脱敏）+ `data.tokens{access_token, refresh_token, token_type:"Bearer", expires_in}` | 账号或密码错误 401/`20005`；失败过多 429/`20010`；IP 限流 429/`10004` |
+| `POST /auth/refresh` | `{refresh_token}` | `data` 直接是令牌对象 `{access_token, refresh_token, token_type, expires_in}`（**不再包 `tokens`**，无 `user`） | access 30 min、refresh 7 天；refresh 轮换；无效 401/`20004` |
+| `GET /resume-templates` | 无参数、无鉴权 | `data.templates[]`：`template_id`、`name`、`scenario`、`description`、`preview_url`（本期恒为 `null`）、`recommended`、`columns` | 已挂载；4 个模板：`classic`、`compact`、`academic`、`cjk`；均为真实 LaTeX 版式 |
+| `POST /resumes` | Header `Idempotency-Key` **必填** 8–64 位；body `{title?, target_job_id?, template_id?}`（`template_id` 默认 `classic`，取值见上） | **202** `data{task_id, status:"QUEUED", poll_url, quota_remaining}` | 未知模板 422/`10001`；同键不同参 409/`10005`；同键同参返回原任务不重复扣额度；额度不足 429/`50005` |
+| `GET /resumes/{task_id}` | Path `task_id`；Bearer | `data.task{task_id, status, title, template, target_job_id, error, created_at, completed_at, artifacts[]}`；`artifacts` 项含 `file_type`(`PDF`/`TEX`)、`mime_type`、`size_bytes`、`sha256`、`download_url` | 状态枚举：`QUEUED`/`PROCESSING`/`SUCCEEDED`/`FAILED`/`TIMEOUT`；失败 `error{code, message, retryable[, line]}`；非本人 404/`10002` |
+| `GET /resumes/{task_id}/files/pdf`<br>`GET /resumes/{task_id}/files/tex` | Bearer；无 body | **文件流**（`FileResponse`），`Content-Type: application/pdf` / `application/x-tex`，`Cache-Control: private, no-store` | 不是签名 URL；未成功 409/`10003`；不存在或非本人 404/`10002` |
+| `POST /auth/register` | `{method:"sms"\|"student_id", phone?, code?, student_id?, password, nickname?, agree_terms:true}` | **201** `data.user` + `data.tokens`；`Location: /api/v1/users/me` | `method` 默认 `sms`；学号注册时 `phone`/`code` 必须缺省，短信注册时 `student_id` 必须缺省 |
+| `POST /auth/verification-codes` | `{phone, scene:"REGISTER"}` | `data{expires_in:300, cooldown_seconds:60, debug_code}` | `debug_code` 仅本地 + `SMS_DEBUG_MODE` 时返回；短信通道关闭时 403/`30006` |
+| `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`entitlement_type`、`quota_remaining`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56` |
+| `PATCH /users/me` | Bearer；字段：`nickname`、`avatar_object_key`、`real_name`、`gender`、`school`、`school_code`、`major`、`degree`、`graduation_year`、`city`、`target_industries`(≤3)、`target_job_titles`(≤3) | `data.user` | 完整度权重：学校 10 / 专业 10 / 学历 10 / 毕业年份 5 / 城市 10 / 目标行业 5 / 目标岗位 5 / 有教育经历 20 / 有项目 15 / 有技能 10，封顶 100 |
+| `PUT /users/me/skills` | `{skills:[{name, level:"BEGINNER"\|"INTERMEDIATE"\|"ADVANCED"}]}`，≤50 | `data.skills[]` | 覆盖式更新；名称重复 422/`10001` |
+| `GET /dashboard` | 可选 Bearer；无参数 | `data{metrics{published_jobs, companies, cities, industries, skills, average_salary, total_gap, sample_size}, market_meta{sample_size, collected_at, source, source_note, stat_date}, recommended_jobs[], recommend_reasons{}}` | `average_salary` 无薪资时 **`null`**（不会返回 0）；`source` 是自由字符串，不是固定枚举 |
+| `GET /jobs` | `page`≥1、`page_size` 1–**100**（默认 20）、`q`≤64、`industry_code`/`city` 逗号分隔≤128、`education_required`（`ASSOCIATE`/`BACHELOR`/`MASTER`/`DOCTOR`/`UNLIMITED`）、`salary_min`/`salary_max` 0–1000000、`major`≤64、`skill` 可重复≤10、`gap_only`、`sort`（`-published_at`/`-salary_max`/`gap_count`/`competition_index`） | `data{items[], page, page_size, total, has_next, market_meta}`；`items` 字段：`id`、`title`、`company_id`、`company_name`、`industry_code`、`industry_name`、`city`、`salary_min`、`salary_max`、`education_required`、`majors[]`、`skills[{code, name, required_level}]`、`headcount`、`gap_count`、`competition_index`、`source`、`description`、`requirements`、`status`、`published_at`、`created_at`、`updated_at` | 访客可读；`page_size>100` 直接 422；`salary_min>salary_max` 422/`40002` |
+
+### `market_meta` 实际值说明（第 6 条）
+
+- 代码口径：聚合表 `job_market_stats` 有数据时，`sample_size=Σsample_size`、`collected_at=max(collected_at)`、`source=`该批行的 `source` 去重后逗号拼接；为空串时 `source="dataset"`；聚合表无数据时回退 `jobs` 表（`source="jobs"`、`sample_size`=已发布岗位数、`collected_at`=`null`）。
+- 仓库内数据集（`backend/data/jobs/job_market.sqlite3`）：`sample_size=1245`、`data_as_of/collected_at=2026-11-04T17:23:35+08:00`、来源 id 为 **`tencent_campus` / `jd_campus`**（英文 id，不是 `tencent`/`jd`，也不返回中文名；中文名仅存在于数据集的 `market_source.source_name`）。
+- **待定**：仓库目前没有把该数据集导入 `job_market_stats` 的脚本；接口实际返回的是导入后的值。未导入时按上面的回退口径返回（本地 `app.db` 当前即此状态）。
+
+### 公测学号直注（第 3 条补充）
+
+| 项 | 值 |
+|---|---|
+| 开关 | `REGISTRATION_MODE=sms`（默认，仅短信）/ `student_id`（仅学号）/ `both` |
+| 生产保护 | `APP_ENV=production` 时还需 `STUDENT_ID_PUBLIC_BETA=true`；任一条件不满足，学号通道返回 403/`30006` |
+| 学号规则 | `STUDENT_ID_PATTERN`（默认 `^\d{8,12}$`，**默认规则需甲方确认后再收紧**）；可选 `STUDENT_ID_WHITELIST_FILE` |
+| 注册字段 | `method="student_id"`、`student_id`、`password`（8–64，沿用密码策略）、`nickname?`、`agree_terms=true` |
+| 登录字段 | `student_id` + `password`（与 `phone` 二选一） |
+| 错误码 | `30006` 通道未开放(403)、`30007` 学号格式不正确(422)、`30008` 注册失败/已注册/白名单未命中(409，同一文案)、`30009` 白名单不可用(503)、`10004` 限流(429) |
+| 脱敏 | 学号保留前后各 2 位（如 `20******56`）；日志与错误响应不出现完整学号 |
+| 关闭方式 | 改 `REGISTRATION_MODE=sms` 并重启；**不需要数据迁移**（`users.student_id` 保留为可空唯一列，已有数据不受影响） |
 
 ## 全量接口清单（95 个）
 
@@ -190,3 +233,4 @@
 |---|---|---|
 | v1.0-draft | 2026-11-01 | 初稿：通用约定 + 用户端 56 + 管理端 39 = 95 个接口 |
 | v0.2-auth | 2026-11-01 | 实施范围收敛为登录注册 5 个接口，新增 `10-auth.md`；`01-user-api.md` §2 与其冲突时以 10 号文档为准 |
+| v0.3-beta | 2026-11-05 | 简历生成改异步（`20-resume.md`）、新增 `GET /resume-templates`、新增公测学号直注通道（`10-auth.md` §17）；接口清单实际落地 59 个 |

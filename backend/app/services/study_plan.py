@@ -62,6 +62,11 @@ def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
         "horizon_weeks": plan.horizon_weeks,
         "status": plan.status,
         "generated_by": plan.generated_by,
+        "generator": {
+            # TODO(AI)：接入 backend/ai/ 后改为实时模型来源
+            "mode": plan.generated_by,
+            "source": "预生成" if plan.generated_by.startswith("rule") else "实时模型",
+        },
         "gap_summary": plan.gap_summary or {},
         "ai_trace": plan.ai_trace,
         "progress": {

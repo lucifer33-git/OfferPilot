@@ -1,23 +1,34 @@
 """简历生成服务：读取画像 → 渲染 LaTeX → 编译 PDF → 落产物。
 
-MVP 实现边界（甲方口径：首版最简、但必须真实产出文件）：
-- 任务化接口：创建任务 → 状态查询 → 下载 PDF/.tex；
-- 当前编译在创建请求内同步完成（`TODO(P1)`：迁移到队列/后台 worker，
-  避免占用 Web worker 进程；CloudBase 需在带 TeX Live 的容器或独立编译服务中执行）；
+任务化流程（异步）：
+- `POST /resumes` 只创建任务（QUEUED）并立即返回，编译在响应之后的
+  BackgroundTasks 中执行（`run_task`），前端轮询 `GET /resumes/{task_id}`；
+- 状态机：QUEUED → PROCESSING → SUCCEEDED / FAILED / TIMEOUT；
+- 编译用子进程调用 xelatex/lualatex（`asyncio.to_thread` + `subprocess.run`），
+  不阻塞事件循环；超时由 `LATEX_COMPILE_TIMEOUT_SECONDS` 控制，超时强杀并清理临时目录；
 - 产物元数据入库，文件落 `artifact_storage_dir`；数据库只存相对 object_key，
-  上线切 COS 时把 `store_files` 换成 COS SDK 即可，表结构不变。
+  上线切 COS 时替换存储适配层即可，表结构不变。
+
+局限（生产 TODO）：
+- BackgroundTasks 在 Web 进程内执行，进程重启会丢失队列中的任务；
+  正式环境应换成任务队列 / 独立编译服务（CloudBase 需带 TeX Live 的镜像）。
 
 安全：
 - 文件名与路径由服务端固定，不拼接用户输入，避免路径穿越；
-- 编译使用参数列表调用（无 shell），超时强杀；错误只返回通用文案，不记录正文。
+- 编译使用参数列表调用（无 shell）；错误只返回结构化可读文案，
+  不回传 stderr / 编译日志原文。
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
+import os
+import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from sqlalchemy import select
@@ -25,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.db import session as db_session
 from app.models import (
     Job,
     ResumeArtifact,
@@ -33,8 +45,12 @@ from app.models import (
 )
 from app.schemas.resume import ResumeCreate
 from app.services import profile as profile_service
+from app.services import resume_templates
 from app.services.quota import consume_quota
+from app.services.resume_templates import ResumeTemplate
 from app.utils.context import iso_now, utcnow
+
+logger = logging.getLogger("app.resume")
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -91,6 +107,7 @@ def _build_tex(
     educations: list[dict],
     projects: list[dict],
     target_title: str | None,
+    template: ResumeTemplate,
 ) -> str:
     name = profile.get("real_name") or user.nickname
     school = profile.get("school") or ""
@@ -107,13 +124,15 @@ def _build_tex(
         font_line = f"\\setCJKmainfont{{{settings.latex_cjk_font_name}}}"
 
     lines: list[str] = [
-        r"\documentclass[11pt]{article}",
-        r"\usepackage[a4paper,margin=1.8cm]{geometry}",
+        f"\\documentclass[{template.font_size}]{{article}}",
+        f"\\usepackage[a4paper,margin={template.margin_cm}]{{geometry}}",
         r"\usepackage{xeCJK}",
         r"\usepackage{enumitem}",
         r"\usepackage[hidelinks]{hyperref}",
+        r"\usepackage{multicol}",
         font_line,
         r"\setlength{\parindent}{0pt}",
+        f"\\linespread{{{template.line_spread}}}",
         r"\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=2pt}",
         r"\pagestyle{empty}",
         r"\begin{document}",
@@ -126,9 +145,16 @@ def _build_tex(
     if target_title:
         lines.append(f"求职意向：{_tex_escape(target_title)}\\\\")
     lines.append(r"\end{center}")
+    if template.columns == 2:
+        lines.append(r"\begin{multicols}{2}")
+
+    def _section(title: str) -> list[str]:
+        if template.ruled_sections:
+            return [f"\\section*{{{title}}}", r"\hrule\vspace{4pt}"]
+        return [f"\\section*{{{title}}}", r"\vspace{2pt}"]
 
     if educations:
-        lines += [r"\section*{教育经历}", r"\hrule\vspace{4pt}"]
+        lines += _section("教育经历")
         for item in educations:
             period = _tex_escape(
                 _date_range(item["start_date"], item["end_date"], item["is_current"])
@@ -150,7 +176,7 @@ def _build_tex(
                 lines.append(f"{_tex_escape(item['description'])}\\\\[4pt]")
 
     if projects:
-        lines += [r"\section*{项目经历}", r"\hrule\vspace{4pt}"]
+        lines += _section("项目经历")
         for item in projects:
             lines.append(
                 f"\\textbf{{{_tex_escape(item['name'])}}} \\hfill "
@@ -173,35 +199,115 @@ def _build_tex(
 
     skills = profile.get("skills") or []
     if skills:
-        lines += [r"\section*{技能}", r"\hrule\vspace{4pt}"]
+        lines += _section("技能")
         lines.append(
             _tex_escape("、".join(f"{item['name']}（{item['level']}）" for item in skills))
         )
 
+    if template.columns == 2:
+        lines.append(r"\end{multicols}")
     lines.append(r"\end{document}")
     return "\n".join(lines)
 
 
 class ResumeCompileError(RuntimeError):
-    """编译失败：对外只暴露通用文案，日志不落简历正文。"""
+    """编译失败：带可读错误码与文案，对外不回传 stderr / 编译日志原文。"""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        retryable: bool = False,
+        line: int | None = None,
+    ) -> None:
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+        self.line = line
+        super().__init__(message)
+
+
+class ResumeCompileTimeout(ResumeCompileError):
+    """编译超时：单独状态 TIMEOUT，便于前端区分重试策略。"""
+
+    def __init__(self, timeout_seconds: int) -> None:
+        super().__init__(
+            "LATEX_TIMEOUT",
+            f"简历编译超时（{timeout_seconds}s），请稍后重试",
+            retryable=True,
+        )
+
+
+_FONT_ERROR_MARKERS = (
+    "fontspec error",
+    "cannot be found",
+    "not loadable",
+    "missing font",
+    "! font",
+)
+_TEX_LINE_PATTERN = re.compile(r"resume\.tex:(\d+)")
+_LOG_LINE_PATTERN = re.compile(r"(?:^|\n)l\.(\d+)")
+
+
+def _analyse_log(workdir: Path) -> ResumeCompileError:
+    """把编译日志翻译成可读错误；只保留错误码与行号，不保存日志原文。"""
+    log_path = workdir / "resume.log"
+    text = ""
+    if log_path.exists():
+        try:
+            text = log_path.read_text(encoding="utf-8", errors="ignore")[:20000]
+        except OSError:
+            text = ""
+    if any(marker in text.lower() for marker in _FONT_ERROR_MARKERS):
+        return ResumeCompileError(
+            "LATEX_FONT_MISSING", "缺少所需字体，请联系管理员补齐字体后重试"
+        )
+    match = _TEX_LINE_PATTERN.search(text) or _LOG_LINE_PATTERN.search(text)
+    if match:
+        line = int(match.group(1))
+        return ResumeCompileError(
+            "LATEX_SYNTAX_ERROR",
+            f"简历内容存在 LaTeX 语法错误（第 {line} 行），请检查填写内容",
+            line=line,
+        )
+    return ResumeCompileError("LATEX_COMPILE_FAILED", "简历编译失败，请稍后重试", retryable=True)
+
+
+def _compiler_command() -> list[str] | None:
+    """解析编译命令：支持绝对路径（含测试用伪 lualatex 脚本）或 PATH 中的可执行名。"""
+    configured = (settings.latex_engine or "").strip()
+    if not configured:
+        return None
+    path = Path(configured)
+    if path.is_absolute() or os.sep in configured:
+        if not path.is_file():
+            return None
+        if path.suffix.lower() == ".py":
+            return [sys.executable, str(path)]
+        return [str(path)]
+    found = shutil.which(configured)
+    return [found] if found else None
 
 
 def _run_latex(workdir: Path) -> None:
-    engine = shutil.which(settings.latex_engine)
-    if engine is None:
-        raise ResumeCompileError("latex_engine_missing")
+    command = _compiler_command()
+    if command is None:
+        raise ResumeCompileError(
+            "LATEX_ENGINE_MISSING", "服务器未安装 LaTeX 编译器，请联系管理员"
+        )
     try:
-        result = subprocess.run(  # noqa: S603 - 固定命令与参数，无用户输入
-            [engine, "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],
+        result = subprocess.run(  # noqa: S603 - 固定参数列表，无 shell，无用户输入
+            [*command, "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],
             cwd=workdir,
             capture_output=True,
             timeout=settings.latex_compile_timeout_seconds,
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        raise ResumeCompileError("latex_timeout") from exc
+        raise ResumeCompileTimeout(settings.latex_compile_timeout_seconds) from exc
     if result.returncode != 0 or not (workdir / "resume.pdf").exists():
-        raise ResumeCompileError("latex_failed")
+        raise _analyse_log(workdir)
     for suffix in (".aux", ".log", ".out", ".toc"):
         (workdir / f"resume{suffix}").unlink(missing_ok=True)
 
@@ -216,10 +322,16 @@ def _render_files(task_id: str, tex: str) -> list[dict]:
     workdir.mkdir(parents=True, exist_ok=True)
     tex_path = workdir / "resume.tex"
     tex_path.write_text(tex, encoding="utf-8")
-    _run_latex(workdir)
+    try:
+        _run_latex(workdir)
+    except ResumeCompileError:
+        # 失败清理临时目录，避免残留半成品占用磁盘
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
     pdf_path = workdir / "resume.pdf"
     if not pdf_path.exists():
-        raise ResumeCompileError("latex_no_pdf")
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise ResumeCompileError("LATEX_COMPILE_FAILED", "简历编译失败，请稍后重试", retryable=True)
 
     pdf_size, pdf_hash = _artifact_meta(pdf_path)
     tex_size, tex_hash = _artifact_meta(tex_path)
@@ -321,7 +433,7 @@ async def create_task(
     payload: ResumeCreate,
     idempotency_key: str,
 ) -> tuple[ResumeTask, bool]:
-    """创建并（MVP 同步）执行任务；返回 (任务, 是否新建)。"""
+    """创建排队任务并扣额度；编译由调用方调度 `run_task` 异步执行。"""
     existing = await db.scalar(
         select(ResumeTask).where(
             ResumeTask.user_id == user.id,
@@ -329,13 +441,18 @@ async def create_task(
         )
     )
     if existing is not None:
-        if existing.title != payload.title or (existing.target_job_id or None) != (
-            payload.target_job_id or None
+        if (
+            existing.title != payload.title
+            or (existing.target_job_id or None) != (payload.target_job_id or None)
+            or existing.template != payload.template_id
         ):
             raise ApiError(10005)
         return existing, False
 
-    target_title: str | None = None
+    template = resume_templates.get_template(payload.template_id)
+    if template is None:
+        raise ApiError(10001, "简历模板不存在")
+
     if payload.target_job_id:
         target_title = await db.scalar(
             select(Job.title).where(Job.id == payload.target_job_id, Job.status == "PUBLISHED")
@@ -345,8 +462,9 @@ async def create_task(
 
     task = ResumeTask(
         user_id=user.id,
-        status="PENDING",
+        status="QUEUED",
         title=payload.title,
+        template=template.template_id,
         target_job_id=payload.target_job_id,
         idempotency_key=idempotency_key,
     )
@@ -357,46 +475,101 @@ async def create_task(
     await db.commit()
     await db.refresh(task)
     await db.refresh(user)
-
-    task.status = "RUNNING"
-    await db.commit()
-
-    now = utcnow()
-    try:
-        profile = await profile_service.serialize_profile(db, user)
-        educations = await profile_service.list_educations(db, user.id)
-        projects = await profile_service.list_projects(db, user.id)
-        tex = _build_tex(user, profile, educations, projects, target_title)
-        files = await asyncio.to_thread(_render_files, task.id, tex)
-    except ResumeCompileError as exc:
-        task.status = "FAILED"
-        task.error = {
-            "code": "RESUME_COMPILE_FAILED",
-            "message": "简历编译失败，请稍后重试",
-            "retryable": True,
-            "reason": str(exc),
-        }
-        task.completed_at = now
-        await db.commit()
-        return task, True
-    except Exception:
-        task.status = "FAILED"
-        task.error = {
-            "code": "RESUME_GENERATION_FAILED",
-            "message": "简历生成失败，请稍后重试",
-            "retryable": True,
-        }
-        task.completed_at = now
-        await db.commit()
-        return task, True
-
-    for meta in files:
-        db.add(ResumeArtifact(task_id=task.id, created_at=now, **meta))
-    task.status = "SUCCEEDED"
-    task.completed_at = now
-    await db.commit()
-    await db.refresh(task)
     return task, True
+
+
+async def _fail_task(db: AsyncSession, task: ResumeTask, error: dict) -> None:
+    task.status = "TIMEOUT" if error.get("code") == "LATEX_TIMEOUT" else "FAILED"
+    task.error = error
+    task.completed_at = utcnow()
+    await db.commit()
+
+
+async def run_task(task_id: str) -> None:
+    """后台执行编译：QUEUED → PROCESSING → SUCCEEDED / FAILED / TIMEOUT。
+
+    使用独立会话（BackgroundTasks 在响应返回后执行，请求会话已关闭）。
+    任务状态不是 QUEUED 时直接返回，重复调度不会重复扣额度或覆盖结果。
+    """
+    async with db_session.session_scope() as db:
+        task = await db.get(ResumeTask, task_id)
+        if task is None or task.status != "QUEUED":
+            return
+
+        task.status = "PROCESSING"
+        await db.commit()
+
+        user = await db.get(User, task.user_id)
+        if user is None:
+            await _fail_task(
+                db,
+                task,
+                {
+                    "code": "RESUME_USER_MISSING",
+                    "message": "用户不存在，无法生成简历",
+                    "retryable": False,
+                },
+            )
+            return
+
+        try:
+            target_title: str | None = None
+            if task.target_job_id:
+                target_title = await db.scalar(
+                    select(Job.title).where(Job.id == task.target_job_id)
+                )
+            profile = await profile_service.serialize_profile(db, user)
+            educations = await profile_service.list_educations(db, user.id)
+            projects = await profile_service.list_projects(db, user.id)
+            template = resume_templates.get_template(task.template)
+            if template is None:
+                template = resume_templates.get_template("classic")
+            assert template is not None
+            tex = _build_tex(user, profile, educations, projects, target_title, template)
+            # 编译是阻塞子进程，放到线程池，避免占用事件循环
+            files = await asyncio.to_thread(_render_files, task.id, tex)
+        except ResumeCompileTimeout as exc:
+            await _fail_task(
+                db,
+                task,
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                    "retryable": True,
+                },
+            )
+            return
+        except ResumeCompileError as exc:
+            await _fail_task(
+                db,
+                task,
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                    "retryable": exc.retryable,
+                    **({"line": exc.line} if exc.line is not None else {}),
+                },
+            )
+            return
+        except Exception:  # noqa: BLE001 - 兜底不把堆栈或简历正文返回给前端
+            logger.exception("resume task failed task_id=%s", task.id)
+            await _fail_task(
+                db,
+                task,
+                {
+                    "code": "RESUME_GENERATION_FAILED",
+                    "message": "简历生成失败，请稍后重试",
+                    "retryable": True,
+                },
+            )
+            return
+
+        now = utcnow()
+        for meta in files:
+            db.add(ResumeArtifact(task_id=task.id, created_at=now, **meta))
+        task.status = "SUCCEEDED"
+        task.completed_at = now
+        await db.commit()
 
 
 def serialize_created(task: ResumeTask, user: User) -> dict:

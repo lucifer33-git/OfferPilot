@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +12,8 @@ from app.core.errors import ApiError, success
 from app.core.rate_limit import (
     login_ip_limiter,
     register_ip_limiter,
+    student_id_attempt_limiter,
+    student_id_ip_limiter,
     verification_ip_limiter,
 )
 from app.db.session import get_db
@@ -62,6 +66,8 @@ async def send_verification_code(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
+    if not settings.sms_registration_enabled:
+        raise ApiError(30006)
     _enforce(
         verification_ip_limiter,
         f"ip:{_client_ip(request)}",
@@ -92,6 +98,23 @@ async def register(
         limit=settings.register_ip_limit_per_hour,
         window_seconds=3600,
     )
+    if payload.method == "student_id":
+        if not settings.student_id_registration_enabled:
+            raise ApiError(30006)
+        _enforce(
+            student_id_ip_limiter,
+            f"ip:{_client_ip(request)}",
+            limit=settings.student_id_ip_limit_per_hour,
+            window_seconds=3600,
+        )
+        student_id = payload.student_id or ""
+        digest = hashlib.sha256(student_id.encode("utf-8")).hexdigest()[:16]
+        _enforce(
+            student_id_attempt_limiter,
+            f"sid:{digest}",
+            limit=settings.student_id_attempt_limit_per_hour,
+            window_seconds=3600,
+        )
     user, tokens = await auth_service.register(db, payload, user_agent=_client_agent(request))
     body = {"user": user.model_dump(), "tokens": tokens.model_dump()}
     return success(

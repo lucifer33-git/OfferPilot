@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import timedelta
+from pathlib import Path
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -30,7 +32,7 @@ from app.models import User, UserSession, UserStatus
 from app.schemas.auth import AuthUser, LoginRequest, RegisterRequest, TokenPair
 from app.services import verification as verification_service
 from app.utils.context import iso_now, utcnow
-from app.utils.masking import mask_phone
+from app.utils.masking import mask_phone, mask_student_id
 
 WEAK_PASSWORDS = {
     "12345678",
@@ -45,8 +47,8 @@ WEAK_PASSWORDS = {
 }
 
 
-def validate_password_policy(password: str, phone: str) -> None:
-    if password == phone:
+def validate_password_policy(password: str, account: str) -> None:
+    if password == account:
         raise ApiError(30004)
     if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
         raise ApiError(30004)
@@ -54,17 +56,47 @@ def validate_password_policy(password: str, phone: str) -> None:
         raise ApiError(30004)
 
 
-def _default_nickname(phone: str) -> str:
-    return f"同学_{phone[-4:]}"
+def _default_nickname(account: str) -> str:
+    return f"同学_{account[-4:]}"
+
+
+def _load_student_id_whitelist() -> set[str]:
+    path = Path(settings.student_id_whitelist_file)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        # 配置了白名单但读取失败：fail-closed，绝不放宽为「全部允许」
+        raise ApiError(30009) from exc
+    return {
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+
+
+def normalise_student_id(raw: str) -> str:
+    """按可配置规则校验学号；默认规则需甲方确认后再收紧（见 docs）。"""
+    student_id = (raw or "").strip()
+    if not re.fullmatch(settings.student_id_pattern, student_id):
+        raise ApiError(30007)
+    if settings.student_id_whitelist_file:
+        allowed = _load_student_id_whitelist()
+        if student_id not in allowed:
+            # 与「已注册」使用同一错误码与文案，避免枚举白名单
+            raise ApiError(30008)
+    return student_id
 
 
 def to_auth_user(user: User) -> AuthUser:
     return AuthUser(
         id=user.id,
         phone=mask_phone(user.phone),
+        student_id=mask_student_id(user.student_id),
         nickname=user.nickname,
         avatar_url=user.avatar_url,
         status=user.status,
+        entitlement_type=user.entitlement_type,
+        quota_remaining=user.quota_remaining,
         created_at=iso_now(user.created_at),
     )
 
@@ -98,26 +130,36 @@ async def _open_session(db: AsyncSession, *, user_id: str, user_agent: str | Non
 async def register(
     db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
 ) -> tuple[AuthUser, TokenPair]:
+    if payload.method == "student_id":
+        return await _register_by_student_id(db, payload, user_agent=user_agent)
+    if not settings.sms_registration_enabled:
+        raise ApiError(30006)
+
+    phone = payload.phone
+    code = payload.code
+    if not phone or not code:
+        raise ApiError(30006)
+
     # 先做无副作用的校验，避免密码不合规 / 手机号已注册时把验证码提前烧掉
-    existing = await db.scalar(select(User.id).where(User.phone == payload.phone))
+    existing = await db.scalar(select(User.id).where(User.phone == phone))
     if existing is not None:
         raise ApiError(30001)
 
-    validate_password_policy(payload.password, payload.phone)
+    validate_password_policy(payload.password, phone)
 
     # 验证码与用户创建处于同一事务：后续写失败会回滚，验证码随之恢复可用
     await verification_service.consume_code(
         db,
-        phone=payload.phone,
+        phone=phone,
         scene=verification_service.SCENE_REGISTER,
-        code=payload.code,
+        code=code,
         commit=False,
     )
 
     user = User(
-        phone=payload.phone,
+        phone=phone,
         password_hash=hash_password(payload.password),
-        nickname=payload.nickname or _default_nickname(payload.phone),
+        nickname=payload.nickname or _default_nickname(phone),
         status=UserStatus.ACTIVE,
         # MVP 额度：新用户给固定次数；上财用户由运营改 SUFE_FREE（TODO：接入学校认证）
         entitlement_type=settings.default_entitlement_type,
@@ -136,36 +178,86 @@ async def register(
     return to_auth_user(user), tokens
 
 
-def _record_login_failure(phone: str) -> None:
+async def _register_by_student_id(
+    db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
+) -> tuple[AuthUser, TokenPair]:
+    """公测学号直注：绕过短信服务商；开关关闭时 fail-closed。"""
+    if not settings.student_id_registration_enabled:
+        raise ApiError(30006)
+
+    student_id = normalise_student_id(payload.student_id or "")
+    existing = await db.scalar(select(User.id).where(User.student_id == student_id))
+    if existing is not None:
+        # 与白名单未命中同码同文案：不暴露该学号是否存在
+        raise ApiError(30008)
+
+    validate_password_policy(payload.password, student_id)
+
+    user = User(
+        phone=None,
+        student_id=student_id,
+        password_hash=hash_password(payload.password),
+        nickname=payload.nickname or _default_nickname(student_id),
+        status=UserStatus.ACTIVE,
+        # 上财学生第一批用户享有免费额度（MVP 简单计数，不做流水）
+        entitlement_type=settings.student_id_entitlement_type,
+        quota_remaining=settings.student_id_default_quota_remaining,
+    )
+    db.add(user)
+    try:
+        await db.flush()
+    except IntegrityError as exc:  # 并发注册同一学号
+        await db.rollback()
+        raise ApiError(30008) from exc
+
+    tokens = await _open_session(db, user_id=user.id, user_agent=user_agent)
+    await db.commit()
+    await db.refresh(user)
+    return to_auth_user(user), tokens
+
+
+def _record_login_failure(key: str) -> None:
     login_failures.record_failure(
-        phone,
+        key,
         max_failures=settings.login_max_failures,
         window_seconds=settings.login_lock_seconds,
         lock_seconds=settings.login_lock_seconds,
     )
 
 
+def _login_key(payload: LoginRequest) -> str:
+    if payload.student_id:
+        # 学号是 PII：锁定键只保留哈希，避免内存/日志出现完整学号
+        digest = hashlib.sha256(payload.student_id.encode("utf-8")).hexdigest()[:16]
+        return f"student:{digest}"
+    return f"phone:{payload.phone}"
+
+
 async def login(
     db: AsyncSession, payload: LoginRequest, *, user_agent: str | None
 ) -> tuple[AuthUser, TokenPair]:
-    locked_for = login_failures.locked_for(payload.phone)
+    key = _login_key(payload)
+    locked_for = login_failures.locked_for(key)
     if locked_for is not None:
         raise ApiError(20010, headers={"Retry-After": str(locked_for)})
 
-    user = await db.scalar(select(User).where(User.phone == payload.phone))
+    if payload.student_id:
+        user = await db.scalar(select(User).where(User.student_id == payload.student_id))
+    else:
+        user = await db.scalar(select(User).where(User.phone == payload.phone))
     if user is None:
         burn_dummy_verification(payload.password)
-        _record_login_failure(payload.phone)
+        _record_login_failure(key)
         raise ApiError(20005)
 
     if user.status == UserStatus.DISABLED:
         raise ApiError(20006)
 
     if not verify_password(payload.password, user.password_hash):
-        _record_login_failure(payload.phone)
+        _record_login_failure(key)
         raise ApiError(20005)
 
-    login_failures.reset(payload.phone)
+    login_failures.reset(key)
 
     if user.status == UserStatus.DEACTIVATED:
         user.status = UserStatus.ACTIVE

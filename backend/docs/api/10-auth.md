@@ -9,7 +9,7 @@
 
 | 项 | 01 草案 | 本契约（v0.2） | 原因 |
 |---|---|---|---|
-| 登录 | `login_type` + `account`（手机/邮箱）+ 验证码登录 | **`phone` + `password`**，无 `login_type` | 邮箱注册未冻结（D1），验证码登录属 P2，先砍掉减少状态 |
+| 登录 | `login_type` + `account`（手机/邮箱）+ 验证码登录 | **`phone` + `password`**，无 `login_type`；v0.3 起增加 **可选 `student_id`**（与 `phone` 二选一） | 邮箱注册未冻结（D1），验证码登录属 P2，先砍掉减少状态 |
 | 验证码场景 | `REGISTER`/`LOGIN`/`RESET_PASSWORD` | **仅 `REGISTER`**，其他值返回 422 并提示「该场景未开放」 | 忘记密码本轮不做 |
 | 刷新令牌复用 | 复用即全端下线 | 复用即全端下线，但**新增 5 秒幂等窗口** | 并发刷新/网络重试会误杀正常用户 |
 | 令牌声明 | 未定义类型标识 | 新增 `typ`：`access` / `refresh` | 防止 refresh 被当 access 使用 |
@@ -22,8 +22,11 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | string | UUID v7，后续所有接口的 `sub` |
-| `phone` | string | **脱敏** `138****1234`。完整号码本轮不返回 |
-| `nickname` | string | 2–20 字符；注册未填时为「同学_」+ 手机号后 4 位 |
+| `phone` | string \| null | **脱敏** `138****1234`；学号注册用户没有手机号 → `null` |
+| `student_id` | string \| null | v0.3：**脱敏** `20******56`（保留前后各 2 位）；短信注册用户为 `null` |
+| `entitlement_type` | string | 额度类型：`FREE` / `SUFE_FREE` 等 |
+| `quota_remaining` | int \| null | 剩余额度；`null` 表示不限额度（演示账号） |
+| `nickname` | string | 2–20 字符；注册未填时为「同学_」+ 手机号/学号后 4 位 |
 | `avatar_url` | string \| null | 本轮恒为 null（头像功能未实施） |
 | `status` | string | `ACTIVE` / `DISABLED` / `DEACTIVATED` |
 | `created_at` | string | RFC 3339，如 `2026-11-01T17:30:00+08:00` |
@@ -60,8 +63,8 @@
 | # | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|---|
 | 1 | POST | `/api/v1/auth/verification-codes` | 无 | 发送注册短信验证码 |
-| 2 | POST | `/api/v1/auth/register` | 无 | 注册（成功即登录） |
-| 3 | POST | `/api/v1/auth/login` | 无 | 手机号 + 密码登录 |
+| 2 | POST | `/api/v1/auth/register` | 无 | 注册（成功即登录）：短信通道或学号直注（v0.3） |
+| 3 | POST | `/api/v1/auth/login` | 无 | `phone` 或 `student_id` + 密码登录 |
 | 4 | POST | `/api/v1/auth/refresh` | 无（凭 refresh） | 刷新令牌（轮换） |
 | 5 | POST | `/api/v1/auth/logout` | Bearer（可选） | 退出登录 |
 
@@ -435,3 +438,72 @@ POST /api/v1/auth/logout
 | 4 | 建表用 `metadata.create_all` | 尚未接 Alembic；多人协作前必须改为迁移脚本（`alembic` 已在依赖中） |
 | 5 | `users` 表仅含认证所需字段 | 专业/项目/技能等资料字段留给资料模块迭代 |
 | 6 | 登录锁定计数为进程内 | 与 #2 同源；重启后计数清零 |
+
+## 17 公测学号直注通道（v0.3，2026-11-05）
+
+> 目的：公测期间上财学生凭学号直接注册，绕过短信服务商。**短信通道保留不动**。
+
+### 17.1 开关（默认 fail-closed）
+
+| 环境变量 | 默认 | 含义 |
+|---|---|---|
+| `REGISTRATION_MODE` | `sms` | `sms` / `student_id` / `both`；默认只开短信 |
+| `STUDENT_ID_PATTERN` | `^\d{8,12}$` | 学号正则；**默认规则需甲方确认后再收紧** |
+| `STUDENT_ID_WHITELIST_FILE` | 空 | 可选白名单文件，每行一个学号；配置后仅白名单内可注册 |
+| `STUDENT_ID_PUBLIC_BETA` | `false` | 生产环境必须显式 `true` 才开放学号直注 |
+| `STUDENT_ID_ENTITLEMENT_TYPE` | `SUFE_FREE` | 学号用户额度类型 |
+| `STUDENT_ID_DEFAULT_QUOTA_REMAINING` | `20` | 学号用户初始额度 |
+| `STUDENT_ID_IP_LIMIT_PER_HOUR` | `5` | 按 IP 限流 |
+| `STUDENT_ID_ATTEMPT_LIMIT_PER_HOUR` | `3` | 按学号哈希限流 |
+
+生效规则：`REGISTRATION_MODE` 包含 `student_id`，且（`APP_ENV != production` 或
+`STUDENT_ID_PUBLIC_BETA=true`）。不满足 → `403 / 30006「当前注册方式未开放」`。
+生产漏配时为**关闭**而不是全开放。
+
+### 17.2 注册请求
+
+`POST /api/v1/auth/register`（无需登录）：
+
+```json
+{
+  "method": "student_id",
+  "student_id": "2023110456",
+  "password": "Passw0rd!",
+  "nickname": "上财同学",
+  "agree_terms": true
+}
+```
+
+- `method` 默认 `sms`，短信注册仍为 `phone + code`。
+- 学号注册**不接受** `phone` / `code` 字段（422）。
+- 密码策略沿用 `validate_password_policy`（≥8 位、字母+数字、不等于账号、非弱口令）。
+- 成功 `201`，返回结构与短信注册一致（`data.user` + `data.tokens`）。
+- 学号用户 `phone = null`，`student_id` 脱敏为 `20******56`。
+
+### 17.3 登录
+
+`POST /api/v1/auth/login`：`phone` 与 `student_id` **二选一**，仍需 `password`。
+
+### 17.4 错误码
+
+| HTTP | code | 含义 |
+|---|---|---|
+| 422 | 30007 | 学号格式不正确 |
+| 403 | 30006 | 当前注册方式未开放 |
+| 409 | 30008 | 注册失败，请核对信息或直接登录（重复注册与白名单未命中**同码同文案**） |
+| 503 | 30009 | 学号注册通道不可用（白名单文件读取失败等） |
+| 429 | 10004 | 触发限流，带 `Retry-After` |
+
+### 17.5 安全
+
+- 注册与登录限流：按 IP + 按 `sha256(student_id)` 前 16 位，内存实现（多实例需 Redis）。
+- 学号属 PII：响应只返回脱敏值；错误响应不回显完整学号；登录锁定键只用哈希。
+- 不提供「学号是否已注册」查询接口，避免枚举；重复注册与白名单未命中统一返回 `30008`。
+
+### 17.6 公测结束如何关闭
+
+1. `REGISTRATION_MODE` 改为 `sms`（或删除该配置，默认即 `sms`）；
+2. 如已上线生产，保持 `STUDENT_ID_PUBLIC_BETA=false`；
+3. 已注册的学号用户不受影响，可继续用学号登录；无需数据迁移；
+4. 如需彻底停用学号登录，再单独评估（当前未提供该开关）。
+

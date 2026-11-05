@@ -51,6 +51,12 @@ def _report_dict(report: Report, *, include_content: bool = True) -> dict:
         "target_job_title": report.target_job_title,
         "match_score": report.match_score,
         "model": report.model,
+        "generator": {
+            # TODO(AI)：接入 backend/ai/ 后按任务模型写实时来源；
+            # 当前未配置 BYOK 或未接入 AI 时固定返回「预生成」，前端据此展示来源
+            "mode": report.model,
+            "source": "预生成" if report.model.startswith("rule-based") else "实时模型",
+        },
         "error": report.error,
         "generated_at": iso_now(report.generated_at) if report.generated_at else None,
         "expires_at": iso_now(report.expires_at) if report.expires_at else None,

@@ -22,7 +22,7 @@ from app.schemas.profile import (
     SkillsUpdate,
 )
 from app.utils.context import iso_now
-from app.utils.masking import mask_phone
+from app.utils.masking import mask_phone, mask_student_id
 
 MAX_EDUCATIONS = 10
 MAX_PROJECTS = 20
@@ -94,6 +94,7 @@ async def serialize_profile(db: AsyncSession, user: User) -> dict:
     return {
         "id": user.id,
         "phone": mask_phone(user.phone),
+        "student_id": mask_student_id(user.student_id),
         "email": None,
         "nickname": user.nickname,
         "avatar_url": user.avatar_url,

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
@@ -59,6 +61,22 @@ class Settings(BaseSettings):
     login_ip_limit_per_minute: int = 5
     register_ip_limit_per_hour: int = 3
     verification_ip_limit_per_hour: int = 10
+
+    # 公测注册通道：student_id（学号直注） | sms（手机验证码） | both
+    # 默认只开放短信通道（fail-closed）；学号通道必须显式配置才会开启
+    registration_mode: Literal["sms", "student_id", "both"] = "sms"
+    # 学号格式：默认保守规则（纯数字 8–12 位），甲方确认准确格式后再收紧
+    student_id_pattern: str = r"^\d{8,12}$"
+    # 可选白名单文件：每行一个学号；配置后仅白名单内学号可注册
+    student_id_whitelist_file: str = ""
+    # 生产环境显式开启学号直注；未开启时仅在非 production 生效
+    student_id_public_beta: bool = False
+    # 学号注册用户的额度（上财学生第一批用户享免费额度）
+    student_id_entitlement_type: str = "SUFE_FREE"
+    student_id_default_quota_remaining: int = 20
+    # 学号直注限流：按 IP 与学号哈希分别限制（防枚举）
+    student_id_ip_limit_per_hour: int = 5
+    student_id_attempt_limit_per_hour: int = 3
 
     # 额度（MVP：简单计数，不做积分流水 / 充值 / 套餐）
     default_entitlement_type: str = "STANDARD"
@@ -125,6 +143,17 @@ class Settings(BaseSettings):
         return self.app_env in {"local", "test"}
 
     @property
+    def sms_registration_enabled(self) -> bool:
+        return self.registration_mode in {"sms", "both"}
+
+    @property
+    def student_id_registration_enabled(self) -> bool:
+        """学号直注开关：生产必须显式开启，否则只在非 production 生效。"""
+        if self.registration_mode not in {"student_id", "both"}:
+            return False
+        return self.app_env != "production" or self.student_id_public_beta
+
+    @property
     def trusted_proxy_set(self) -> frozenset[str]:
         """可信代理地址集合；为空表示直连部署，不采信任何转发头。"""
         return frozenset(
@@ -149,6 +178,17 @@ class Settings(BaseSettings):
             )
         if self.app_env in {"staging", "production"} and not self.cors_origin_list:
             raise RuntimeError("生产/预发必须配置 CORS_ALLOW_ORIGINS，禁止空白名单上线")
+        # 学号格式与白名单：配置即校验，避免带错误配置上线后静默放行/拒绝
+        try:
+            re.compile(self.student_id_pattern)
+        except re.error as exc:
+            raise RuntimeError("STUDENT_ID_PATTERN 不是合法的正则表达式") from exc
+        if self.student_id_whitelist_file:
+            whitelist = Path(self.student_id_whitelist_file)
+            if not whitelist.is_file():
+                raise RuntimeError(
+                    f"STUDENT_ID_WHITELIST_FILE 指向的文件不存在：{whitelist}"
+                )
 
 
 @lru_cache

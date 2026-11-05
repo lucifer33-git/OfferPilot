@@ -25,7 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
 
-RESUME_TASK_STATUSES = ("PENDING", "RUNNING", "SUCCEEDED", "FAILED")
+RESUME_TASK_STATUSES = ("QUEUED", "PROCESSING", "SUCCEEDED", "FAILED", "TIMEOUT")
 RESUME_FILE_TYPES = ("PDF", "TEX")
 
 
@@ -45,7 +45,7 @@ class ResumeTask(TimestampMixin, Base):
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     status: Mapped[str] = mapped_column(
-        String(16), default="PENDING", index=True, nullable=False
+        String(16), default="QUEUED", index=True, nullable=False
     )
     title: Mapped[str] = mapped_column(String(64), default="我的简历", nullable=False)
     template: Mapped[str] = mapped_column(String(32), default="classic", nullable=False)

@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, BackgroundTasks, Depends, Header
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,9 +25,10 @@ FileType = Literal["pdf", "tex"]
 router = APIRouter(prefix="/resumes", tags=["简历"])
 
 
-@router.post("", status_code=202, summary="创建简历生成任务")
+@router.post("", status_code=202, summary="创建简历生成任务（异步编译）")
 async def create_resume_task(
     payload: ResumeCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     idempotency_key: str = Header(
@@ -38,7 +39,12 @@ async def create_resume_task(
         description="幂等键，UUID v4 或等长随机串",
     ),
 ):
-    task, _created = await resume_service.create_task(db, current_user, payload, idempotency_key)
+    task, created = await resume_service.create_task(
+        db, current_user, payload, idempotency_key
+    )
+    if created:
+        # 响应先返回 QUEUED，编译在响应之后执行；前端轮询 poll_url
+        background_tasks.add_task(resume_service.run_task, task.id)
     return success(
         resume_service.serialize_created(task, current_user),
         message="accepted",

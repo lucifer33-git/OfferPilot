@@ -34,6 +34,8 @@ def relaxed_limits(monkeypatch):
     monkeypatch.setattr(settings, "register_ip_limit_per_hour", 1000)
     monkeypatch.setattr(settings, "login_ip_limit_per_minute", 1000)
     monkeypatch.setattr(settings, "verification_ip_limit_per_hour", 1000)
+    monkeypatch.setattr(settings, "student_id_ip_limit_per_hour", 1000)
+    monkeypatch.setattr(settings, "student_id_attempt_limit_per_hour", 1000)
     reset_all_limiters()
     yield
     reset_all_limiters()
@@ -58,7 +60,12 @@ async def session_factory(engine):
 
 
 @pytest_asyncio.fixture
-async def client(session_factory):
+async def client(session_factory, monkeypatch):
+    from app.db import session as db_session
+
+    # 后台任务（简历异步编译）使用独立会话；测试同样指向内存库
+    monkeypatch.setattr(db_session, "SessionLocal", session_factory)
+
     async def override_get_db():
         async with session_factory() as session:
             yield session

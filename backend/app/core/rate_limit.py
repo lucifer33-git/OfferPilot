@@ -81,6 +81,9 @@ class FailureTracker:
 login_ip_limiter = SlidingWindowLimiter()
 register_ip_limiter = SlidingWindowLimiter()
 verification_ip_limiter = SlidingWindowLimiter()
+# 学号直注：按 IP 与学号哈希分别限流（学号为可枚举标识，防批量探测）
+student_id_ip_limiter = SlidingWindowLimiter()
+student_id_attempt_limiter = SlidingWindowLimiter()
 login_failures = FailureTracker()
 
 
@@ -89,4 +92,6 @@ def reset_all_limiters() -> None:
     login_ip_limiter.reset()
     register_ip_limiter.reset()
     verification_ip_limiter.reset()
+    student_id_ip_limiter.reset()
+    student_id_attempt_limiter.reset()
     login_failures.reset_all()

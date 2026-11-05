@@ -30,7 +30,13 @@ class User(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
-    phone: Mapped[str] = mapped_column(String(11), unique=True, index=True, nullable=False)
+    phone: Mapped[str | None] = mapped_column(
+        String(11), unique=True, index=True, nullable=True
+    )
+    # 学号直注通道（公测）：可空，手机号注册用户没有；唯一索引防重复注册
+    student_id: Mapped[str | None] = mapped_column(
+        String(32), unique=True, index=True, nullable=True
+    )
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     nickname: Mapped[str] = mapped_column(String(20), nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)

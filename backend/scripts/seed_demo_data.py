@@ -156,8 +156,15 @@ SEED_JOBS = [
         "days_ago": 2,
         "status": "PUBLISHED",
         "description": "负责企业级数据平台后端服务开发，参与接口设计、性能优化与线上排障。",
-        "requirements": "熟悉 Python / FastAPI，掌握 MySQL 索引与事务，了解 Redis 缓存与容器化部署。",
-        "skills": [("SK_PYTHON", "ADVANCED"), ("SK_FASTAPI", "INTERMEDIATE"), ("SK_MYSQL", "INTERMEDIATE"), ("SK_REDIS", "BEGINNER")],
+        "requirements": (
+            "熟悉 Python / FastAPI，掌握 MySQL 索引与事务，了解 Redis 缓存与容器化部署。"
+        ),
+        "skills": [
+            ("SK_PYTHON", "ADVANCED"),
+            ("SK_FASTAPI", "INTERMEDIATE"),
+            ("SK_MYSQL", "INTERMEDIATE"),
+            ("SK_REDIS", "BEGINNER"),
+        ],
         "majors": ["M_CS", "M_SE"],
     },
     {
@@ -175,7 +182,11 @@ SEED_JOBS = [
         "status": "PUBLISHED",
         "description": "负责跨境商品数据采集、清洗与任务调度服务。",
         "requirements": "熟练 Python 异步编程，了解 Docker 与 CI/CD，有数据管道经验优先。",
-        "skills": [("SK_PYTHON", "ADVANCED"), ("SK_MYSQL", "INTERMEDIATE"), ("SK_DOCKER", "INTERMEDIATE")],
+        "skills": [
+            ("SK_PYTHON", "ADVANCED"),
+            ("SK_MYSQL", "INTERMEDIATE"),
+            ("SK_DOCKER", "INTERMEDIATE"),
+        ],
         "majors": ["M_CS", "M_SE", "M_STAT"],
     },
     {
@@ -298,13 +309,65 @@ SEED_PROFILES = [
     },
 ]
 SEED_EDUCATIONS = [
-    ("demo-1", DEMO_PHONE, "上海财经大学", "计算机科学与技术", "BACHELOR", -3, None, True, 3.6, "主修数据库、操作系统与软件工程"),
-    ("lin-1", "13900000001", "上海财经大学", "金融学", "BACHELOR", -3, None, True, 3.8, "在读，辅修数据科学"),
+    (
+        "demo-1",
+        DEMO_PHONE,
+        "上海财经大学",
+        "计算机科学与技术",
+        "BACHELOR",
+        -3,
+        None,
+        True,
+        3.6,
+        "主修数据库、操作系统与软件工程",
+    ),
+    (
+        "lin-1",
+        "13900000001",
+        "上海财经大学",
+        "金融学",
+        "BACHELOR",
+        -3,
+        None,
+        True,
+        3.8,
+        "在读，辅修数据科学",
+    ),
 ]
 SEED_PROJECTS = [
-    ("demo-1", DEMO_PHONE, "校园二手交易平台", "后端开发", -1, -0.5, "FastAPI + MySQL 实现商品、订单与站内信，压测 2000 并发。", ["Python", "FastAPI", "MySQL"], ["接口 P95 延迟 80ms", "支撑 2000 并发压测"]),
-    ("demo-2", DEMO_PHONE, "课程知识库检索", "算法与数据", -2, -1.5, "基于向量检索的课程资料问答，覆盖 3 万条文档。", ["Python", "Redis", "Docker"], ["召回率提升 18%", "容器化一键部署"]),
-    ("lin-1", "13900000001", "消费信贷资产分析", "数据分析", -1, None, "对 10 万条脱敏样本做逾期分层与特征分析。", ["SQL", "Python"], ["产出 6 页经营分析报告"]),
+    (
+        "demo-1",
+        DEMO_PHONE,
+        "校园二手交易平台",
+        "后端开发",
+        -1,
+        -0.5,
+        "FastAPI + MySQL 实现商品、订单与站内信，压测 2000 并发。",
+        ["Python", "FastAPI", "MySQL"],
+        ["接口 P95 延迟 80ms", "支撑 2000 并发压测"],
+    ),
+    (
+        "demo-2",
+        DEMO_PHONE,
+        "课程知识库检索",
+        "算法与数据",
+        -2,
+        -1.5,
+        "基于向量检索的课程资料问答，覆盖 3 万条文档。",
+        ["Python", "Redis", "Docker"],
+        ["召回率提升 18%", "容器化一键部署"],
+    ),
+    (
+        "lin-1",
+        "13900000001",
+        "消费信贷资产分析",
+        "数据分析",
+        -1,
+        None,
+        "对 10 万条脱敏样本做逾期分层与特征分析。",
+        ["SQL", "Python"],
+        ["产出 6 页经营分析报告"],
+    ),
 ]
 SEED_USER_SKILLS = [
     (DEMO_PHONE, "SK_PYTHON", "Python", "ADVANCED"),
@@ -315,7 +378,6 @@ SEED_USER_SKILLS = [
     ("13900000001", "SK_SQL", "SQL", "ADVANCED"),
     ("13900000001", "SK_PYTHON", "Python", "INTERMEDIATE"),
 ]
-
 
 
 def utc_naive_now() -> datetime:
@@ -337,7 +399,7 @@ def sha256_hex(value: str) -> str:
 
 
 def jti_for(key: str) -> str:
-    return hashlib.sha256(f"seed-jti:{key}".encode("utf-8")).hexdigest()[:32]
+    return hashlib.sha256(f"seed-jti:{key}".encode()).hexdigest()[:32]
 
 
 def read_dotenv() -> dict[str, str]:
@@ -387,15 +449,14 @@ def check_tables(conn: sqlite3.Connection) -> None:
         "job_skills",
         "job_majors",
     }
-    existing = {
-        row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-    }
+    existing = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     missing = required - existing
     if missing:
         raise SystemExit(
             f"缺少表：{', '.join(sorted(missing))}。请先执行：\n"
             "  alembic upgrade head\n"
-            '或（仅本地开发）：python -c "import asyncio; from app.db.session import init_db; asyncio.run(init_db())"'
+            '或（仅本地开发）：python -c "import asyncio; from app.db.session import init_db; '
+            'asyncio.run(init_db())"'
         )
 
 
@@ -456,24 +517,29 @@ def seed_catalog(conn: sqlite3.Connection, now: datetime) -> tuple[int, int]:
     """字典 / 企业 / 岗位：按固定 ID 重建，保证重复执行不叠加。"""
     for code, name, sort_order in SEED_INDUSTRIES:
         conn.execute(
-            "INSERT OR REPLACE INTO dim_industry (code, name, parent_code, sort_order, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?)",
+            "INSERT OR REPLACE INTO dim_industry "
+            "(code, name, parent_code, sort_order, created_at, updated_at) "
+            "VALUES (?, ?, NULL, ?, ?, ?)",
             (code, name, sort_order, fmt(now), fmt(now)),
         )
     for code, name, category in SEED_SKILLS:
         conn.execute(
-            "INSERT OR REPLACE INTO dim_skill (code, name, category, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO dim_skill "
+            "(code, name, category, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             (code, name, category, fmt(now), fmt(now)),
         )
     for code, name, category in SEED_MAJORS:
         conn.execute(
-            "INSERT OR REPLACE INTO dim_major (code, name, category, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO dim_major "
+            "(code, name, category, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             (code, name, category, fmt(now), fmt(now)),
         )
     for slug, name, industry, scale, city, is_target, description in SEED_COMPANIES:
         conn.execute(
             """
             INSERT OR REPLACE INTO companies
-                (id, name, industry_code, scale, city, is_target, description, created_at, updated_at)
+                (id, name, industry_code, scale, city, is_target, description,
+                 created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -491,20 +557,21 @@ def seed_catalog(conn: sqlite3.Connection, now: datetime) -> tuple[int, int]:
 
     job_ids = [seed_id("job", item["slug"]) for item in SEED_JOBS]
     conn.execute(
-        "DELETE FROM job_skills WHERE job_id IN (%s)" % ",".join("?" * len(job_ids)), job_ids
+        "DELETE FROM job_skills WHERE job_id IN ({})".format(",".join("?" * len(job_ids))), job_ids
     )
     conn.execute(
-        "DELETE FROM job_majors WHERE job_id IN (%s)" % ",".join("?" * len(job_ids)), job_ids
+        "DELETE FROM job_majors WHERE job_id IN ({})".format(",".join("?" * len(job_ids))), job_ids
     )
-    conn.execute("DELETE FROM jobs WHERE id IN (%s)" % ",".join("?" * len(job_ids)), job_ids)
+    conn.execute("DELETE FROM jobs WHERE id IN ({})".format(",".join("?" * len(job_ids))), job_ids)
 
     for item in SEED_JOBS:
         conn.execute(
             """
             INSERT INTO jobs
-                (id, company_id, company_name, title, industry_code, city, salary_min, salary_max,
-                 education_required, headcount, hired_count, applicants_30d, description, requirements,
-                 source, status, dedup_hash, published_at, created_at, updated_at)
+                (id, company_id, company_name, title, industry_code, city,
+                 salary_min, salary_max, education_required, headcount, hired_count,
+                 applicants_30d, description, requirements, source, status, dedup_hash,
+                 published_at, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -556,8 +623,9 @@ def seed_profiles(conn: sqlite3.Connection, user_ids: dict[str, str], now: datet
         conn.execute(
             """
             INSERT INTO student_profiles
-                (id, user_id, real_name, gender, school, school_code, major, degree, graduation_year,
-                 city, target_industries, target_job_titles, profile_completeness, created_at, updated_at)
+                (id, user_id, real_name, gender, school, school_code, major, degree,
+                 graduation_year, city, target_industries, target_job_titles,
+                 profile_completeness, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -579,14 +647,25 @@ def seed_profiles(conn: sqlite3.Connection, user_ids: dict[str, str], now: datet
             ),
         )
 
-    for key, phone, school, major, degree, start_years, end_years, is_current, gpa, description in SEED_EDUCATIONS:
+    for (
+        key,
+        phone,
+        school,
+        major,
+        degree,
+        start_years,
+        end_years,
+        is_current,
+        gpa,
+        description,
+    ) in SEED_EDUCATIONS:
         start_date = (now + timedelta(days=365 * start_years)).date()
         end_date = (now + timedelta(days=365 * end_years)).date() if end_years is not None else None
         conn.execute(
             """
             INSERT INTO educations
-                (id, user_id, school, major, degree, start_date, end_date, is_current, gpa, description,
-                 created_at, updated_at)
+                (id, user_id, school, major, degree, start_date, end_date, is_current,
+                 gpa, description, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -605,7 +684,17 @@ def seed_profiles(conn: sqlite3.Connection, user_ids: dict[str, str], now: datet
             ),
         )
 
-    for key, phone, name, role, start_years, end_years, description, tech_stack, highlights in SEED_PROJECTS:
+    for (
+        key,
+        phone,
+        name,
+        role,
+        start_years,
+        end_years,
+        description,
+        tech_stack,
+        highlights,
+    ) in SEED_PROJECTS:
         start_date = (now + timedelta(days=365 * start_years)).date()
         end_date = (now + timedelta(days=365 * end_years)).date() if end_years is not None else None
         conn.execute(
@@ -652,17 +741,16 @@ def seed_profiles(conn: sqlite3.Connection, user_ids: dict[str, str], now: datet
 def delete_seed_catalog(conn: sqlite3.Connection) -> tuple[int, int]:
     job_ids = [seed_id("job", item["slug"]) for item in SEED_JOBS]
     conn.execute(
-        "DELETE FROM job_skills WHERE job_id IN (%s)" % ",".join("?" * len(job_ids)), job_ids
+        "DELETE FROM job_skills WHERE job_id IN ({})".format(",".join("?" * len(job_ids))), job_ids
     )
     conn.execute(
-        "DELETE FROM job_majors WHERE job_id IN (%s)" % ",".join("?" * len(job_ids)), job_ids
+        "DELETE FROM job_majors WHERE job_id IN ({})".format(",".join("?" * len(job_ids))), job_ids
     )
     jobs = conn.execute(
-        "DELETE FROM jobs WHERE id IN (%s)" % ",".join("?" * len(job_ids)), job_ids
+        "DELETE FROM jobs WHERE id IN ({})".format(",".join("?" * len(job_ids))), job_ids
     ).rowcount
     companies = conn.execute(
-        "DELETE FROM companies WHERE id IN (%s)"
-        % ",".join("?" * len(SEED_COMPANIES)),
+        "DELETE FROM companies WHERE id IN ({})".format(",".join("?" * len(SEED_COMPANIES))),
         [seed_id("company", row[0]) for row in SEED_COMPANIES],
     ).rowcount
     for code, _name, _order in SEED_INDUSTRIES:
@@ -679,15 +767,55 @@ def build_session_rows(user_ids: dict[str, str], now: datetime) -> list[tuple]:
     successor_jti = jti_for("demo_successor")
     rows = [
         # 演示账号当前有效会话（可代表"已登录设备"）
-        ("demo_active", DEMO_PHONE, now - timedelta(hours=2), now + timedelta(days=6, hours=22), None, None, None),
+        (
+            "demo_active",
+            DEMO_PHONE,
+            now - timedelta(hours=2),
+            now + timedelta(days=6, hours=22),
+            None,
+            None,
+            None,
+        ),
         # 演示账号历史会话：已被轮换，replaced_by 指向后继
-        ("demo_rotated", DEMO_PHONE, now - timedelta(days=3), now + timedelta(days=4), now - timedelta(days=3) + timedelta(hours=1), successor_jti, None),
+        (
+            "demo_rotated",
+            DEMO_PHONE,
+            now - timedelta(days=3),
+            now + timedelta(days=4),
+            now - timedelta(days=3) + timedelta(hours=1),
+            successor_jti,
+            None,
+        ),
         # 演示账号轮换后的后继会话
-        ("demo_successor", DEMO_PHONE, now - timedelta(days=3) + timedelta(hours=1), now + timedelta(days=4, hours=1), None, None, None),
+        (
+            "demo_successor",
+            DEMO_PHONE,
+            now - timedelta(days=3) + timedelta(hours=1),
+            now + timedelta(days=4, hours=1),
+            None,
+            None,
+            None,
+        ),
         # 普通账号：主动登出撤销
-        ("test_revoked", "13900000001", now - timedelta(days=5), now + timedelta(days=2), None, None, now - timedelta(days=4)),
+        (
+            "test_revoked",
+            "13900000001",
+            now - timedelta(days=5),
+            now + timedelta(days=2),
+            None,
+            None,
+            now - timedelta(days=4),
+        ),
         # 普通账号：已过期未撤销（用于过期校验分支）
-        ("test_expired", "13900000002", now - timedelta(days=9), now - timedelta(days=2), None, None, None),
+        (
+            "test_expired",
+            "13900000002",
+            now - timedelta(days=9),
+            now - timedelta(days=2),
+            None,
+            None,
+            None,
+        ),
     ]
     result = []
     for key, phone, issued_at, expires_at, rotated_at, replaced_by, revoked_at in rows:
@@ -712,13 +840,45 @@ def build_code_rows(now: datetime) -> list[tuple]:
     """覆盖：已消费 / 尝试次数耗尽 / 已过期 / 可直接用于注册联调。"""
     rows = [
         # 已消费（注册成功后作废）
-        ("code_consumed", DEMO_PHONE, "246810", now - timedelta(days=2), now - timedelta(days=2) - timedelta(minutes=5), now - timedelta(days=2) - timedelta(minutes=4, seconds=30), 0),
+        (
+            "code_consumed",
+            DEMO_PHONE,
+            "246810",
+            now - timedelta(days=2),
+            now - timedelta(days=2) - timedelta(minutes=5),
+            now - timedelta(days=2) - timedelta(minutes=4, seconds=30),
+            0,
+        ),
         # 尝试次数耗尽（第 5 次失败后作废，未消费）
-        ("code_attempts", "13900000002", "135790", now - timedelta(minutes=30), now + timedelta(minutes=4, seconds=30), None, 5),
+        (
+            "code_attempts",
+            "13900000002",
+            "135790",
+            now - timedelta(minutes=30),
+            now + timedelta(minutes=4, seconds=30),
+            None,
+            5,
+        ),
         # 已过期未消费
-        ("code_expired", "13900000003", "112233", now - timedelta(hours=2), now - timedelta(hours=1, minutes=55), None, 1),
+        (
+            "code_expired",
+            "13900000003",
+            "112233",
+            now - timedelta(hours=2),
+            now - timedelta(hours=1, minutes=55),
+            None,
+            1,
+        ),
         # 预留手机号：明文 123456，5 分钟内有效，可直接跑注册流程
-        ("code_fresh", RESERVED_REGISTER_PHONE, RESERVED_REGISTER_CODE, now, now + timedelta(minutes=5), None, 0),
+        (
+            "code_fresh",
+            RESERVED_REGISTER_PHONE,
+            RESERVED_REGISTER_CODE,
+            now,
+            now + timedelta(minutes=5),
+            None,
+            0,
+        ),
     ]
     return [
         (
@@ -738,7 +898,11 @@ def build_code_rows(now: datetime) -> list[tuple]:
 def delete_seed_rows(conn: sqlite3.Connection) -> tuple[int, int, int, int, int]:
     """按种子范围清理；只删种子手机号/预留手机号相关数据，不动其他用户。"""
     user_ids = [
-        row[0] for row in conn.execute("SELECT id FROM users WHERE phone IN (%s)" % ",".join("?" * len(SEED_PHONES)), SEED_PHONES)
+        row[0]
+        for row in conn.execute(
+            "SELECT id FROM users WHERE phone IN ({})".format(",".join("?" * len(SEED_PHONES))),
+            SEED_PHONES,
+        )
     ]
     sessions = 0
     if user_ids:
@@ -752,11 +916,13 @@ def delete_seed_rows(conn: sqlite3.Connection) -> tuple[int, int, int, int, int]
         )
         sessions = cursor.rowcount
     codes = conn.execute(
-        "DELETE FROM verification_codes WHERE phone IN (%s)" % ",".join("?" * len(CODE_PHONES)),
+        "DELETE FROM verification_codes WHERE phone IN ({})".format(
+            ",".join("?" * len(CODE_PHONES))
+        ),
         CODE_PHONES,
     ).rowcount
     users = conn.execute(
-        "DELETE FROM users WHERE phone IN (%s)" % ",".join("?" * len(SEED_PHONES)),
+        "DELETE FROM users WHERE phone IN ({})".format(",".join("?" * len(SEED_PHONES))),
         SEED_PHONES,
     ).rowcount
     jobs, companies = delete_seed_catalog(conn)
@@ -766,21 +932,23 @@ def delete_seed_rows(conn: sqlite3.Connection) -> tuple[int, int, int, int, int]
 def print_summary(conn: sqlite3.Connection, conn_name: str) -> None:
     total_users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
     seed_users = conn.execute(
-        "SELECT COUNT(*) FROM users WHERE phone IN (%s)" % ",".join("?" * len(SEED_PHONES)),
+        "SELECT COUNT(*) FROM users WHERE phone IN ({})".format(",".join("?" * len(SEED_PHONES))),
         SEED_PHONES,
     ).fetchone()[0]
     sessions = conn.execute(
-        "SELECT COUNT(*) FROM user_sessions WHERE user_id IN (SELECT id FROM users WHERE phone IN (%s))"
-        % ",".join("?" * len(SEED_PHONES)),
+        "SELECT COUNT(*) FROM user_sessions WHERE user_id IN "
+        "(SELECT id FROM users WHERE phone IN ({}))".format(",".join("?" * len(SEED_PHONES))),
         SEED_PHONES,
     ).fetchone()[0]
     codes = conn.execute(
-        "SELECT COUNT(*) FROM verification_codes WHERE phone IN (%s)"
-        % ",".join("?" * len(CODE_PHONES)),
+        "SELECT COUNT(*) FROM verification_codes WHERE phone IN ({})".format(
+            ",".join("?" * len(CODE_PHONES))
+        ),
         CODE_PHONES,
     ).fetchone()[0]
     demo_row = conn.execute(
-        "SELECT password_hash, status, entitlement_type, quota_remaining FROM users WHERE phone = ?",
+        "SELECT password_hash, status, entitlement_type, quota_remaining "
+        "FROM users WHERE phone = ?",
         (DEMO_PHONE,),
     ).fetchone()
     try:
@@ -799,11 +967,31 @@ def print_summary(conn: sqlite3.Connection, conn_name: str) -> None:
     print(f"演示账号状态       : {demo_row[1] if demo_row else '不存在'}")
     print(
         "演示账号额度       : "
-        + (f"{demo_row[2]} / {demo_row[3] if demo_row[3] is not None else '不限'}" if demo_row else "不存在")
+        + (
+            f"{demo_row[2]} / {demo_row[3] if demo_row[3] is not None else '不限'}"
+            if demo_row
+            else "不存在"
+        )
     )
     print(f"演示账号密码校验   : {'通过' if password_ok else '失败'}")
     print(f"演示账号密码       : {DEMO_PASSWORD}")
-    print(f"联调可用验证码     : {RESERVED_REGISTER_PHONE} -> {RESERVED_REGISTER_CODE}（5 分钟内有效）")
+    print(
+        f"联调可用验证码     : {RESERVED_REGISTER_PHONE} -> {RESERVED_REGISTER_CODE}"
+        "（5 分钟内有效）"
+    )
+
+
+ALLOWED_SEED_ENVS = {"local", "test"}
+
+
+def assert_seed_environment() -> None:
+    """生产硬校验：非 local/test 一律拒绝写入演示账号。"""
+    env = (os.getenv("APP_ENV") or read_dotenv().get("APP_ENV") or "").strip().lower()
+    if env not in ALLOWED_SEED_ENVS:
+        raise SystemExit(
+            f"拒绝写入演示账号：APP_ENV={env or '未设置'}（仅允许 local / test）。\n"
+            "生产与预发环境禁止运行本脚本。"
+        )
 
 
 def main() -> int:
@@ -812,11 +1000,14 @@ def main() -> int:
     parser.add_argument("--reset", action="store_true", help="只清空种子数据，不写入")
     args = parser.parse_args()
 
+    assert_seed_environment()
+
     db_path = resolve_db_path(args.db)
     if not db_path.exists():
         raise SystemExit(
             f"数据库文件不存在：{db_path}\n请先执行应用建表：\n"
-            '  python -c "import asyncio; from app.db.session import init_db; asyncio.run(init_db())"'
+            '  python -c "import asyncio; from app.db.session import init_db; '
+            'asyncio.run(init_db())"'
         )
 
     conn = sqlite3.connect(db_path)
@@ -839,7 +1030,7 @@ def main() -> int:
         seed_profiles(conn, user_ids, now)
         # 先按种子用户清理旧会话，保证重复执行不叠加
         conn.execute(
-            "DELETE FROM user_sessions WHERE user_id IN (%s)" % ",".join("?" * len(user_ids)),
+            "DELETE FROM user_sessions WHERE user_id IN ({})".format(",".join("?" * len(user_ids))),
             list(user_ids.values()),
         )
         conn.executemany(
@@ -852,7 +1043,9 @@ def main() -> int:
             build_session_rows(user_ids, now),
         )
         conn.execute(
-            "DELETE FROM verification_codes WHERE phone IN (%s)" % ",".join("?" * len(CODE_PHONES)),
+            "DELETE FROM verification_codes WHERE phone IN ({})".format(
+                ",".join("?" * len(CODE_PHONES))
+            ),
             CODE_PHONES,
         )
         conn.executemany(
