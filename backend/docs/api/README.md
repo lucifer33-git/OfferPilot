@@ -46,6 +46,8 @@
 | `GET /dashboard` | 可选 Bearer；无参数 | `data{metrics{published_jobs, companies, cities, industries, skills, average_salary, total_gap, sample_size}, market_meta{sample_size, collected_at, source, source_note, stat_date}, recommended_jobs[], recommend_reasons{}}` | `average_salary` 无薪资时 **`null`**（不会返回 0）；`source` 是自由字符串，不是固定枚举 |
 | `GET /jobs` | `page`≥1、`page_size` 1–**100**（默认 20）、`q`≤64、`industry_code`/`city` 逗号分隔≤128、`education_required`（`ASSOCIATE`/`BACHELOR`/`MASTER`/`DOCTOR`/`UNLIMITED`）、`salary_min`/`salary_max` 0–1000000、`major`≤64、`skill` 可重复≤10、`gap_only`、`sort`（`-published_at`/`-salary_max`/`gap_count`/`competition_index`） | `data{items[], page, page_size, total, has_next, market_meta}`；`items` 字段：`id`、`title`、`company_id`、`company_name`、`industry_code`、`industry_name`、`city`、`salary_min`、`salary_max`、`education_required`、`majors[]`、`skills[{code, name, required_level}]`、`headcount`、`gap_count`、`competition_index`、`source`、`description`、`requirements`、`status`、`published_at`、`created_at`、`updated_at` | 访客可读；`page_size>100` 直接 422；`salary_min>salary_max` 422/`40002` |
 
+> 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
+
 ### `market_meta` 实际值说明（第 6 条）
 
 - 代码口径：聚合表 `job_market_stats` 有数据时，`sample_size=Σsample_size`、`collected_at=max(collected_at)`、`source=`该批行的 `source` 去重后逗号拼接；为空串时 `source="dataset"`；聚合表无数据时回退 `jobs` 表（`source="jobs"`、`sample_size`=已发布岗位数、`collected_at`=`null`）。
