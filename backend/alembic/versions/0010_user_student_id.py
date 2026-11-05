@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0010_user_student_id"
@@ -25,21 +26,23 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.add_column("users", sa.Column("student_id", sa.String(length=32), nullable=True))
-    op.alter_column(
-        "users",
-        "phone",
-        existing_type=sa.String(length=11),
-        nullable=True,
-    )
+    # SQLite 不支持 ALTER COLUMN DROP NOT NULL，batch 模式在 SQLite 下重建表，
+    # MySQL 下仍走普通 ALTER，保证本地与生产迁移一致。
+    with op.batch_alter_table("users") as batch_op:
+        batch_op.alter_column(
+            "phone",
+            existing_type=sa.String(length=11),
+            nullable=True,
+        )
     op.create_index("ix_users_student_id", "users", ["student_id"], unique=True)
 
 
 def downgrade() -> None:
     op.drop_index("ix_users_student_id", table_name="users")
-    op.alter_column(
-        "users",
-        "phone",
-        existing_type=sa.String(length=11),
-        nullable=False,
-    )
+    with op.batch_alter_table("users") as batch_op:
+        batch_op.alter_column(
+            "phone",
+            existing_type=sa.String(length=11),
+            nullable=False,
+        )
     op.drop_column("users", "student_id")

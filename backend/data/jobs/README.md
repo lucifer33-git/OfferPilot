@@ -134,7 +134,23 @@ python -m backend.scripts.job_market.run_pipeline --skip-collect
 - **标注数据截至**：`data_as_of` 取活跃样本 `collected_at` 的最大值，已写入 JSON、SQLite `market_meta` 与 `market_metric_meta`；页面展示时应读取该字段，不要写死日期。
 - 入库为全量快照重建，重复执行不会产生重复行（已复跑验证）。
 
-## 7. 已知限制
+## 7. 导入应用库（看板口径）
+
+`/api/v1/dashboard` 与 `/api/v1/jobs` 的 `market_meta` 读应用库的 `job_market_stats`，不直接读本目录的数据文件。
+
+```powershell
+cd backend
+python scripts/import_market_stats.py
+```
+
+- **输入**：只读 `aggregates/job_market_stats.json`，不重新采集、不改数据内容。
+- **幂等**：按 `stat_date` 先删除旧行再写入；同一份数据重复执行不会产生重复行，其他日期快照保留。
+- **粒度**：取 `metrics.primary_city`（27 个主城市，Σ=1245）；`industry_code` / `education_required` 写空串（数据集无该交叉维度），薪资写 `NULL`；技能频次为全局口径，仅用于看板计数。
+- **导入后实测**：`source="tencent_campus,jd_campus"`、`sample_size=1245`、`collected_at=2026-11-04T17:23:35+08:00`、`stat_date=2026-11-04`。
+- **未导入时回退**：`source="jobs"`、`sample_size`=已发布岗位数、`collected_at=null`、`stat_date=null`。页面不得写死「1245 条」。
+- **注意**：本脚本只写聚合表，不写业务 `jobs` 表；`GET /jobs` 的列表项来自 `jobs` 表，导入聚合后列表仍为空，需另行导入岗位样本。
+
+## 8. 已知限制
 
 1. 仅覆盖腾讯、京东两家校招页面，不含社招、中小企业、非互联网行业，不能代表全市场。
 2. 两个来源均未公开薪资，因此没有薪资区间统计。

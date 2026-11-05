@@ -50,7 +50,9 @@
 
 - 代码口径：聚合表 `job_market_stats` 有数据时，`sample_size=Σsample_size`、`collected_at=max(collected_at)`、`source=`该批行的 `source` 去重后逗号拼接；为空串时 `source="dataset"`；聚合表无数据时回退 `jobs` 表（`source="jobs"`、`sample_size`=已发布岗位数、`collected_at`=`null`）。
 - 仓库内数据集（`backend/data/jobs/job_market.sqlite3`）：`sample_size=1245`、`data_as_of/collected_at=2026-11-04T17:23:35+08:00`、来源 id 为 **`tencent_campus` / `jd_campus`**（英文 id，不是 `tencent`/`jd`，也不返回中文名；中文名仅存在于数据集的 `market_source.source_name`）。
-- **待定**：仓库目前没有把该数据集导入 `job_market_stats` 的脚本；接口实际返回的是导入后的值。未导入时按上面的回退口径返回（本地 `app.db` 当前即此状态）。
+- **导入方式**：在 `backend` 目录执行 `python scripts/import_market_stats.py`。脚本只读 `data/jobs/aggregates/job_market_stats.json`，按 `stat_date` 先删后插（幂等），写入应用库 `job_market_stats`。已实测接口返回：`{"sample_size":1245,"collected_at":"2026-11-04T17:23:35+08:00","source":"tencent_campus,jd_campus","stat_date":"2026-11-04"}`。
+- **未导入时的回退口径**：`GET /dashboard` 与 `GET /jobs` 的 `market_meta` 都会回退为 `source="jobs"`、`sample_size`=已发布岗位数、`collected_at=null`、`stat_date=null`。**不要以为「看板显示 1245 条」永远成立**，它以 `job_market_stats` 存在当日数据为前提。
+- **注意**：该导入只写聚合表，不写 `jobs` 表。`GET /jobs` 的列表项读 `jobs` 表，导入后列表仍为空（已实测 `total=0`），需要另行导入岗位样本后才有列表数据。
 
 ### 公测学号直注（第 3 条补充）
 
@@ -234,3 +236,4 @@
 | v1.0-draft | 2026-11-01 | 初稿：通用约定 + 用户端 56 + 管理端 39 = 95 个接口 |
 | v0.2-auth | 2026-11-01 | 实施范围收敛为登录注册 5 个接口，新增 `10-auth.md`；`01-user-api.md` §2 与其冲突时以 10 号文档为准 |
 | v0.3-beta | 2026-11-05 | 简历生成改异步（`20-resume.md`）、新增 `GET /resume-templates`、新增公测学号直注通道（`10-auth.md` §17）；接口清单实际落地 59 个 |
+| v0.3.1 | 2026-11-05 | 新增 `scripts/import_market_stats.py`，看板 `market_meta` 可返回真实数据集口径；补充未导入时的回退说明；修正 0010 迁移在 SQLite 下的兼容性 |
