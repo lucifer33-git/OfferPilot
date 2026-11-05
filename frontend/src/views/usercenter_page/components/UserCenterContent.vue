@@ -24,7 +24,9 @@
       <!-- 顶部资料摘要卡 -->
       <section class="surface-card uc__profile">
         <span class="uc__avatar" :class="{ 'is-signed-in': currentUser }">
-          <template v-if="currentUser">{{ currentUser.avatarText || '演' }}</template>
+          <template v-if="currentUser">
+            {{ currentUser.avatarText || (currentUser.nickname || '演').slice(0, 1) }}
+          </template>
           <template v-else>{{ center.profile.avatarText }}</template>
         </span>
         <div class="uc__identity">
@@ -34,15 +36,15 @@
           <p class="uc__meta">
             {{
               currentUser
-                ? `${currentUser.phone} · 已登录`
-                : `${center.profile.school} · ${center.profile.major} · GPA ${center.profile.gpa}`
+                ? `${currentUser.phone || currentUser.student_id || '账号已登录'} · 已登录`
+                : `${center.profile.school} · ${center.profile.major}`
             }}
           </p>
         </div>
         <el-button @click="handleEditProfile">编辑资料</el-button>
       </section>
 
-      <!-- 上财专属免费额度：数据来自 mock，缺失时显示「未知」 -->
+      <!-- 上财专属免费额度：真实模式由 /users/me 的剩余额度组装，缺失时显示「未知」 -->
       <QuotaCard :quota="center.quota" />
 
       <!-- 统计指标 -->
@@ -61,7 +63,6 @@
         v-if="activeTab === '资料' || activeTab === '通知'"
         :center="center"
         :tab="activeTab"
-        @save="handleSave"
       />
 
       <!-- 好友 / 会话 / AI 设置 -->
@@ -113,12 +114,11 @@ watch(activeTab, (tab) => {
 const { data: center, loading, error, load } = useAsyncData(getUserCenter, null)
 const { requireAuth } = useAuthGuard()
 
+/** 编辑资料：定位到「资料」Tab（资料面板本身就是可编辑表单） */
 function handleEditProfile() {
-  requireAuth(() => ElMessage.info('资料编辑能力待接入'))
-}
-
-function handleSave() {
-  requireAuth(() => ElMessage.info('资料保存能力待接入'))
+  requireAuth(() => {
+    activeTab.value = '资料'
+  })
 }
 
 function handleSearchFriend() {

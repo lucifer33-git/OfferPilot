@@ -86,6 +86,55 @@ function maskStudentId(value) {
 }
 
 /**
+ * `/api/v1/users/me` 的内存副本：GET / PATCH 共用。
+ * 字段对齐后端 UserDetail / ProfileUpdate，真实接口就绪后可直接切换。
+ */
+let usersMe = null
+function getUsersMe() {
+  if (usersMe) return usersMe
+  const p = userCenterFixture.profile || {}
+  usersMe = {
+    id: 'mock-user-001',
+    phone: '13800138000',
+    student_id: '20******56',
+    nickname: p.name || '演示用户',
+    real_name: p.realName || p.name || '',
+    gender: null,
+    school: p.school || '上海财经大学',
+    school_code: 'SUFE',
+    major: '经济统计学',
+    degree: p.degree || 'BACHELOR',
+    graduation_year: p.graduationYear || 2027,
+    city: p.city || '上海',
+    target_industries: ['券商', '互联网'],
+    target_job_titles: ['券商研究所', '数据分析实习生'],
+    skills: [],
+    status: 'ACTIVE',
+    entitlement_type: 'SUFE_FREE',
+    quota_remaining: userCenterFixture.quota?.remaining ?? 12,
+    profile_completeness: 82,
+    created_at: '2026-10-01T00:00:00Z',
+    updated_at: new Date().toISOString(),
+  }
+  return usersMe
+}
+
+/** PATCH 白名单：与 backend ProfileUpdate 可写字段一致 */
+const PROFILE_PATCH_KEYS = [
+  'nickname',
+  'real_name',
+  'gender',
+  'school',
+  'school_code',
+  'major',
+  'degree',
+  'graduation_year',
+  'city',
+  'target_industries',
+  'target_job_titles',
+]
+
+/**
  * 学号注册（mock）：返回与真实接口相同的 { user, tokens } 结构。
  * 便于演示错误分支：学号以 0000 结尾 → 30008（已注册/不在名单）；
  * 密码不合策略 → 30004；空学号由前端先拦。
@@ -350,6 +399,20 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
 
   if (path === '/api/v1/ai/test' && method === 'POST') {
     return testAiRoute(body)
+  }
+
+  // 真实模式个人中心走 /users/me（mock 也实现，便于 mock 与真实同一套面板）
+  if (path === '/api/v1/users/me' && method === 'GET') {
+    return { code: 0, message: 'ok', data: empty ? { user: null } : { user: getUsersMe() } }
+  }
+
+  if (path === '/api/v1/users/me' && method === 'PATCH') {
+    const user = getUsersMe()
+    PROFILE_PATCH_KEYS.forEach((key) => {
+      if (body && Object.prototype.hasOwnProperty.call(body, key)) user[key] = body[key]
+    })
+    user.updated_at = new Date().toISOString()
+    return { code: 0, message: 'ok', data: { user } }
   }
 
   if (path === '/api/v1/user-center') {

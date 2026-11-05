@@ -3,6 +3,7 @@
  */
 import { request } from './client'
 import { isMockMode, normalizeJob, normalizeMarketMeta, normalizeMetrics } from './market'
+import { getMyProfile, toCenterModel } from './profile'
 
 export const getHome = () => request('/home')
 
@@ -56,7 +57,16 @@ export const getReportTasks = (params) => request('/job-reports/tasks', { params
 export const getReportDetail = (id) => request(`/job-reports/${id}`)
 
 export const getResume = () => request('/resume')
-export const getUserCenter = () => request('/user-center')
+
+/**
+ * 个人中心：
+ * - mock 模式：沿用 fixtures 的 `/user-center`（含通知、好友、会话样本）；
+ * - 真实模式：后端没有 `/user-center`，由 `GET /users/me` 组装资料与额度。
+ */
+export async function getUserCenter() {
+  if (isMockMode()) return request('/user-center')
+  return toCenterModel(await getMyProfile())
+}
 
 export const getConversations = () => request('/messages/conversations')
 export const getConversation = (id) => request(`/messages/conversations/${id}`)

@@ -1,12 +1,19 @@
 {
   "profile": {
     "name": "陈思远",
+    "nickname": "陈思远",
+    "realName": "陈思远",
     "school": "上海财经大学",
     "major": "经济统计学 · 2027 届",
     "gpa": "3.78 / 4.0",
+    "degree": "BACHELOR",
+    "graduationYear": 2027,
+    "city": "上海",
     "targetRole": "券商研究所 · 数据分析实习生",
+    "targetJobTitles": "券商研究所、数据分析实习生",
     "email": "chensiyuan@example.com",
-    "avatarText": "陈"
+    "avatarText": "陈",
+    "studentId": "20******56"
   },
   "stats": [
     { "key": "plans", "label": "学习计划", "value": 10 },
