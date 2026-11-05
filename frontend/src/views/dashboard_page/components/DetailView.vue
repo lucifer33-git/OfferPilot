@@ -36,18 +36,81 @@
         </div>
       </PageTitle>
 
-      <!-- 摘要与长文本：超长内容自动换行，不撑破阅读列 -->
+      <!-- 岗位：优先展示结构化字段；原文为空时明确说明未采集，不留空白 -->
       <section class="detail__section">
-        <SectionHeader title="内容摘要" description="来自本地样本的完整正文。" />
-        <div class="surface-card detail__body">
+        <SectionHeader
+          :title="job ? '岗位要求' : '内容摘要'"
+          :description="
+            job ? '来自岗位结构化字段；岗位原文未采集时不做补写。' : '来自本地样本的完整正文。'
+          "
+        />
+
+        <div v-if="job" class="surface-card detail__job">
+          <dl class="detail__facts">
+            <div class="detail__fact">
+              <dt>公司</dt>
+              <dd>{{ job.company || '未标注' }}</dd>
+            </div>
+            <div class="detail__fact">
+              <dt>城市</dt>
+              <dd>{{ job.city || '未标注' }}</dd>
+            </div>
+            <div class="detail__fact">
+              <dt>学历要求</dt>
+              <dd>{{ job.educationLabel || '未标注' }}</dd>
+            </div>
+            <div class="detail__fact">
+              <dt>招聘人数</dt>
+              <dd>{{ job.headcount !== null ? `${job.headcount} 人` : '未标注' }}</dd>
+            </div>
+            <div class="detail__fact">
+              <dt>行业</dt>
+              <dd>{{ job.industryName || '未标注' }}</dd>
+            </div>
+            <div class="detail__fact">
+              <dt>发布时间</dt>
+              <dd>{{ job.publishedAt || '未标注' }}</dd>
+            </div>
+          </dl>
+
+          <div v-if="job.majors.length" class="detail__group">
+            <p class="detail__group-title">专业要求</p>
+            <div class="detail__chips">
+              <span
+                v-for="major in job.majors"
+                :key="major.code || major.name || major"
+                class="detail__chip"
+              >
+                {{ major.name || major.code || major }}
+              </span>
+            </div>
+          </div>
+
+          <div v-if="job.skills.length" class="detail__group">
+            <p class="detail__group-title">技能要求</p>
+            <div class="detail__chips">
+              <span v-for="skill in job.skills" :key="skill.name" class="detail__chip">
+                {{ skill.name }}<em v-if="skill.level"> · {{ skill.level }}</em>
+              </span>
+            </div>
+          </div>
+
+          <div v-if="hasJobText" class="detail__job-text">
+            <p v-if="job.description">{{ job.description }}</p>
+            <p v-if="job.requirements">{{ job.requirements }}</p>
+          </div>
+          <p v-else class="detail__job-note">岗位原文未采集，仅展示结构化要求。</p>
+        </div>
+
+        <div v-else class="surface-card detail__body">
           <p v-if="data.summary">{{ data.summary }}</p>
           <p v-if="data.detail?.intro">{{ data.detail.intro }}</p>
           <p v-if="data.detail?.longText" class="detail__long">{{ data.detail.longText }}</p>
         </div>
       </section>
 
-      <!-- 职责 / 要求 / 大纲：按数据形态渲染 -->
-      <section v-if="listSections.length" class="detail__section">
+      <!-- 职责 / 要求 / 大纲：按数据形态渲染（岗位详情不重复展示） -->
+      <section v-if="!job && listSections.length" class="detail__section">
         <SectionHeader title="要点拆解" description="岗位职责、能力要求或学习大纲。" />
         <div class="surface-card detail__body">
           <div v-for="group in listSections" :key="group.title" class="detail__group">
@@ -59,8 +122,8 @@
         </div>
       </section>
 
-      <!-- 文档链接 -->
-      <section class="detail__section">
+      <!-- 文档链接（岗位详情不展示 mock 文档位） -->
+      <section v-if="!job" class="detail__section">
         <SectionHeader title="相关文档" description="原始文档与补充资料。" />
         <div class="surface-card">
           <ul v-if="documents.length" class="detail__docs">
@@ -76,8 +139,8 @@
         </div>
       </section>
 
-      <!-- 实践内容 -->
-      <section class="detail__section">
+      <!-- 实践内容（岗位详情不展示 mock 实践位） -->
+      <section v-if="!job" class="detail__section">
         <SectionHeader title="实践内容" description="可执行的练习任务，加载失败时提供新窗口兜底。" />
         <div v-if="practice" class="surface-card detail__practice">
           <p class="detail__practice-title">{{ practice.title }}</p>
@@ -150,6 +213,12 @@ const listSections = computed(() => {
 const documents = computed(() => data.value?.detail?.documents || [])
 const practice = computed(() => data.value?.detail?.practice || null)
 
+/** 真实岗位的结构化视图（mock 样本没有 job 字段，走原摘要模板） */
+const job = computed(() => data.value?.job || null)
+const hasJobText = computed(() =>
+  Boolean(job.value?.description || job.value?.requirements),
+)
+
 onMounted(() => load(props.id))
 </script>
 
@@ -217,6 +286,78 @@ onMounted(() => load(props.id))
 
 .detail__group + .detail__group {
   margin-top: var(--space-4);
+}
+
+/* 岗位结构化字段 */
+.detail__job {
+  padding: var(--space-4);
+}
+
+.detail__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.detail__fact dt {
+  font-size: 12px;
+  color: var(--color-label-tertiary);
+}
+
+.detail__fact dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--color-label);
+  overflow-wrap: anywhere;
+}
+
+.detail__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detail__chip {
+  padding: 3px 10px;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  color: var(--color-label-secondary);
+}
+
+.detail__chip em {
+  font-style: normal;
+  color: var(--color-label-tertiary);
+}
+
+.detail__job-text {
+  margin-top: var(--space-4);
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--color-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.detail__job-text p + p {
+  margin-top: var(--space-3);
+}
+
+/* 原文未采集：明确说明，不留空白 */
+.detail__job-note {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border-radius: calc(var(--radius-card) - 4px);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-label-secondary);
+  background-color: var(--color-fill-secondary);
+}
+
+@media (max-width: 767px) {
+  .detail__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .detail__group-title {

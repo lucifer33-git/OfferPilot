@@ -18,7 +18,21 @@
       </div>
 
       <el-segmented v-if="mockMode" v-model="filters.category" :options="CATEGORY_OPTIONS" />
+
+      <!-- 真实模式排序：薪资字段全为 null，不提供薪资排序；行业筛选同样不提供 -->
+      <div v-if="!mockMode" class="dashboard__sort">
+        <span class="dashboard__sort-label">排序</span>
+        <el-select v-model="filters.sort" size="default" class="dashboard__sort-select">
+          <el-option label="最新发布" value="-published_at" />
+          <el-option label="缺口数量" value="gap_count" />
+        </el-select>
+      </div>
     </section>
+
+    <!-- 排序口径说明：发布时间可能是采集时间回退值，不让用户误读排序结果 -->
+    <p v-if="!mockMode" class="dashboard__sort-note">
+      部分岗位发布时间为采集时间回退值，非真实发布日期。
+    </p>
 
     <!-- 标签筛选：胶囊按钮，激活态用强调色（仅 mock 样本支持） -->
     <section v-if="mockMode" class="dashboard__tags" aria-label="标签筛选">
@@ -110,6 +124,7 @@ const filters = reactive({
   keyword: '',
   category: '全部',
   tag: '全部',
+  sort: '-published_at',
   page: 1,
 })
 const pageSize = 5
@@ -170,6 +185,7 @@ function params() {
     keyword: filters.keyword.trim(),
     category: filters.category,
     tag: filters.tag,
+    sort: filters.sort,
     page: filters.page,
     pageSize,
   }
@@ -239,6 +255,30 @@ onMounted(reload)
 }
 
 .dashboard__search-icon {
+  color: var(--color-label-tertiary);
+}
+
+/* 真实模式排序：仅提供最新发布 / 缺口数量 */
+.dashboard__sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dashboard__sort-label {
+  font-size: 12px;
+  color: var(--color-label-tertiary);
+}
+
+.dashboard__sort-select {
+  width: 132px;
+}
+
+/* 排序口径旁的小字提示，不使用弹窗 */
+.dashboard__sort-note {
+  margin: calc(-1 * var(--space-2)) 0 0 2px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--color-label-tertiary);
 }
 

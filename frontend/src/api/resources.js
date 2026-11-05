@@ -2,7 +2,7 @@
  * 页面数据接口（对接 DEV mock，契约与真实后端保持 { code, message, data }）
  */
 import { request } from './client'
-import { isMockMode, normalizeJob, normalizeMarketMeta, normalizeMetrics } from './market'
+import { isMockMode, normalizeJob, normalizeJobDetail, normalizeMarketMeta, normalizeMetrics } from './market'
 import { getMyProfile, toCenterModel } from './profile'
 
 export const getHome = () => request('/home')
@@ -32,6 +32,8 @@ export async function getDashboard(params = {}) {
       q: params.keyword,
       page: params.page,
       page_size: params.pageSize,
+      // 后端支持 -published_at / gap_count；默认按发布时间倒序
+      sort: params.sort || '-published_at',
     },
   })
 
@@ -43,7 +45,15 @@ export async function getDashboard(params = {}) {
   }
 }
 
-export const getDashboardDetail = (id) => request(`/dashboard/${id}`)
+/**
+ * 详情：mock 走 `/dashboard/{id}` 样本；
+ * 真实模式后端详情在 `GET /jobs/{id}`（data.job），并归一化为结构化岗位视图。
+ */
+export async function getDashboardDetail(id) {
+  if (isMockMode()) return request(`/dashboard/${id}`)
+  const data = await request(`/jobs/${id}`)
+  return normalizeJobDetail(data?.job)
+}
 
 export const getStudyPlans = (params) => request('/study-plan/plans', { params })
 export const getStudyResources = (params) => request('/study-plan/resources', { params })
