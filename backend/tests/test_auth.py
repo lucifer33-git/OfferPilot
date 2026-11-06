@@ -198,6 +198,37 @@ async def test_login_lockout_after_repeated_failures(client: AsyncClient, monkey
     assert "Retry-After" in locked.headers
 
 
+async def test_login_lockout_is_scoped_to_source_ip(client: AsyncClient, monkeypatch):
+    """同一来源连错 10 次只锁该来源；受害者换来源仍可正常登录。"""
+    monkeypatch.setattr(settings, "login_ip_limit_per_minute", 1000)
+    # 让测试可以通过 X-Forwarded-For 模拟不同来源
+    monkeypatch.setattr(settings, "trusted_proxy_ips", "127.0.0.1")
+    await register(client)
+
+    attacker = {"X-Forwarded-For": "203.0.113.9"}
+    for _ in range(settings.login_max_failures):
+        response = await client.post(
+            f"{API}/login",
+            json={"phone": PHONE, "password": "passw0rd999"},
+            headers=attacker,
+        )
+        assert response.status_code == 401
+
+    locked = await client.post(
+        f"{API}/login", json={"phone": PHONE, "password": PASSWORD}, headers=attacker
+    )
+    assert locked.status_code == 429
+    assert locked.json()["code"] == 20010
+
+    # 同一手机号、来自另一来源且密码正确：不应被攻击者的失败计数锁死
+    victim = await client.post(
+        f"{API}/login",
+        json={"phone": PHONE, "password": PASSWORD},
+        headers={"X-Forwarded-For": "198.51.100.7"},
+    )
+    assert victim.status_code == 200, victim.text
+
+
 # ---------------------------------------------------------------- 刷新与登出
 
 

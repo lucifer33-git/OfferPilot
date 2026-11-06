@@ -137,7 +137,12 @@ async def login(
         limit=settings.login_ip_limit_per_minute,
         window_seconds=60,
     )
-    user, tokens = await auth_service.login(db, payload, user_agent=_client_agent(request))
+    user, tokens = await auth_service.login(
+        db,
+        payload,
+        user_agent=_client_agent(request),
+        client_ip=_client_ip(request),
+    )
     return success({"user": user.model_dump(), "tokens": tokens.model_dump()})
 
 

@@ -225,18 +225,28 @@ def _record_login_failure(key: str) -> None:
     )
 
 
-def _login_key(payload: LoginRequest) -> str:
+def _login_key(payload: LoginRequest, client_ip: str | None) -> str:
+    """失败计数键：账号 + 来源 IP。
+
+    只按账号计数会被攻击者用 10 次错误密码定向锁死受害者；绑定来源后，
+    锁定只作用于「同一来源对该账号的连续失败」，与登录错误不可区分的目标一致。
+    """
+    source = client_ip or "unknown"
     if payload.student_id:
         # 学号是 PII：锁定键只保留哈希，避免内存/日志出现完整学号
         digest = hashlib.sha256(payload.student_id.encode("utf-8")).hexdigest()[:16]
-        return f"student:{digest}"
-    return f"phone:{payload.phone}"
+        return f"student:{digest}|ip:{source}"
+    return f"phone:{payload.phone}|ip:{source}"
 
 
 async def login(
-    db: AsyncSession, payload: LoginRequest, *, user_agent: str | None
+    db: AsyncSession,
+    payload: LoginRequest,
+    *,
+    user_agent: str | None,
+    client_ip: str | None = None,
 ) -> tuple[AuthUser, TokenPair]:
-    key = _login_key(payload)
+    key = _login_key(payload, client_ip)
     locked_for = login_failures.locked_for(key)
     if locked_for is not None:
         raise ApiError(20010, headers={"Retry-After": str(locked_for)})
