@@ -172,3 +172,22 @@
 - **凭据处理**：沿用 `oauth2:<token>` + `http.extraHeader`，令牌不落文件、不进 `.git/config`、输出脱敏。
 - **推送内容**：`8ae71e0`（JWT 鉴权，13 文件：`dependencies/auth.py`、`routers/users.py`、`tests/test_protected.py` 等）+ 本日志提交。
 - **校验**：推送后本地与 `origin/Ver.Wang` 哈希一致、`ahead/behind = 0/0`；远端 47 个文件，新增 4 个源文件；`.env`/`*.db`/`.venv` 命中 0。
+
+## 2026-11-06 — 技术前沿动态数据管线（人类指令）
+
+- **产出者**：backend-ai
+- **指令来源**：人类要求「新增一条技术前沿动态数据管线，目标很小但必须真实可用，不许造假数据」。
+- **新增**：
+  - `app/models/tech_frontier.py`、`alembic/versions/0014_tech_frontier_repos.py`：`tech_frontier_repos` 表，`repo_id` 唯一键。
+  - `app/services/tech_frontier.py`、`app/routers/tech_frontier.py`：`GET /api/v1/dashboard/tech-frontier`，返回语言/topic Top N、近 30 天新增仓库数和四字段代表条目。
+  - `scripts/tech_frontier/` + `scripts/import_tech_frontier.py` + `scripts/refresh_tech_frontier.py`：离线导入与真实刷新分离；真实刷新含本地缓存、指数退避、403/429 限流等待与过期缓存降级。
+  - `data/tech_frontier/stub_repos.json`：2026-11-06 通过真实 GitHub Search API 抓取并固定的 30 条快照（`github_snapshot`），供离线导入/测试。
+  - `docs/api/30-tech-frontier.md`、`data/tech_frontier/README.md`：接口契约与运维说明。
+- **验证**：
+  1. `pytest tests/test_tech_frontier_*.py -q` → **14 passed**（github 5 + import 5 + api 4）。
+     全量 `pytest -q`：除并发会话新增的 `test_agent_commands.py::test_gaps_uses_profile_and_job_without_model` 外全部通过；
+     该失败与本管线无关（`/gaps` 命令返回 `target_job=None`），未改动其代码。
+  2. `ruff check`（改动文件 + 新增测试）→ **All checks passed**。
+  3. 本地 SQLite `alembic upgrade head` 成功；离线导入连续执行两次：第一次 inserted=30/updated=0，第二次 inserted=0/updated=30，`total_in_db=30`。
+  4. 真实 GitHub API 在 2026-11-06 可达；快照 `total_count=142780`，按 star 取前 30 条，含真实仓库名/语言/star/描述。
+- **边界**：固定快照的 star/topics 为 2026-11-06 时刻值，非实时；未认证 Search API 限额约 10 次/分钟；未改 `frontend/`，未改岗位采集脚本，未 push。

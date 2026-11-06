@@ -29,6 +29,7 @@ from app.routers import (
     resume_templates,
     resumes,
     study_plans,
+    tech_frontier,
     users,
 )
 from app.services import resume as resume_service
@@ -96,6 +97,7 @@ app.include_router(ai.router, prefix=settings.api_v1_prefix)
 app.include_router(jobs.router, prefix=settings.api_v1_prefix)
 app.include_router(jobs.company_router, prefix=settings.api_v1_prefix)
 app.include_router(dashboard.router, prefix=settings.api_v1_prefix)
+app.include_router(tech_frontier.router, prefix=settings.api_v1_prefix)
 app.include_router(study_plans.router, prefix=settings.api_v1_prefix)
 app.include_router(reports.router, prefix=settings.api_v1_prefix)
 app.include_router(resume_templates.router, prefix=settings.api_v1_prefix)

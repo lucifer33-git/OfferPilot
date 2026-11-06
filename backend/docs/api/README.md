@@ -11,6 +11,7 @@
 | [01-user-api.md](./01-user-api.md) | 用户端 56 个接口 + 11 个数据模型 | 做 C 端页面、写用户侧后端路由时 |
 | [02-admin-api.md](./02-admin-api.md) | 管理端 39 个接口 + 权限矩阵 + 8 个管理模型 | 做运营后台、写管理侧路由时 |
 | [10-auth.md](./10-auth.md) | **本轮实施**：登录注册 5 个接口的可开发版本 | 现在就要写代码时，只看这份 |
+| [30-tech-frontier.md](./30-tech-frontier.md) | 技术前沿动态只读接口与 GitHub 采集口径 | 做看板「技术前沿」模块时 |
 | 本文件 | 全量接口清单、对接流程、待冻结决策、实现映射 | 排期与联调时 |
 
 ## 实施进度
@@ -22,6 +23,7 @@
 | 简历模板列表 | 🟢 **已实现（2026-11-05）** | `GET /resume-templates` 公开只读，4 个真实可编译 LaTeX 模板 |
 | 简历生成（异步） | 🟢 **已实现（2026-11-05）** | `POST /resumes` 202 排队 + 轮询 + PDF/.tex 文件流下载，见 `20-resume.md` |
 | 学号直注（公测） | 🟢 **已实现（2026-11-05）** | `REGISTRATION_MODE` 默认 `sms`（fail-closed），见 `10-auth.md` §17 |
+| 技术前沿动态（看板） | 🟢 **已实现（2026-11-06）** | GitHub 公开仓库快照 + 只读聚合接口，见 `30-tech-frontier.md`；离线导入与真实刷新脚本分离 |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
 | 管理端 39 个接口 | ⚪ 草案 | 见 `02-admin-api.md`，未排期 |
 
@@ -45,6 +47,7 @@
 | `PUT /users/me/skills` | `{skills:[{name, level:"BEGINNER"\|"INTERMEDIATE"\|"ADVANCED"}]}`，≤50 | `data.skills[]` | 覆盖式更新；名称重复 422/`10001` |
 | `GET /dashboard` | 可选 Bearer；无参数 | `data{metrics{published_jobs, companies, cities, industries, skills, average_salary, total_gap, sample_size}, market_meta{sample_size, collected_at, source, source_note, stat_date, dimensions[], denominator, notes}, breakdowns{city[], job_type[], identity[], education[], major[], skill[]}, recommended_jobs[], recommend_reasons{}}` | `average_salary` 无薪资时 **`null`**（不会返回 0）；`source` 是自由字符串，不是固定枚举；`breakdowns` 每维最多 10 项 |
 | `GET /dashboard/market` | 可选 Bearer；`dimension`=`city`/`industry`/`education`/`job_type`/`identity`/`major`/`skill`（默认 `city`）；`limit` 1–50（默认 20） | `data{dimension, total, items[{key, job_count, sample_size, ratio, avg_salary_min, avg_salary_max}], market_meta{...}}` | 未知维度 422/`10001`；`industry` 无数据时返回空 `items`，不报错 |
+| `GET /dashboard/tech-frontier` | 可选 Bearer；`page`≥1、`page_size` 1–**50**（默认 6）、`top_n` 1–30（默认 10） | `data{refreshed_at, window_days, new_repos_since, source, source_note, sample_size, top_n, aggregates{languages[], topics[], new_repos_30d}, items[{repo_name, language, stars, description}], page, page_size, total, has_next}` | 条目严格四字段，不返回 URL；无数据时 `refreshed_at=null`、`source=none`；来源/降级提示见 `30-tech-frontier.md` |
 | `GET /jobs` | `page`≥1、`page_size` 1–**100**（默认 20）、`q`≤64、`industry_code`/`city` 逗号分隔≤128、`education_required`（`ASSOCIATE`/`BACHELOR`/`MASTER`/`DOCTOR`/`UNLIMITED`）、`salary_min`/`salary_max` 0–1000000、`major`≤64、`skill` 可重复≤10、`gap_only`、`sort`（`-published_at`/`-salary_max`/`gap_count`/`competition_index`） | `data{items[], page, page_size, total, has_next, market_meta}`；`items` 字段：`id`、`title`、`company_id`、`company_name`、`industry_code`、`industry_name`、`city`、`salary_min`、`salary_max`、`education_required`、`majors[]`、`skills[{code, name, required_level}]`、`headcount`、`gap_count`、`competition_index`、`source`、`description`、`requirements`、`status`、`published_at`、`created_at`、`updated_at` | 访客可读；`page_size>100` 直接 422；`salary_min>salary_max` 422/`40002` |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
@@ -280,3 +283,4 @@
 | v0.3.2 | 2026-11-05 | 新增 `scripts/import_jobs_samples.py`，`jobs` 表可导入 1245 条样本；薪资改为可空（`0011`）；简历任务启动兜底 `RESUME_TASK_INTERRUPTED` |
 | v0.3.3 | 2026-11-06 | 岗位市场统计扩展为多维（城市/岗位类型/身份/学历/专业/技能，`0013`）；`/dashboard` 新增 `breakdowns` 与 `market_meta.dimensions/denominator/notes`；`/dashboard/market` 支持新维度；导入脚本改读 `jobs_samples.csv` |
 | v0.3.4 | 2026-11-06 | 学号规则收紧为 4 位年份（2018–2035）+ 6 位编号共 10 位；确认 `student_id` 数据库唯一索引；并发重复注册失败方返回 `409/30008` |
+| v0.3.5 | 2026-11-06 | 新增 `30-tech-frontier.md`：GitHub 公开仓库快照（`tech_frontier_repos`）+ `GET /dashboard/tech-frontier` 只读聚合接口；离线固定快照导入与真实刷新脚本分离，补限流/缓存/降级说明 |
