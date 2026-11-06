@@ -422,6 +422,7 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
         // 与真实 /dashboard 保持同结构：统计指标 + 采集口径
         metrics: empty ? null : dashboardFixture.metrics,
         market_meta: empty ? null : dashboardFixture.market_meta,
+        breakdowns: empty ? null : dashboardFixture.breakdowns,
         // 首页推荐岗位：mock 用样本记录转成后端字段形状，保持与真实接口一致的归一化路径
         recommended_jobs: empty
           ? []

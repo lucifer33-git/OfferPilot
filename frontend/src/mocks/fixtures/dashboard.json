@@ -7,7 +7,11 @@
       "company": "国泰君安证券",
       "location": "上海 · 陆家嘴",
       "salary": "150–200 元/天",
-      "tags": ["行研", "数据", "金融科技"],
+      "tags": [
+        "行研",
+        "数据",
+        "金融科技"
+      ],
       "heat": 96,
       "updatedAt": "2026-10-28",
       "summary": "协助行业研究员维护数据库、整理上市公司财报与产业链数据，输出周度跟踪图表。要求熟练使用 Wind、Excel 与 SQL，能独立完成数据清洗。",
@@ -26,8 +30,14 @@
           "有 Wind / Choice 使用经验者优先"
         ],
         "documents": [
-          { "label": "岗位说明书（PDF）", "url": "https://example.com/docs/job-001.pdf" },
-          { "label": "行业数据模板（Excel）", "url": "https://example.com/docs/job-001.xlsx" }
+          {
+            "label": "岗位说明书（PDF）",
+            "url": "https://example.com/docs/job-001.pdf"
+          },
+          {
+            "label": "行业数据模板（Excel）",
+            "url": "https://example.com/docs/job-001.xlsx"
+          }
         ],
         "practice": {
           "title": "用 SQL 复现一份行业营收跟踪表",
@@ -48,7 +58,11 @@
       "company": "中信证券",
       "location": "上海 · 浦东",
       "salary": "180–220 元/天",
-      "tags": ["行研", "数据", "金融科技"],
+      "tags": [
+        "行研",
+        "数据",
+        "金融科技"
+      ],
       "heat": 92,
       "updatedAt": "2026-10-30",
       "summary": "跟踪利率债与信用债市场，维护每日估值与成交数据，协助完成信用利差分析。需熟悉债券基础概念与 Excel 建模。",
@@ -67,8 +81,14 @@
           "通过 CFA 一级或 CPA 部分科目者优先"
         ],
         "documents": [
-          { "label": "固收研究岗说明", "url": "https://example.com/docs/job-002.pdf" },
-          { "label": "信用利差数据样例", "url": "https://example.com/docs/job-002.csv" }
+          {
+            "label": "固收研究岗说明",
+            "url": "https://example.com/docs/job-002.pdf"
+          },
+          {
+            "label": "信用利差数据样例",
+            "url": "https://example.com/docs/job-002.csv"
+          }
         ],
         "practice": {
           "title": "构建一张信用利差跟踪表",
@@ -89,7 +109,11 @@
       "company": "蚂蚁集团",
       "location": "杭州 / 上海",
       "salary": "24–32K · 16 薪",
-      "tags": ["金融科技", "产品", "数据"],
+      "tags": [
+        "金融科技",
+        "产品",
+        "数据"
+      ],
       "heat": 90,
       "updatedAt": "2026-10-26",
       "summary": "负责面向小微商户的信贷产品需求分析与迭代，要求能读懂数据指标、撰写 PRD 并推动跨团队落地。",
@@ -108,8 +132,14 @@
           "有产品实习经历或金融科技项目经验者优先"
         ],
         "documents": [
-          { "label": "产品岗 JD", "url": "https://example.com/docs/job-003.pdf" },
-          { "label": "指标口径说明", "url": "https://example.com/docs/job-003.md" }
+          {
+            "label": "产品岗 JD",
+            "url": "https://example.com/docs/job-003.pdf"
+          },
+          {
+            "label": "指标口径说明",
+            "url": "https://example.com/docs/job-003.md"
+          }
         ],
         "practice": {
           "title": "拆解信贷申请漏斗",
@@ -130,7 +160,11 @@
       "company": "拼多多",
       "location": "上海 · 长宁",
       "salary": "25–35K · 16 薪",
-      "tags": ["数据", "SQL", "产品"],
+      "tags": [
+        "数据",
+        "SQL",
+        "产品"
+      ],
       "heat": 95,
       "updatedAt": "2026-10-31",
       "summary": "面向电商业务做经营分析，负责指标体系搭建、专题分析与 AB 实验评估。SQL 为必备技能，要求能把分析结论讲成业务动作。",
@@ -149,8 +183,14 @@
           "有电商、社区或增长分析实习经历者优先"
         ],
         "documents": [
-          { "label": "分析师能力模型", "url": "https://example.com/docs/job-004.pdf" },
-          { "label": "AB 实验检查清单", "url": "https://example.com/docs/job-004.md" }
+          {
+            "label": "分析师能力模型",
+            "url": "https://example.com/docs/job-004.pdf"
+          },
+          {
+            "label": "AB 实验检查清单",
+            "url": "https://example.com/docs/job-004.md"
+          }
         ],
         "practice": {
           "title": "评估一次推荐策略 AB 实验",
@@ -171,7 +211,11 @@
       "company": "美团",
       "location": "上海 · 杨浦",
       "salary": "22–28K · 15.5 薪",
-      "tags": ["数据", "产品", "SQL"],
+      "tags": [
+        "数据",
+        "产品",
+        "SQL"
+      ],
       "heat": 88,
       "updatedAt": "2026-10-27",
       "summary": "轮岗覆盖到店、外卖与零售业务，要求具备数据敏感度和商业常识，能够独立完成城市维度的经营诊断。",
@@ -190,7 +234,10 @@
           "接受轮岗与阶段性出差"
         ],
         "documents": [
-          { "label": "管培生项目说明", "url": "https://example.com/docs/job-005.pdf" }
+          {
+            "label": "管培生项目说明",
+            "url": "https://example.com/docs/job-005.pdf"
+          }
         ],
         "practice": {
           "title": "诊断一个城市的到店业务",
@@ -211,7 +258,11 @@
       "company": "字节跳动",
       "location": "上海 · 徐汇",
       "salary": "26–36K · 15 薪",
-      "tags": ["后端", "数据", "算法"],
+      "tags": [
+        "后端",
+        "数据",
+        "算法"
+      ],
       "heat": 93,
       "updatedAt": "2026-11-01",
       "summary": "负责离线与实时数仓建设，要求掌握 SQL、Spark/Flink 与数据建模，能保障核心报表的时效与准确性。",
@@ -230,8 +281,14 @@
           "有大数据项目或竞赛经历者优先"
         ],
         "documents": [
-          { "label": "数据开发面试指南", "url": "https://example.com/docs/job-006.pdf" },
-          { "label": "数仓分层示例", "url": "https://example.com/docs/job-006.md" }
+          {
+            "label": "数据开发面试指南",
+            "url": "https://example.com/docs/job-006.pdf"
+          },
+          {
+            "label": "数仓分层示例",
+            "url": "https://example.com/docs/job-006.md"
+          }
         ],
         "practice": {
           "title": "设计一张用户行为事实表",
@@ -252,7 +309,11 @@
       "company": "明汯投资",
       "location": "上海 · 虹口",
       "salary": "400 元/天",
-      "tags": ["算法", "数据", "金融科技"],
+      "tags": [
+        "算法",
+        "数据",
+        "金融科技"
+      ],
       "heat": 97,
       "updatedAt": "2026-10-29",
       "summary": "研究股票中低频因子，要求具备扎实的统计与编程能力，能独立完成因子构建、回测与归因。",
@@ -271,8 +332,14 @@
           "有量化实习、Kaggle 或学术研究经历者优先"
         ],
         "documents": [
-          { "label": "量化实习说明", "url": "https://example.com/docs/job-007.pdf" },
-          { "label": "因子研究模板", "url": "https://example.com/docs/job-007.md" }
+          {
+            "label": "量化实习说明",
+            "url": "https://example.com/docs/job-007.pdf"
+          },
+          {
+            "label": "因子研究模板",
+            "url": "https://example.com/docs/job-007.md"
+          }
         ],
         "practice": {
           "title": "复现一个动量因子",
@@ -293,7 +360,11 @@
       "company": "招商银行信用卡中心",
       "location": "上海 · 张江",
       "salary": "20–26K · 14 薪",
-      "tags": ["数据", "金融科技", "SQL"],
+      "tags": [
+        "数据",
+        "金融科技",
+        "SQL"
+      ],
       "heat": 84,
       "updatedAt": "2026-10-25",
       "summary": "基于交易与行为数据识别欺诈风险，负责规则与模型策略的离线评估及上线监控。要求 SQL 熟练、了解风控指标。",
@@ -312,8 +383,14 @@
           "有风控或反欺诈项目经历者优先"
         ],
         "documents": [
-          { "label": "风控策略岗说明", "url": "https://example.com/docs/job-008.pdf" },
-          { "label": "策略评估指标表", "url": "https://example.com/docs/job-008.xlsx" }
+          {
+            "label": "风控策略岗说明",
+            "url": "https://example.com/docs/job-008.pdf"
+          },
+          {
+            "label": "策略评估指标表",
+            "url": "https://example.com/docs/job-008.xlsx"
+          }
         ],
         "practice": {
           "title": "评估一条反欺诈规则",
@@ -334,7 +411,10 @@
       "company": "中国国际金融股份有限公司",
       "location": "上海 · 静安",
       "salary": "200–250 元/天",
-      "tags": ["行研", "数据"],
+      "tags": [
+        "行研",
+        "数据"
+      ],
       "heat": 89,
       "updatedAt": "2026-10-31",
       "summary": "覆盖消费与零售板块，跟踪重点公司经营数据、整理调研纪要，并协助搭建盈利预测模型。要求有扎实的财务分析基础。",
@@ -353,8 +433,14 @@
           "有券商研究所或咨询实习经历者优先"
         ],
         "documents": [
-          { "label": "研究部实习岗说明", "url": "https://example.com/docs/job-009.pdf" },
-          { "label": "盈利预测模型模板", "url": "https://example.com/docs/job-009.xlsx" }
+          {
+            "label": "研究部实习岗说明",
+            "url": "https://example.com/docs/job-009.pdf"
+          },
+          {
+            "label": "盈利预测模型模板",
+            "url": "https://example.com/docs/job-009.xlsx"
+          }
         ],
         "practice": {
           "title": "搭建一家零售公司的盈利预测",
@@ -375,7 +461,10 @@
       "company": "华泰证券",
       "location": "南京 / 上海",
       "salary": "160–200 元/天",
-      "tags": ["数据", "金融科技"],
+      "tags": [
+        "数据",
+        "金融科技"
+      ],
       "heat": 86,
       "updatedAt": "2026-10-29",
       "summary": "面向财富管理条线，负责客户分层、产品持有与流失预警的数据分析，输出可复用的指标看板与专项结论。",
@@ -394,8 +483,14 @@
           "有金融行业数据实习经历者优先"
         ],
         "documents": [
-          { "label": "财富管理数据岗 JD", "url": "https://example.com/docs/job-010.pdf" },
-          { "label": "客户分层口径说明", "url": "https://example.com/docs/job-010.md" }
+          {
+            "label": "财富管理数据岗 JD",
+            "url": "https://example.com/docs/job-010.pdf"
+          },
+          {
+            "label": "客户分层口径说明",
+            "url": "https://example.com/docs/job-010.md"
+          }
         ],
         "practice": {
           "title": "设计一套客户流失预警指标",
@@ -416,7 +511,11 @@
       "company": "字节跳动",
       "location": "上海 · 杨浦",
       "salary": "25–35K · 15 薪",
-      "tags": ["数据", "算法", "产品"],
+      "tags": [
+        "数据",
+        "算法",
+        "产品"
+      ],
       "heat": 94,
       "updatedAt": "2026-11-01",
       "summary": "负责商业化广告投放效果分析，搭建投放漏斗与归因指标，支持产品与销售团队的策略迭代。要求 SQL 熟练、逻辑严谨。",
@@ -435,8 +534,14 @@
           "表达清晰，能把数据结论讲给业务方"
         ],
         "documents": [
-          { "label": "商业化数据岗 JD", "url": "https://example.com/docs/job-011.pdf" },
-          { "label": "投放指标字典", "url": "https://example.com/docs/job-011.md" }
+          {
+            "label": "商业化数据岗 JD",
+            "url": "https://example.com/docs/job-011.pdf"
+          },
+          {
+            "label": "投放指标字典",
+            "url": "https://example.com/docs/job-011.md"
+          }
         ],
         "practice": {
           "title": "拆解一次广告投放的转化漏斗",
@@ -457,7 +562,11 @@
       "company": "东方财富",
       "location": "上海 · 徐汇",
       "salary": "140–180 元/天",
-      "tags": ["数据", "产品", "金融科技"],
+      "tags": [
+        "数据",
+        "产品",
+        "金融科技"
+      ],
       "heat": 82,
       "updatedAt": "2026-10-27",
       "summary": "围绕证券 App 的新客获取与激活，分析渠道质量、注册转化与首月留存，支撑增长活动的效果复盘。",
@@ -476,8 +585,14 @@
           "做事细致，能保证数据口径一致"
         ],
         "documents": [
-          { "label": "增长分析岗 JD", "url": "https://example.com/docs/job-012.pdf" },
-          { "label": "渠道口径模板", "url": "https://example.com/docs/job-012.xlsx" }
+          {
+            "label": "增长分析岗 JD",
+            "url": "https://example.com/docs/job-012.pdf"
+          },
+          {
+            "label": "渠道口径模板",
+            "url": "https://example.com/docs/job-012.xlsx"
+          }
         ],
         "practice": {
           "title": "比较三个渠道的获客质量",
@@ -498,7 +613,10 @@
       "company": "数据分析技能图谱",
       "location": "在线",
       "salary": "预计 6 小时",
-      "tags": ["数据", "SQL"],
+      "tags": [
+        "数据",
+        "SQL"
+      ],
       "heat": 91,
       "updatedAt": "2026-10-24",
       "summary": "覆盖 row_number、lag/lead、累计求和与同环比计算，配套券商营收与电商订单两类练习题。",
@@ -515,8 +633,14 @@
           "准备一个可运行的本地数据库环境"
         ],
         "documents": [
-          { "label": "窗口函数速查表", "url": "https://example.com/docs/skill-001.md" },
-          { "label": "练习题数据集", "url": "https://example.com/docs/skill-001.csv" }
+          {
+            "label": "窗口函数速查表",
+            "url": "https://example.com/docs/skill-001.md"
+          },
+          {
+            "label": "练习题数据集",
+            "url": "https://example.com/docs/skill-001.csv"
+          }
         ],
         "practice": {
           "title": "计算 12 家券商的营收同比",
@@ -537,7 +661,11 @@
       "company": "金融数据技能图谱",
       "location": "在线",
       "salary": "预计 4 小时",
-      "tags": ["行研", "数据", "金融科技"],
+      "tags": [
+        "行研",
+        "数据",
+        "金融科技"
+      ],
       "heat": 87,
       "updatedAt": "2026-10-22",
       "summary": "学习 Wind 插件取数、指标口径核对与批量导出，避免把复权价、财年口径混用导致结论错误。",
@@ -554,7 +682,10 @@
           "具备 Excel 数据清洗能力"
         ],
         "documents": [
-          { "label": "Wind 取数清单", "url": "https://example.com/docs/skill-002.md" }
+          {
+            "label": "Wind 取数清单",
+            "url": "https://example.com/docs/skill-002.md"
+          }
         ],
         "practice": {
           "title": "整理 10 家公司的三年营收底稿",
@@ -575,7 +706,10 @@
       "company": "社区热议",
       "location": "交流社区",
       "salary": "热度 9.2",
-      "tags": ["行研", "数据"],
+      "tags": [
+        "行研",
+        "数据"
+      ],
       "heat": 99,
       "updatedAt": "2026-11-02",
       "summary": "围绕留用率、实习强度与转型路径的讨论，包含 6 位上财学长学姐的复盘。超长讨论稿用于测试列表与详情页的文本溢出。",
@@ -592,7 +726,10 @@
           "保留备选方向，避免单点押注"
         ],
         "documents": [
-          { "label": "讨论稿全文", "url": "https://example.com/docs/hot-001.md" }
+          {
+            "label": "讨论稿全文",
+            "url": "https://example.com/docs/hot-001.md"
+          }
         ],
         "practice": {
           "title": "写一份个人投入产出评估",
@@ -614,7 +751,10 @@
       "company": "社区热议",
       "location": "交流社区",
       "salary": "热度 8.8",
-      "tags": ["数据", "SQL"],
+      "tags": [
+        "数据",
+        "SQL"
+      ],
       "heat": 94,
       "updatedAt": "2026-11-01",
       "summary": "从窗口函数、留存计算到指标口径，整理 20 道高频题与 5 个常见翻车点。",
@@ -631,7 +771,10 @@
           "准备业务背景的追问"
         ],
         "documents": [
-          { "label": "SQL 面试题单", "url": "https://example.com/docs/hot-002.md" }
+          {
+            "label": "SQL 面试题单",
+            "url": "https://example.com/docs/hot-002.md"
+          }
         ],
         "practice": {
           "title": "手写次日留存 SQL",
@@ -660,6 +803,598 @@
     "collected_at": "2026-11-04T17:23:35+08:00",
     "source": "tencent_campus,jd_campus",
     "source_note": "OfferPilot 岗位市场数据集（公开岗位信息聚合）",
-    "stat_date": "2026-11-04"
+    "stat_date": "2026-11-04",
+    "dimensions": [
+      "city",
+      "job_type",
+      "identity",
+      "education",
+      "major",
+      "skill"
+    ],
+    "denominator": 1245,
+    "notes": "口径：城市按 primary_city 每个岗位计 1 次；身份按 audience/recruitment_type 判定，本批次均为校招，社招计数为 0；学历取原始值，缺失记为「未提及」；专业/技能为一岗多值，缺失记为「不限」，占比之和可能超过 100%；薪资未公开时不展示数值。"
+  },
+  "breakdowns": {
+    "city": [
+      {
+        "key": "深圳",
+        "job_count": 585,
+        "sample_size": 585,
+        "ratio": 0.4699,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "北京",
+        "job_count": 492,
+        "sample_size": 492,
+        "ratio": 0.3952,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "上海",
+        "job_count": 66,
+        "sample_size": 66,
+        "ratio": 0.053,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "广州",
+        "job_count": 40,
+        "sample_size": 40,
+        "ratio": 0.0321,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "成都",
+        "job_count": 17,
+        "sample_size": 17,
+        "ratio": 0.0137,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "不限",
+        "job_count": 5,
+        "sample_size": 5,
+        "ratio": 0.004,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "南通",
+        "job_count": 4,
+        "sample_size": 4,
+        "ratio": 0.0032,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "天津",
+        "job_count": 4,
+        "sample_size": 4,
+        "ratio": 0.0032,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "杭州",
+        "job_count": 4,
+        "sample_size": 4,
+        "ratio": 0.0032,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "厦门",
+        "job_count": 3,
+        "sample_size": 3,
+        "ratio": 0.0024,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      }
+    ],
+    "job_type": [
+      {
+        "key": "技术研发",
+        "job_count": 892,
+        "sample_size": 892,
+        "ratio": 0.7165,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "职能/管理",
+        "job_count": 113,
+        "sample_size": 113,
+        "ratio": 0.0908,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "市场/销售",
+        "job_count": 62,
+        "sample_size": 62,
+        "ratio": 0.0498,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "设计",
+        "job_count": 59,
+        "sample_size": 59,
+        "ratio": 0.0474,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "产品",
+        "job_count": 52,
+        "sample_size": 52,
+        "ratio": 0.0418,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "运营",
+        "job_count": 37,
+        "sample_size": 37,
+        "ratio": 0.0297,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "金融/保险",
+        "job_count": 12,
+        "sample_size": 12,
+        "ratio": 0.0096,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "物流/供应链",
+        "job_count": 11,
+        "sample_size": 11,
+        "ratio": 0.0088,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "医疗健康",
+        "job_count": 7,
+        "sample_size": 7,
+        "ratio": 0.0056,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      }
+    ],
+    "identity": [
+      {
+        "key": "实习",
+        "job_count": 685,
+        "sample_size": 685,
+        "ratio": 0.5502,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "应届",
+        "job_count": 560,
+        "sample_size": 560,
+        "ratio": 0.4498,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "社招",
+        "job_count": 0,
+        "sample_size": 0,
+        "ratio": 0,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      }
+    ],
+    "education": [
+      {
+        "key": "硕士及以上",
+        "job_count": 482,
+        "sample_size": 482,
+        "ratio": 0.3871,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "本科及以上",
+        "job_count": 357,
+        "sample_size": 357,
+        "ratio": 0.2867,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "未提及",
+        "job_count": 341,
+        "sample_size": 341,
+        "ratio": 0.2739,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "博士",
+        "job_count": 39,
+        "sample_size": 39,
+        "ratio": 0.0313,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "大专及以上",
+        "job_count": 14,
+        "sample_size": 14,
+        "ratio": 0.0112,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "不限",
+        "job_count": 12,
+        "sample_size": 12,
+        "ratio": 0.0096,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      }
+    ],
+    "major": [
+      {
+        "key": "计算机类",
+        "job_count": 765,
+        "sample_size": 765,
+        "ratio": 0.6145,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "电子信息类",
+        "job_count": 425,
+        "sample_size": 425,
+        "ratio": 0.3414,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "数学统计类",
+        "job_count": 369,
+        "sample_size": 369,
+        "ratio": 0.2964,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "不限",
+        "job_count": 351,
+        "sample_size": 351,
+        "ratio": 0.2819,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "金融财会类",
+        "job_count": 68,
+        "sample_size": 68,
+        "ratio": 0.0546,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "经管类",
+        "job_count": 50,
+        "sample_size": 50,
+        "ratio": 0.0402,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "外语类",
+        "job_count": 36,
+        "sample_size": 36,
+        "ratio": 0.0289,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "医学健康类",
+        "job_count": 25,
+        "sample_size": 25,
+        "ratio": 0.0201,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "法学类",
+        "job_count": 18,
+        "sample_size": 18,
+        "ratio": 0.0145,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "物流供应链类",
+        "job_count": 17,
+        "sample_size": 17,
+        "ratio": 0.0137,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "新闻传播类",
+        "job_count": 15,
+        "sample_size": 15,
+        "ratio": 0.012,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "心理学类",
+        "job_count": 14,
+        "sample_size": 14,
+        "ratio": 0.0112,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "设计类",
+        "job_count": 13,
+        "sample_size": 13,
+        "ratio": 0.0104,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      }
+    ],
+    "skill": [
+      {
+        "key": "大模型",
+        "job_count": 599,
+        "sample_size": 599,
+        "ratio": 0.4811,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "算法",
+        "job_count": 566,
+        "sample_size": 566,
+        "ratio": 0.4546,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "PyTorch",
+        "job_count": 396,
+        "sample_size": 396,
+        "ratio": 0.3181,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "深度学习",
+        "job_count": 341,
+        "sample_size": 341,
+        "ratio": 0.2739,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "机器学习",
+        "job_count": 268,
+        "sample_size": 268,
+        "ratio": 0.2153,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "C++",
+        "job_count": 264,
+        "sample_size": 264,
+        "ratio": 0.212,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "Agent",
+        "job_count": 246,
+        "sample_size": 246,
+        "ratio": 0.1976,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "分布式系统",
+        "job_count": 238,
+        "sample_size": 238,
+        "ratio": 0.1912,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "Python",
+        "job_count": 207,
+        "sample_size": 207,
+        "ratio": 0.1663,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "数据分析",
+        "job_count": 169,
+        "sample_size": 169,
+        "ratio": 0.1357,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "自然语言处理",
+        "job_count": 165,
+        "sample_size": 165,
+        "ratio": 0.1325,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "沟通协作",
+        "job_count": 146,
+        "sample_size": 146,
+        "ratio": 0.1173,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "TensorFlow",
+        "job_count": 145,
+        "sample_size": 145,
+        "ratio": 0.1165,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "不限",
+        "job_count": 135,
+        "sample_size": 135,
+        "ratio": 0.1084,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "计算机视觉",
+        "job_count": 121,
+        "sample_size": 121,
+        "ratio": 0.0972,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "AIGC",
+        "job_count": 110,
+        "sample_size": 110,
+        "ratio": 0.0884,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "网络安全",
+        "job_count": 98,
+        "sample_size": 98,
+        "ratio": 0.0787,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "数据结构",
+        "job_count": 85,
+        "sample_size": 85,
+        "ratio": 0.0683,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "Java",
+        "job_count": 63,
+        "sample_size": 63,
+        "ratio": 0.0506,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "推荐系统",
+        "job_count": 61,
+        "sample_size": 61,
+        "ratio": 0.049,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "培训",
+        "job_count": 57,
+        "sample_size": 57,
+        "ratio": 0.0458,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "数据挖掘",
+        "job_count": 41,
+        "sample_size": 41,
+        "ratio": 0.0329,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "RAG",
+        "job_count": 41,
+        "sample_size": 41,
+        "ratio": 0.0329,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "供应链管理",
+        "job_count": 38,
+        "sample_size": 38,
+        "ratio": 0.0305,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "Prompt",
+        "job_count": 35,
+        "sample_size": 35,
+        "ratio": 0.0281,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "后端",
+        "job_count": 32,
+        "sample_size": 32,
+        "ratio": 0.0257,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "MATLAB",
+        "job_count": 32,
+        "sample_size": 32,
+        "ratio": 0.0257,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "全栈",
+        "job_count": 29,
+        "sample_size": 29,
+        "ratio": 0.0233,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "缓存",
+        "job_count": 29,
+        "sample_size": 29,
+        "ratio": 0.0233,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      },
+      {
+        "key": "项目管理",
+        "job_count": 28,
+        "sample_size": 28,
+        "ratio": 0.0225,
+        "avg_salary_min": null,
+        "avg_salary_max": null
+      }
+    ]
   }
 }

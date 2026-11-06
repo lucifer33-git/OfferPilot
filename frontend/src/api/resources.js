@@ -2,7 +2,7 @@
  * 页面数据接口（对接 DEV mock，契约与真实后端保持 { code, message, data }）
  */
 import { request } from './client'
-import { isMockMode, normalizeJob, normalizeJobDetail, normalizeMarketMeta, normalizeMetrics } from './market'
+import { isMockMode, normalizeBreakdowns, normalizeJob, normalizeJobDetail, normalizeMarketMeta, normalizeMetrics } from './market'
 import { getMyProfile, toCenterModel } from './profile'
 
 export const getHome = () => request('/home')
@@ -13,6 +13,7 @@ export async function getMarketOverview() {
   return {
     metrics: normalizeMetrics(data?.metrics),
     marketMeta: normalizeMarketMeta(data?.market_meta),
+    breakdowns: normalizeBreakdowns(data?.breakdowns),
     recommendedJobs: (data?.recommended_jobs || []).map(normalizeJob),
   }
 }

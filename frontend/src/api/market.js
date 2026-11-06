@@ -48,6 +48,15 @@ export function normalizeMarketMeta(meta) {
   const collectedAt = formatDate(meta.collected_at)
   const statDate = formatDate(meta.stat_date)
   const sourceNote = typeof meta.source_note === 'string' ? meta.source_note : ''
+  // v0.3.3 新增口径字段：维度清单 / 占比分母 / 可直接展示的说明文字
+  const dimensions = Array.isArray(meta.dimensions)
+    ? meta.dimensions
+        .map((item) => String(item || '').trim().toLowerCase())
+        .filter(Boolean)
+    : []
+  const denominator = isFiniteNumber(meta.denominator) ? meta.denominator : null
+  // notes 由后端下发，原样透传，不改写
+  const notes = typeof meta.notes === 'string' ? meta.notes : ''
 
   const rawSources = String(meta.source || '')
     .split(',')
@@ -67,6 +76,9 @@ export function normalizeMarketMeta(meta) {
       caveat: '',
       salaryNote: '',
       sourceNote,
+      dimensions,
+      denominator,
+      notes,
       available: false,
       fallback: true,
     }
@@ -93,6 +105,9 @@ export function normalizeMarketMeta(meta) {
       caveat: '',
       salaryNote: '',
       sourceNote,
+      dimensions,
+      denominator,
+      notes,
       available: false,
       fallback: false,
     }
@@ -109,9 +124,46 @@ export function normalizeMarketMeta(meta) {
       : '',
     salaryNote: '薪资：来源未公开（岗位来源未提供薪资字段，未做估算）。',
     sourceNote,
+    dimensions,
+    denominator,
+    notes,
     available: true,
     fallback: false,
   }
+}
+
+/** 多维分布维度顺序：与后端 `market_meta.dimensions` 的小写键一致 */
+const BREAKDOWN_DIMENSIONS = ['city', 'job_type', 'identity', 'education', 'major', 'skill']
+
+function normalizeBreakdownItem(item) {
+  return {
+    key: String(item?.key ?? ''),
+    jobCount: isFiniteNumber(item?.job_count) ? item.job_count : null,
+    sampleSize: isFiniteNumber(item?.sample_size) ? item.sample_size : null,
+    // ratio 直接读接口返回值，不按 job_count 反算（分母见 market_meta.denominator）
+    ratio: isFiniteNumber(item?.ratio) ? item.ratio : null,
+    // 数据集未公开薪资时为 null，页面展示「来源未公开」，不补 0
+    salaryMin: isFiniteNumber(item?.avg_salary_min) ? item.avg_salary_min : null,
+    salaryMax: isFiniteNumber(item?.avg_salary_max) ? item.avg_salary_max : null,
+  }
+}
+
+/**
+ * 归一化 `data.breakdowns`：只保留契约内的维度，空维度不占位，
+ * 由页面结合 `market_meta.dimensions` 决定是否渲染模块。
+ */
+export function normalizeBreakdowns(breakdowns) {
+  const result = {}
+  if (!breakdowns) return result
+
+  BREAKDOWN_DIMENSIONS.forEach((dimension) => {
+    const list = breakdowns[dimension]
+    if (!Array.isArray(list)) return
+    const items = list.map(normalizeBreakdownItem).filter((item) => item.key)
+    if (items.length) result[dimension] = items
+  })
+
+  return result
 }
 
 /** 归一化看板指标；缺失值保持 null，由页面显示「数据待更新 / 来源未公开」。 */

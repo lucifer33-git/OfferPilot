@@ -13,6 +13,9 @@
       <span class="source__label">数据来源</span>
       <span class="source__value">数据待更新</span>
     </p>
+
+    <!-- 口径说明由后端下发，原样展示，不改写 -->
+    <p v-if="source && source.notes" class="source__notes">{{ source.notes }}</p>
   </section>
 </template>
 
@@ -50,6 +53,7 @@ defineProps({
 
 .source__caveat,
 .source__note,
+.source__notes,
 .source__salary {
   color: var(--color-label-secondary);
   overflow-wrap: anywhere;

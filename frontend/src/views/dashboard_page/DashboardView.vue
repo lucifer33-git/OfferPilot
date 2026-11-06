@@ -52,6 +52,13 @@
     <!-- 数据来源：字段缺失时显示待更新，不编造口径 -->
     <DataSourceBar :source="dataSource" />
 
+    <!-- 多维分布：维度缺失或空数据时内部自行隐藏 -->
+    <MarketBreakdowns
+      v-if="!overviewLoading"
+      :breakdowns="breakdowns"
+      :market-meta="dataSource"
+    />
+
     <!-- 列表区：loading / error / empty / normal 四态 -->
     <section class="dashboard__list surface-card">
       <SectionHeader
@@ -109,6 +116,7 @@ import SectionHeader from '@/components/common/SectionHeader.vue'
 import DashboardMetrics from './components/DashboardMetrics.vue'
 import DashboardRecords from './components/DashboardRecords.vue'
 import DataSourceBar from './components/DataSourceBar.vue'
+import MarketBreakdowns from './components/MarketBreakdowns.vue'
 import { getDashboard, getMarketOverview } from '@/api/resources'
 import { isMockMode } from '@/api/market'
 import { useAsyncData } from '@/composables/useAsyncData'
@@ -146,6 +154,7 @@ const records = computed(() => data.value?.list || [])
 const total = computed(() => data.value?.total || 0)
 const metrics = computed(() => overview.value?.metrics || null)
 const dataSource = computed(() => overview.value?.marketMeta || null)
+const breakdowns = computed(() => overview.value?.breakdowns || {})
 const isEmpty = computed(() => !loading.value && !error.value && total.value === 0)
 
 /** 当前是否存在任何筛选条件（用于 0 结果时区分「筛选空」和「样本空」） */
