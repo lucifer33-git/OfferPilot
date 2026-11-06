@@ -1,18 +1,17 @@
 <template>
   <!-- 数据来源信息条：统计口径透明化，字段缺失时不做推测 -->
   <section class="surface-card source" aria-label="数据来源">
-    <template v-if="source && source.available">
-      <p class="source__headline">{{ source.description }}</p>
-      <p class="source__caveat">{{ source.caveat }}</p>
-      <!-- source_note 也来自接口；未返回时不占位 -->
-      <p v-if="source.sourceNote" class="source__note">{{ source.sourceNote }}</p>
-      <p class="source__salary">{{ source.salaryNote }}</p>
-    </template>
-
-    <p v-else class="source__empty">
+    <p class="source__line">
       <span class="source__label">数据来源</span>
-      <span class="source__value">数据待更新</span>
+      <span v-if="source && source.available" class="source__value">{{ source.description }}</span>
+      <span v-else class="source__value">数据待更新</span>
+      <!-- 企业覆盖范围说明：与来源同一行的内联小字，弱化字色，不单独占区块 -->
+      <span v-if="source && source.caveat" class="source__inline">{{ source.caveat }}</span>
     </p>
+
+    <!-- source_note 也来自接口；未返回时不占位 -->
+    <p v-if="source && source.sourceNote" class="source__note">{{ source.sourceNote }}</p>
+    <p v-if="source && source.salaryNote" class="source__salary">{{ source.salaryNote }}</p>
 
     <!-- 口径说明由后端下发，原样展示，不改写 -->
     <p v-if="source && source.notes" class="source__notes">{{ source.notes }}</p>
@@ -25,7 +24,7 @@
  * -------------------------------------------------
  * 只展示接口返回的 market_meta（经 api/market.js 归一化）。
  * - 主行固定展示「样本来源：…（样本量，截至日期）」；
- * - 副行提示样本公司范围与结构代表性；
+ * - 企业覆盖范围说明作为同一行的内联小字，不单独占区块；
  * - 薪资缺失时明确写「来源未公开」，不留空、不估算。
  * 没有 market_meta 时显示「数据来源待更新」，不编造口径。
  */
@@ -44,33 +43,35 @@ defineProps({
   line-height: 18px;
 }
 
-.source__headline {
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 600;
-  color: var(--color-label);
-}
-
-.source__caveat,
-.source__note,
-.source__notes,
-.source__salary {
-  color: var(--color-label-secondary);
+.source__line {
   overflow-wrap: anywhere;
 }
 
-.source__empty {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
 .source__label {
-  flex-shrink: 0;
+  margin-right: 6px;
+  font-size: 11px;
   color: var(--color-label-tertiary);
 }
 
 .source__value {
-  color: var(--color-label-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+/* 企业范围说明弱化一档：11px + 三级字色，随来源行自然换行 */
+.source__inline {
+  margin-left: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-label-tertiary);
+}
+
+.source__note,
+.source__notes,
+.source__salary {
+  font-size: 11px;
+  color: var(--color-label-tertiary);
+  overflow-wrap: anywhere;
 }
 </style>
