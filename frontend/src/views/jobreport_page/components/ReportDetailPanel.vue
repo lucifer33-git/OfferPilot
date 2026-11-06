@@ -45,14 +45,16 @@
           </div>
           <div class="report__overview-main">
             <p class="report__job">{{ report.jobTitle }}</p>
-            <p class="report__meta">{{ report.company }} · {{ report.createdAt }} · {{ report.status }}</p>
-            <div class="report__keywords">
+            <p class="report__meta">{{ [report.company, report.createdAt, report.status].filter(Boolean).join(' · ') }}</p>
+            <div v-if="report.keywords.length" class="report__keywords">
               <span v-for="keyword in report.keywords" :key="keyword" class="report__keyword">
                 {{ keyword }}
               </span>
             </div>
           </div>
         </div>
+
+        <p v-if="report.error" class="report__error" role="alert">{{ report.error }}</p>
 
         <article v-for="section in report.sections" :key="section.title" class="surface-card report__section">
           <h3 class="text-title-3 report__section-title">{{ section.title }}</h3>
@@ -75,7 +77,7 @@ import { FileDown, FileText } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { getReportDetail } from '@/api/resources'
+import { getReportDetail } from '@/api/reports'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 
@@ -86,8 +88,8 @@ const props = defineProps({
 const { data: report, loading, error, load } = useAsyncData((id) => getReportDetail(id), null)
 
 const headerDescription = computed(() => {
-  if (!report.value) return '阅读列最大 760px；报告数据来自本地样本。'
-  return `${report.value.jobTitle} · ${report.value.company}`
+  if (!report.value) return '阅读列最大 760px；报告数据来自后端 /reports。'
+  return [report.value.jobTitle, report.value.company].filter(Boolean).join(' · ')
 })
 
 const { requireAuth } = useAuthGuard()
@@ -198,6 +200,17 @@ watch(
   font-size: 15px;
   line-height: 25px;
   color: var(--color-label-secondary);
+  white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.report__error {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, var(--color-danger) 8%, transparent);
 }
 </style>

@@ -35,11 +35,11 @@
           >
             <span class="report-list__main">
               <span class="report-list__title">{{ report.jobTitle }}</span>
-              <span class="report-list__meta">{{ report.company }} · {{ report.createdAt }}</span>
-              <span class="report-list__summary">{{ report.summary }}</span>
+              <span class="report-list__meta">{{ [report.company, report.createdAt].filter(Boolean).join(' · ') }}</span>
+              <span v-if="report.summary" class="report-list__summary">{{ report.summary }}</span>
             </span>
             <span class="report-list__side">
-              <span class="report-list__score">{{ report.score }} 分</span>
+              <span class="report-list__score">{{ report.score === '—' ? '—' : `${report.score} 分` }}</span>
               <span class="report-list__status">{{ report.status }}</span>
             </span>
           </button>
@@ -71,7 +71,7 @@ import { ClipboardList } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { getReports } from '@/api/resources'
+import { getReports } from '@/api/reports'
 import { useAsyncData } from '@/composables/useAsyncData'
 
 defineEmits(['open-report'])

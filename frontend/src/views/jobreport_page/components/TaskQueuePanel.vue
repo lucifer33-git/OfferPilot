@@ -2,7 +2,7 @@
   <div class="task-queue">
     <SectionHeader
       title="生成任务"
-      description="任务状态机待确认；样本数据不参与真实额度计算。"
+      description="最近 10 份报告的生成状态；接口只返回状态，时间与分数以列表为准。"
     />
 
     <div v-if="loading" class="surface-card task-queue__state">
@@ -30,7 +30,9 @@
         <span class="task-queue__name">{{ task.name }}</span>
         <span class="task-queue__time">{{ task.createdAt }}</span>
         <span class="task-queue__status" :class="statusClass(task.status)">{{ task.status }}</span>
-        <span class="task-queue__progress">{{ task.progress }}%</span>
+        <span v-if="task.progress !== null && task.progress !== undefined" class="task-queue__progress">
+          {{ task.progress }}%
+        </span>
       </li>
     </ul>
   </div>
@@ -45,7 +47,7 @@ import { ClipboardList } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { getReportTasks } from '@/api/resources'
+import { getReportTasks } from '@/api/reports'
 import { useAsyncData } from '@/composables/useAsyncData'
 
 const { data, loading, error, load } = useAsyncData(getReportTasks, null)
@@ -58,7 +60,7 @@ function loadTasks() {
 /** 任务状态到样式类：避免把中文直接写进 CSS 选择器 */
 function statusClass(status) {
   if (status === '已完成') return 'is-done'
-  if (status === '生成中') return 'is-running'
+  if (status === '生成中' || status === '排队中') return 'is-running'
   return 'is-failed'
 }
 
