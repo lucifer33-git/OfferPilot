@@ -43,6 +43,8 @@ class RegisterRequest(StrictModel):
     )
     password: str = Field(min_length=8, max_length=64)
     nickname: str | None = Field(default=None, min_length=2, max_length=20)
+    # 邀请码业务上必填：这里保持可选，交给业务层返回独立错误码 30012
+    invite_code: str | None = Field(default=None, max_length=64)
     agree_terms: bool
 
     @field_validator("agree_terms")

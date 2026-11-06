@@ -16,7 +16,7 @@ from app.db.session import get_db
 from app.main import app as fastapi_app
 from app.services.auth import normalise_student_id
 from app.utils.masking import mask_student_id
-from tests.helpers import API, PASSWORD
+from tests.helpers import API, INVITE_CODE, PASSWORD
 
 
 def _payload(student_id: str, **overrides) -> dict:
@@ -25,6 +25,7 @@ def _payload(student_id: str, **overrides) -> dict:
         "student_id": student_id,
         "password": PASSWORD,
         "nickname": "上财同学",
+        "invite_code": INVITE_CODE,
         "agree_terms": True,
     }
     body.update(overrides)
@@ -205,6 +206,7 @@ async def test_sms_register_still_works(client: AsyncClient, monkeypatch):
             "phone": "13900000088",
             "code": code,
             "password": PASSWORD,
+            "invite_code": INVITE_CODE,
             "agree_terms": True,
         },
     )

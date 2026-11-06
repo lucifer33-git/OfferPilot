@@ -282,6 +282,10 @@ student_id_attempt_limiter = SlidingWindowLimiter(
     max_keys=settings.rate_limit_max_keys,
     sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
 )
+team_application_ip_limiter = SlidingWindowLimiter(
+    max_keys=settings.rate_limit_max_keys,
+    sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
+)
 login_failures = FailureTracker(
     max_keys=settings.rate_limit_max_keys,
     sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
@@ -295,4 +299,5 @@ def reset_all_limiters() -> None:
     verification_ip_limiter.reset()
     student_id_ip_limiter.reset()
     student_id_attempt_limiter.reset()
+    team_application_ip_limiter.reset()
     login_failures.reset_all()

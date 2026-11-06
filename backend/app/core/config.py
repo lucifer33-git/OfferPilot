@@ -70,7 +70,14 @@ class Settings(BaseSettings):
     # 公测注册总开关：关闭后短信/学号通道一律拒绝，返回 30010
     registration_open: bool = True
     # 公测名额上限（累计注册账号数）；0 表示不限制，满额返回 30011
-    beta_seat_limit: int = 0
+    beta_seat_limit: int = 1000
+    # 团队招募申请：同 IP 每小时上限 + 同联系方式去重窗口
+    team_application_ip_limit_per_hour: int = 3
+    team_application_duplicate_window_hours: int = 24
+    # 公测邀请码：逗号分隔，大小写不敏感；为空时 fail-closed（任何注册都 30012）
+    beta_invite_codes: str = ""
+    # 需要临时停用的邀请码（逗号分隔）；停用后仍保留在配置中，便于随时恢复
+    beta_invite_codes_disabled: str = ""
     # 公测注册通道：student_id（学号直注） | sms（手机验证码） | both
     # 默认只开放短信通道（fail-closed）；学号通道必须显式配置才会开启
     registration_mode: Literal["sms", "student_id", "both"] = "sms"
@@ -192,6 +199,16 @@ class Settings(BaseSettings):
         if self.registration_mode not in {"student_id", "both"}:
             return False
         return self.app_env != "production" or self.student_id_public_beta
+
+    @property
+    def enabled_beta_invite_codes(self) -> frozenset[str]:
+        """当前生效的邀请码集合（已剔除停用项）。"""
+
+        def _split(raw: str) -> set[str]:
+            return {token.strip().casefold() for token in raw.split(",") if token.strip()}
+
+        disabled = _split(self.beta_invite_codes_disabled)
+        return frozenset(_split(self.beta_invite_codes) - disabled)
 
     @property
     def admin_bootstrap_student_id_set(self) -> frozenset[str]:

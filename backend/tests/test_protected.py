@@ -24,7 +24,13 @@ async def register(client: AsyncClient, phone: str = PHONE) -> dict:
     code = code_response.json()["data"]["debug_code"]
     response = await client.post(
         f"{API}/register",
-        json={"phone": phone, "code": code, "password": PASSWORD, "agree_terms": True},
+        json={
+            "phone": phone,
+            "code": code,
+            "password": PASSWORD,
+            "invite_code": "test-invite-2026",
+            "agree_terms": True,
+        },
     )
     assert response.status_code == 201, response.text
     return response.json()["data"]

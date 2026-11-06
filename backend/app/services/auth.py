@@ -128,10 +128,19 @@ async def _open_session(db: AsyncSession, *, user_id: str, user_agent: str | Non
     return _tokens_for_session(session, user_id)
 
 
-async def enforce_registration_gate(db: AsyncSession) -> None:
-    """公测闸门：总开关 + 名额上限；两条注册通道共用同一套拒绝语义。"""
+async def enforce_registration_gate(
+    db: AsyncSession, invite_code: str | None = None
+) -> None:
+    """公测闸门：总开关 + 邀请码 + 名额上限；两条注册通道共用同一套拒绝语义。
+
+    错误码互相独立：注册关闭 30010、邀请码无效/停用 30012、名额已满 30011，
+    不会混入账号或密码错误（30001/30004）。
+    """
     if not settings.registration_open:
         raise ApiError(30010, "公测注册暂未开放，请留意后续通知")
+    candidate = (invite_code or "").strip().casefold()
+    if not candidate or candidate not in settings.enabled_beta_invite_codes:
+        raise ApiError(30012, "邀请码无效或已停用，请核对后再试")
     if settings.beta_seat_limit > 0:
         total = (await db.scalar(select(func.count()).select_from(User))) or 0
         if total >= settings.beta_seat_limit:
@@ -144,7 +153,7 @@ async def enforce_registration_gate(db: AsyncSession) -> None:
 async def register(
     db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
 ) -> tuple[AuthUser, TokenPair]:
-    await enforce_registration_gate(db)
+    await enforce_registration_gate(db, payload.invite_code)
     if payload.method == "student_id":
         return await _register_by_student_id(db, payload, user_agent=user_agent)
     if not settings.sms_registration_enabled:

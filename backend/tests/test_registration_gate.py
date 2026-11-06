@@ -5,7 +5,7 @@ from __future__ import annotations
 from httpx import AsyncClient
 
 from app.core.config import settings
-from tests.helpers import API, PASSWORD
+from tests.helpers import API, INVITE_CODE, PASSWORD
 
 
 async def _issue_code(client: AsyncClient, phone: str) -> str:
@@ -33,6 +33,7 @@ async def test_registration_closed_rejects_code_and_register(client, monkeypatch
             "code": "123456",
             "password": PASSWORD,
             "nickname": "关闭期用户",
+            "invite_code": INVITE_CODE,
             "agree_terms": True,
         },
     )
@@ -54,6 +55,7 @@ async def test_beta_seat_limit_rejects_when_full(client, user_factory, monkeypat
             "code": code,
             "password": PASSWORD,
             "nickname": "超额用户",
+            "invite_code": INVITE_CODE,
             "agree_terms": True,
         },
     )
@@ -77,8 +79,69 @@ async def test_registration_allowed_when_gate_open_and_seat_available(
             "code": code,
             "password": PASSWORD,
             "nickname": "正常用户",
+            "invite_code": INVITE_CODE,
             "agree_terms": True,
         },
     )
     assert response.status_code == 201, response.text
     assert response.json()["code"] == 0
+
+
+async def test_invite_code_is_required(client, monkeypatch):
+    phone = "13900000205"
+    code = await _issue_code(client, phone)
+    base = {
+        "phone": phone,
+        "code": code,
+        "password": PASSWORD,
+        "nickname": "无邀请码",
+        "agree_terms": True,
+    }
+
+    missing = await client.post(f"{API}/auth/register", json=base)
+    assert missing.status_code == 403
+    assert missing.json()["code"] == 30012
+    assert "邀请码" in missing.json()["message"]
+
+    wrong = await client.post(
+        f"{API}/auth/register", json={**base, "invite_code": "not-a-code"}
+    )
+    assert wrong.status_code == 403
+    assert wrong.json()["code"] == 30012
+
+
+async def test_disabled_invite_code_is_rejected(client, monkeypatch):
+    monkeypatch.setattr(settings, "beta_invite_codes_disabled", INVITE_CODE)
+    phone = "13900000206"
+    code = await _issue_code(client, phone)
+    response = await client.post(
+        f"{API}/auth/register",
+        json={
+            "phone": phone,
+            "code": code,
+            "password": PASSWORD,
+            "nickname": "停用邀请码",
+            "invite_code": INVITE_CODE,
+            "agree_terms": True,
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == 30012
+
+
+async def test_invite_code_is_case_insensitive_and_multiple_codes(client, monkeypatch):
+    monkeypatch.setattr(settings, "beta_invite_codes", "Alpha-Code,Beta-Code")
+    phone = "13900000207"
+    code = await _issue_code(client, phone)
+    response = await client.post(
+        f"{API}/auth/register",
+        json={
+            "phone": phone,
+            "code": code,
+            "password": PASSWORD,
+            "nickname": "备用邀请码",
+            "invite_code": " beta-code ",
+            "agree_terms": True,
+        },
+    )
+    assert response.status_code == 201, response.text

@@ -10,6 +10,7 @@ import os
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("JWT_SECRET", "test-only-secret-0123456789abcdef0123")
 os.environ.setdefault("SMS_DEBUG_MODE", "true")
+os.environ.setdefault("BETA_INVITE_CODES", "test-invite-2026,test-invite-backup")
 os.environ.setdefault("CORS_ALLOW_ORIGINS", "http://localhost:5173")
 # BYOK 测试密钥：只在测试进程注入，真实环境必须由部署方设置
 os.environ.setdefault("AI_CONFIG_ENCRYPTION_KEY", "test-only-ai-config-key")

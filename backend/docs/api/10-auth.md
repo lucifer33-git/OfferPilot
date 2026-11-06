@@ -136,6 +136,7 @@ POST /api/v1/auth/register
 | `code` | string | 是 | 6 位数字验证码 |
 | `password` | string | 是 | 8–64 位，**必须同时含字母与数字**，不得与手机号相同 |
 | `nickname` | string | 否 | 2–20 字符；不填则「同学_」+ 手机号后 4 位 |
+| `invite_code` | string | **是** | 公测邀请码，≤64；大小写不敏感，不存在/停用返回 `403 / 30012` |
 | `agree_terms` | bool | 是 | 必须为 `true`，否则 422（协议版本后续在用户表记录） |
 
 - **成功 `201`**，响应头 `Location: /api/v1/users/me`
@@ -182,6 +183,7 @@ POST /api/v1/auth/register
 | 429 | 10004 | 请求过于频繁，请稍后重试 | 同 IP 注册频率超限（3 次/小时） |
 | 403 | 30010 | 公测注册暂未开放 | `REGISTRATION_OPEN=false`（验证码发送同样拒绝） |
 | 409 | 30011 | 公测名额已满 | 累计注册数达到 `BETA_SEAT_LIMIT` |
+| 403 | 30012 | 邀请码无效或已停用 | 邀请码未填写、不存在或已停用（与账号/密码错误严格区分） |
 
 ---
 
@@ -462,7 +464,9 @@ POST /api/v1/auth/logout
 | 环境变量 | 默认 | 含义 |
 |---|---|---|
 | `REGISTRATION_OPEN` | `true` | 注册总开关；`false` 时验证码发送与注册一律 `403 / 30010` |
-| `BETA_SEAT_LIMIT` | `0` | 累计注册名额上限；`0` 表示不限，满额 `409 / 30011` |
+| `BETA_SEAT_LIMIT` | `1000` | 累计注册名额上限；`0` 表示不限，满额 `409 / 30011` |
+| `BETA_INVITE_CODES` | 空 | 邀请码，逗号分隔、大小写不敏感；为空时一律 `403 / 30012`（fail-closed） |
+| `BETA_INVITE_CODES_DISABLED` | 空 | 临时停用的邀请码，逗号分隔；停用项保留在主配置中便于随时恢复 |
 | `REGISTRATION_MODE` | `sms` | `sms` / `student_id` / `both`；默认只开短信 |
 | `STUDENT_ID_PATTERN` | `^20(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$` | 4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字；例 `2025111191` |
 | `STUDENT_ID_WHITELIST_FILE` | 空 | 可选白名单文件，每行一个学号；配置后仅白名单内可注册 |
@@ -486,11 +490,13 @@ POST /api/v1/auth/logout
   "student_id": "2023110456",
   "password": "Passw0rd!",
   "nickname": "上财同学",
+  "invite_code": "offerpilot-beta-2026",
   "agree_terms": true
 }
 ```
 
 - `method` 默认 `sms`，短信注册仍为 `phone + code`。
+- `invite_code` 对两种注册方式都**必填**，缺失/无效/停用统一 `403 / 30012`。
 - 学号注册**不接受** `phone` / `code` 字段（422）。
 - 密码策略沿用 `validate_password_policy`（≥8 位、字母+数字、不等于账号、非弱口令）。
 - 成功 `201`，返回结构与短信注册一致（`data.user` + `data.tokens`）。
@@ -510,6 +516,7 @@ POST /api/v1/auth/logout
 | 503 | 30009 | 学号注册通道不可用（白名单文件读取失败等） |
 | 403 | 30010 | 公测注册暂未开放（`REGISTRATION_OPEN=false`） |
 | 409 | 30011 | 公测名额已满（累计注册数达到 `BETA_SEAT_LIMIT`） |
+| 403 | 30012 | 邀请码无效或已停用（未填写/不存在/被停用） |
 | 429 | 10004 | 触发限流，带 `Retry-After` |
 
 ### 17.5 安全
