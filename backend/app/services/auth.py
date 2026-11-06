@@ -28,8 +28,9 @@ from app.core.security import (
     new_jti,
     verify_password,
 )
-from app.models import User, UserSession, UserStatus
+from app.models import User, UserRole, UserSession, UserStatus
 from app.schemas.auth import AuthUser, LoginRequest, RegisterRequest, TokenPair
+from app.services import admin as admin_service
 from app.services import verification as verification_service
 from app.utils.context import iso_now, utcnow
 from app.utils.masking import mask_phone, mask_student_id
@@ -161,6 +162,7 @@ async def register(
         password_hash=hash_password(payload.password),
         nickname=payload.nickname or _default_nickname(phone),
         status=UserStatus.ACTIVE,
+        role=UserRole.USER,
         # MVP 额度：新用户给固定次数；上财用户由运营改 SUFE_FREE（TODO：接入学校认证）
         entitlement_type=settings.default_entitlement_type,
         quota_remaining=settings.default_quota_remaining,
@@ -172,6 +174,7 @@ async def register(
         await db.rollback()
         raise ApiError(30001) from exc
 
+    admin_service.apply_bootstrap_admin(user)
     tokens = await _open_session(db, user_id=user.id, user_agent=user_agent)
     await db.commit()
     await db.refresh(user)
@@ -199,6 +202,7 @@ async def _register_by_student_id(
         password_hash=hash_password(payload.password),
         nickname=payload.nickname or _default_nickname(student_id),
         status=UserStatus.ACTIVE,
+        role=UserRole.USER,
         # 上财学生第一批用户享有免费额度（MVP 简单计数，不做流水）
         entitlement_type=settings.student_id_entitlement_type,
         quota_remaining=settings.student_id_default_quota_remaining,
@@ -210,6 +214,7 @@ async def _register_by_student_id(
         await db.rollback()
         raise ApiError(30008) from exc
 
+    admin_service.apply_bootstrap_admin(user)
     tokens = await _open_session(db, user_id=user.id, user_agent=user_agent)
     await db.commit()
     await db.refresh(user)

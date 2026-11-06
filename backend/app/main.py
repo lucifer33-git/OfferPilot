@@ -27,6 +27,7 @@ from app.routers import (
     dashboard,
     health,
     jobs,
+    learning,
     messages,
     reports,
     resume_templates,
@@ -35,6 +36,7 @@ from app.routers import (
     tech_frontier,
     users,
 )
+from app.services import admin as admin_service
 from app.services import agent_knowledge as agent_knowledge_service
 from app.services import resume as resume_service
 from app.utils.context import set_request_id
@@ -59,6 +61,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             await agent_knowledge_service.ensure_seeded(session)
     except Exception:  # noqa: BLE001 初始化失败不阻断服务启动
         logger.warning("Agent 知识库初始化失败，将在首次命令访问时重试", exc_info=True)
+    # 管理员绑定由环境变量驱动：账号尚未注册或表未就绪时只告警，不阻断启动
+    try:
+        async with SessionLocal() as session:
+            await admin_service.ensure_admin_bootstrap(session)
+    except Exception:  # noqa: BLE001
+        logger.warning("管理员启动绑定失败，可在注册后自动生效或运行脚本", exc_info=True)
     # 进程重启后残留的简历任务不会被执行，启动时标记为可重试失败，避免前端无限轮询
     await resume_service.recover_interrupted_tasks()
     yield
@@ -111,6 +119,7 @@ app.include_router(jobs.company_router, prefix=settings.api_v1_prefix)
 app.include_router(dashboard.router, prefix=settings.api_v1_prefix)
 app.include_router(tech_frontier.router, prefix=settings.api_v1_prefix)
 app.include_router(study_plans.router, prefix=settings.api_v1_prefix)
+app.include_router(learning.router, prefix=settings.api_v1_prefix)
 app.include_router(reports.router, prefix=settings.api_v1_prefix)
 app.include_router(resume_templates.router, prefix=settings.api_v1_prefix)
 app.include_router(resumes.router, prefix=settings.api_v1_prefix)

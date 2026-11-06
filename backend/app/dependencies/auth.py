@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import User
+from app.models import User, UserRole
 from app.services.auth import authenticate_access_token
 
 # auto_error=False：缺令牌时由本模块统一抛业务错误，而不是 FastAPI 默认的 403
@@ -52,4 +52,11 @@ async def get_current_user_optional(
     if not credentials.credentials.strip():
         raise _unauthorized()
     return await authenticate_access_token(db, credentials.credentials)
+
+
+async def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """管理接口依赖：`users.role == ADMIN` 才放行，否则 403 / 20008。"""
+    if current_user.role != UserRole.ADMIN:
+        raise ApiError(20008, "仅管理员可执行该操作")
+    return current_user
 

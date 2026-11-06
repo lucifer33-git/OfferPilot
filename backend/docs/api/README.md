@@ -14,6 +14,7 @@
 | [30-tech-frontier.md](./30-tech-frontier.md) | 技术前沿动态只读接口与 GitHub 采集口径 | 做看板「技术前沿」模块时 |
 | [30-agent.md](./30-agent.md) | 智能体知识库、`/help` 等命令入口 | 做智能体命令面板 / 知识库时 |
 | [31-community.md](./31-community.md) | 交流社区读写接口与隐式内容审核、留痕 | 做社区页面、审核与申诉时 |
+| [32-learning.md](./32-learning.md) | 学习资源库：公开列表/详情/推荐、URL 参考导入、管理员运营与审计 | 做学习规划页、后台资源管理时 |
 | 本文件 | 全量接口清单、对接流程、待冻结决策、实现映射 | 排期与联调时 |
 
 ## 实施进度
@@ -28,6 +29,7 @@
 | 技术前沿动态（看板） | 🟢 **已实现（2026-11-06）** | GitHub 公开仓库快照 + 只读聚合接口，见 `30-tech-frontier.md`；离线导入与真实刷新脚本分离 |
 | 智能体知识库 + 命令入口 | 🟢 **已实现（2026-11-06）** | 24 条结构化知识条目 + `/help`、`/gaps`、`/metric`、`/resources`；未配置 BYOK 也可用，见 `30-agent.md` |
 | 社区读写 + 隐式审核 | 🟢 **已实现（2026-11-06）** | 帖子列表/详情、发帖、评论；写入前 `allow/flag/block` 审核并留痕，模型失败降级规则，见 `31-community.md` |
+| 学习资源库 + URL 参考导入 | 🟢 **已实现（2026-11-06）** | 自有 markdown 种子、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入与审计、URL 抓取清洗；`users.role` 权限，见 `32-learning.md` |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
 | 管理端 39 个接口 | ⚪ 草案 | 见 `02-admin-api.md`，未排期 |
 
@@ -58,6 +60,11 @@
 | `GET /community/posts/{post_id}` | 无需鉴权 | `data` 直接是帖子对象，含 `body` 与 `replies[{id,author,createdAt,content}]` | 不存在或非 `PUBLISHED` → 404/`80001` |
 | `POST /community/posts` | Bearer；`{title 2–120, body 2–2000（兼容 content）, tags≤5}` | **201** `data{post, moderation{decision,reason_code,reason,source,model,latency_ms,error_kind,audit_content_id}}` | `allow`→PUBLISHED；`flag`→PENDING；`block`→422/`80003` 且不落库；模型失败降级规则 |
 | `POST /community/posts/{post_id}/comments` | Bearer；`{body 2–1000（兼容 content）}` | **201** `data{comment, moderation}` | 帖子不存在 404/`80001`；非 PUBLISHED 403/`80006`；只有 PUBLISHED 评论计入 `repliesCount` |
+| `GET /learning/resources` | `category`（仅 `COMPUTER`/`FINANCE_ACCOUNTING`）、`tag`（可重复）、`audience`、`difficulty`、`q`≤64、`page`≥1、`page_size` 1–50 | `data{items[], page, page_size, total, has_next}` | 只返回 `PUBLISHED`；列表不含正文；非法分类/难度 422/`70012`；见 `32-learning.md` |
+| `GET /learning/resources/{resource_id}` | `resource_id` 即 `slug` | `data` 为资源对象，含 `body_markdown` | 草稿/归档/不存在统一 404/`70011` |
+| `GET /learning/recommendations` | Bearer；`plan_id?`、`limit` 1–30 | `data{plan, reason, items[], matched_skills[]}`；`items[].resource/matched_skills/score` | 无计划 200 + `NO_ACTIVE_PLAN`；指定他人计划 404/`10002` |
+| `POST /learning/references` | Bearer；`{url}` | **201** 资源对象（`DRAFT`/`URL_IMPORT`）+ `preview_markdown` | 仅返回清洗后 markdown；错误码 `70014–70019`；绝不返回原始 HTML |
+| `GET/POST/PATCH /learning/admin/resources`<br>`POST /learning/admin/resources/import`<br>`GET /learning/admin/resources/{id}/audits` | Bearer + `users.role=ADMIN`；批量导入 multipart md | 标准分页 / 资源对象 / 导入汇总 / 审计分页 | 非管理员 403/`20008`；`slug` 重复 409/`70013`；每次变更写审计 |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
 
@@ -294,3 +301,4 @@
 | v0.3.4 | 2026-11-06 | 学号规则收紧为 4 位年份（2018–2035）+ 6 位编号共 10 位；确认 `student_id` 数据库唯一索引；并发重复注册失败方返回 `409/30008` |
 | v0.3.5 | 2026-11-06 | 新增 `30-tech-frontier.md`：GitHub 公开仓库快照（`tech_frontier_repos`）+ `GET /dashboard/tech-frontier` 只读聚合接口；离线固定快照导入与真实刷新脚本分离，补限流/缓存/降级说明 |
 | v0.3.6 | 2026-11-06 | 新增 `30-agent.md`（知识库 + 命令入口，`/help` 无 BYOK 可用）与 `31-community.md`（社区读写 + 隐式审核 `allow/flag/block` 与留痕）；迁移 `0015` 新增 4 张表；通用错误码补 `10010` |
+| v0.3.7 | 2026-11-06 | 新增 `32-learning.md`：学习资源库（`learning_resources` + 审计）、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入、URL 参考抓取清洗；迁移 `0016` 新增 `users.role` 与 2 张表；错误码补 `70011–70019` |
