@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -34,16 +35,26 @@ from app.models import (
     UserSkill,
 )
 from app.schemas.report import ReportCreate
+from app.services import ai_generation
 from app.services import job as job_service
 from app.services.profile import serialize_profile
 from app.services.quota import consume_quota
 from app.utils.context import iso_now, utcnow
+
+logger = logging.getLogger("app.report")
 
 LEVEL_RANK = {"BEGINNER": 1, "INTERMEDIATE": 2, "ADVANCED": 3}
 PRIORITY_BY_RANK = {3: "LOW", 2: "MEDIUM", 1: "HIGH"}
 
 
 def _report_dict(report: Report, *, include_content: bool = True) -> dict:
+    trace = (report.content or {}).get("ai_trace") or {}
+    source = {
+        "llm": "实时模型",
+        "precomputed": "预生成",
+        "template": "规则模板",
+        "rule": "规则模板",
+    }.get(trace.get("source_tier"), "规则模板")
     payload = {
         "id": report.id,
         "status": report.status,
@@ -52,10 +63,11 @@ def _report_dict(report: Report, *, include_content: bool = True) -> dict:
         "match_score": report.match_score,
         "model": report.model,
         "generator": {
-            # TODO(AI)：接入 backend/ai/ 后按任务模型写实时来源；
-            # 当前未配置 BYOK 或未接入 AI 时固定返回「预生成」，前端据此展示来源
             "mode": report.model,
-            "source": "预生成" if report.model.startswith("rule-based") else "实时模型",
+            "source": source,
+            "degraded": bool(trace.get("degraded")),
+            "degrade_reason": trace.get("degrade_reason_text")
+            or trace.get("degrade_reason"),
         },
         "error": report.error,
         "generated_at": iso_now(report.generated_at) if report.generated_at else None,
@@ -162,7 +174,8 @@ async def _build_content(
     user: User,
     job: Job | None,
     target_title: str,
-) -> tuple[dict, int]:
+    focus: list[str],
+) -> tuple[dict, int, str]:
     profile = await serialize_profile(db, user)
     user_skills = await _user_skill_map(db, user.id)
 
@@ -251,7 +264,80 @@ async def _build_content(
         "salary_insight": salary_insight,
         "risk_notes": risk_notes,
     }
-    return content, match_score
+    return await _apply_ai_report(
+        db,
+        user,
+        job,
+        profile,
+        target_title,
+        focus,
+        content,
+        match_score,
+    )
+
+
+def _merge_report_content(base: dict, draft) -> dict:
+    """用 AI 报告草稿覆盖叙述类字段，保留库内推荐的岗位列表。"""
+    merged = dict(base)
+    merged["summary"] = draft.summary
+    merged["match_score"] = draft.match_score
+    merged["dimensions"] = [item.model_dump() for item in draft.dimensions]
+    code_by_name = {
+        item.get("skill_name"): item.get("skill_code") for item in base.get("skill_gaps", [])
+    }
+    merged["skill_gaps"] = [
+        {**item.model_dump(), "skill_code": code_by_name.get(item.skill_name)}
+        for item in draft.skill_gaps
+    ]
+    merged["action_plan"] = [item.model_dump() for item in draft.action_plan]
+    merged["salary_insight"] = draft.salary_insight.model_dump()
+    merged["risk_notes"] = list(draft.risk_notes)
+    merged["citations"] = [item.model_dump() for item in draft.citations]
+    merged["is_placeholder"] = draft.is_placeholder
+    return merged
+
+
+async def _apply_ai_report(
+    db: AsyncSession,
+    user: User,
+    job: Job | None,
+    profile: dict,
+    target_title: str,
+    focus: list[str],
+    content: dict,
+    match_score: int,
+) -> tuple[dict, int, str]:
+    """配置了 BYOK 时走 L2 真实调用；任何失败都保留规则正文并记录可读原因。"""
+    pipeline, reason = await ai_generation.create_pipeline(db, user.id)
+    if pipeline is None:
+        content["ai_trace"] = ai_generation.rule_trace(reason, settings.report_model_name)
+        return content, match_score, settings.report_model_name
+
+    try:
+        facts = await ai_generation.build_profile_facts(db, user)
+        outcome = await pipeline.generate_report(
+            profile=facts,
+            target_title=target_title,
+            city=job.city if job else (profile["city"] or None),
+            focus=focus,
+            user_id=user.id,
+        )
+    except Exception:
+        # 记录服务端堆栈用于排障，但前端只会拿到规则降级结果
+        logger.exception("报告 AI 编排调用失败 user_id=%s", user.id)
+        content["ai_trace"] = ai_generation.rule_trace("pipeline_error", settings.report_model_name)
+        return content, match_score, settings.report_model_name
+
+    trace = ai_generation.outcome_trace(outcome)
+    if outcome.source_tier in {"llm", "precomputed"}:
+        merged = _merge_report_content(content, outcome.content)
+        merged["ai_trace"] = trace
+        await ai_generation.record_usage_if_llm(db, user.id, outcome)
+        return merged, outcome.content.match_score, outcome.model_id[:64]
+
+    # 配置了 key 但模型超时 / 输出校验失败：保留规则正文，trace 中带可读原因
+    content["ai_trace"] = trace
+    return content, match_score, settings.report_model_name
 
 
 async def create_report(
@@ -335,7 +421,9 @@ async def create_report(
     report.data_snapshot_id = snapshot.id
 
     try:
-        content, match_score = await _build_content(db, user, job, target_title)
+        content, match_score, model_name = await _build_content(
+            db, user, job, target_title, payload.focus
+        )
     except Exception as exc:  # 生成失败要留痕，便于用户重试与排障
         report.status = "FAILED"
         report.error = {
@@ -349,6 +437,7 @@ async def create_report(
     report.status = "SUCCEEDED"
     report.content = content
     report.match_score = match_score
+    report.model = model_name
     report.generated_at = now
     report.expires_at = now + timedelta(days=settings.report_ttl_days)
     await consume_quota(db, user)

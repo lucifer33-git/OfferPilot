@@ -1,16 +1,18 @@
 """学习规划服务：规则化生成（岗位技能差距 → 周任务）。
 
-AI 挂载点：
-- `generated_by` 固定为 `rule-based`；接入 `backend/ai/` 后写 `ai` 或模型标识；
-- `ai_trace` 预留 prompt 版本 / 模型 / 耗时，当前为 NULL；
-- 生成入口 `create_plan` 保持不变，替换内部 `_build_tasks` 即可。
+AI 挂载：用户配置 BYOK 时走 `backend/ai/` 的 L2 真实调用；
+未配置 / 调用失败时保留原规则任务，并在 `ai_trace` 记录可读降级原因。
 """
 
 from __future__ import annotations
 
+import logging
+import re
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai.schemas import SkillGap
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.models import (
@@ -23,9 +25,12 @@ from app.models import (
     UserSkill,
 )
 from app.schemas.study_plan import StudyPlanCreate
+from app.services import ai_generation
 from app.services import profile as profile_service
 from app.services.quota import consume_quota
 from app.utils.context import iso_now, utcnow
+
+logger = logging.getLogger("app.study_plan")
 
 LEVEL_RANK = {"BEGINNER": 1, "INTERMEDIATE": 2, "ADVANCED": 3}
 LEVEL_NAME = {1: "BEGINNER", 2: "INTERMEDIATE", 3: "ADVANCED"}
@@ -63,9 +68,12 @@ def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
         "status": plan.status,
         "generated_by": plan.generated_by,
         "generator": {
-            # TODO(AI)：接入 backend/ai/ 后改为实时模型来源
             "mode": plan.generated_by,
-            "source": "预生成" if plan.generated_by.startswith("rule") else "实时模型",
+            "source": "实时模型"
+            if plan.generated_by in {"llm", "precomputed"}
+            else "规则模板",
+            "degraded": bool((plan.ai_trace or {}).get("degraded")),
+            "degrade_reason": (plan.ai_trace or {}).get("degrade_reason_text"),
         },
         "gap_summary": plan.gap_summary or {},
         "ai_trace": plan.ai_trace,
@@ -213,6 +221,108 @@ def _build_tasks(
     return tasks[: settings.study_plan_max_tasks]
 
 
+def _parse_week_start(week_range: str) -> int:
+    """从「第 1–2 周」「W1-W2」等描述中取起始周；解析失败按第 1 周处理。"""
+    numbers = re.findall(r"\d+", week_range or "")
+    if not numbers:
+        return 1
+    try:
+        return max(1, int(numbers[0]))
+    except ValueError:
+        return 1
+
+
+def _tasks_from_draft(
+    draft, gaps: list[dict], horizon_weeks: int
+) -> list[StudyPlanTask]:
+    """把 AI 学习规划草稿映射为库内任务；技能编码/优先级回填自真实差距。"""
+    gap_by_name = {gap["skill_name"]: gap for gap in gaps}
+    tasks: list[StudyPlanTask] = []
+    for phase in draft.phases:
+        week_index = min(_parse_week_start(phase.week_range), horizon_weeks)
+        for item in phase.tasks:
+            gap = gap_by_name.get(item.skill)
+            tasks.append(
+                StudyPlanTask(
+                    week_index=week_index,
+                    sort_order=len(tasks),
+                    title=item.title[:120],
+                    description=item.success_criteria,
+                    skill_code=gap["skill_code"] if gap else None,
+                    skill_name=item.skill[:64],
+                    required_level=gap["required_level"] if gap else None,
+                    priority=gap["priority"] if gap else "MEDIUM",
+                    estimated_hours=max(1, min(item.estimated_hours, 40)),
+                )
+            )
+            if len(tasks) >= settings.study_plan_max_tasks:
+                return tasks
+    return tasks
+
+
+async def _generate_tasks(
+    db: AsyncSession,
+    user: User,
+    profile: dict,
+    job: Job | None,
+    payload: StudyPlanCreate,
+    gaps: list[dict],
+) -> tuple[list[StudyPlanTask], str, dict | None]:
+    """优先走 BYOK 真实模型；未配置或失败时回退规则任务。"""
+    pipeline, reason = await ai_generation.create_pipeline(db, user.id)
+    if pipeline is None:
+        return (
+            _build_tasks(gaps, payload.horizon_weeks),
+            "rule-based",
+            ai_generation.rule_trace(reason, settings.report_model_name),
+        )
+
+    target_title = (
+        job.title
+        if job
+        else (
+            payload.target_job_title
+            or (profile["target_job_titles"][0] if profile["target_job_titles"] else "")
+        )
+    )
+    try:
+        facts = await ai_generation.build_profile_facts(db, user)
+        known_gaps = [
+            SkillGap(
+                skill_name=gap["skill_name"],
+                required_level=gap["required_level"],
+                user_level=gap["user_level"],
+                priority=gap["priority"],
+            )
+            for gap in gaps[:8]
+        ]
+        outcome = await pipeline.generate_learning_plan(
+            profile=facts,
+            target_title=target_title,
+            weeks=payload.horizon_weeks,
+            resources=(),
+            known_gaps=known_gaps or None,
+            user_id=user.id,
+        )
+    except Exception:
+        logger.exception("学习规划 AI 编排调用失败 user_id=%s", user.id)
+        return (
+            _build_tasks(gaps, payload.horizon_weeks),
+            "rule-based",
+            ai_generation.rule_trace("pipeline_error", settings.report_model_name),
+        )
+
+    trace = ai_generation.outcome_trace(outcome)
+    if outcome.source_tier in {"llm", "precomputed"}:
+        tasks = _tasks_from_draft(outcome.content, gaps, payload.horizon_weeks)
+        if tasks:
+            await ai_generation.record_usage_if_llm(db, user.id, outcome)
+            return tasks, "llm", trace
+
+    # 模型调用失败 / 输出不可用：保留规则任务，trace 中带可读原因
+    return _build_tasks(gaps, payload.horizon_weeks), "rule-based", trace
+
+
 async def create_plan(
     db: AsyncSession, user: User, payload: StudyPlanCreate
 ) -> dict:
@@ -250,7 +360,11 @@ async def create_plan(
     db.add(plan)
     await db.flush()
 
-    tasks = _build_tasks(gaps, horizon)
+    tasks, generated_by, ai_trace = await _generate_tasks(
+        db, user, profile, job, payload, gaps
+    )
+    plan.generated_by = generated_by
+    plan.ai_trace = ai_trace
     for task in tasks:
         task.plan_id = plan.id
         db.add(task)
