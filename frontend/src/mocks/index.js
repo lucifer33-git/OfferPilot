@@ -723,8 +723,8 @@ export function installMockFetch() {
       })
     }
 
-    // 求职报告 PDF 导出：文件流，不能走 JSON 响应封装（真实路径由后端最终确定）
-    const reportExportMatch = /^\/api\/v1\/job-reports\/([^/]+)\/export$/.exec(url.pathname)
+    // 求职报告 PDF 导出：文件流，不能走 JSON 响应封装（对齐 /reports/{id}/files/pdf）
+    const reportExportMatch = /^\/api\/v1\/reports\/([^/]+)\/files\/pdf$/.exec(url.pathname)
     if (method === 'GET' && reportExportMatch) {
       const blob = buildMockPdf({
         template: 'job-report',
