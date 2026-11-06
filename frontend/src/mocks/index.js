@@ -20,6 +20,7 @@ import resumeFixture from './fixtures/resume.json'
 import resumeTemplatesFixture from './fixtures/resume-templates.json'
 import studyFixture from './fixtures/study-plan.json'
 import userCenterFixture from './fixtures/user-center.json'
+import { handleProfileStoreRoute, mockSkills } from './profileStore'
 import { STUDENT_ID_REGEX } from '@/constants/register'
 import { getScenario } from './scenario'
 
@@ -109,7 +110,7 @@ function getUsersMe() {
     city: p.city || '上海',
     target_industries: ['券商', '互联网'],
     target_job_titles: ['券商研究所', '数据分析实习生'],
-    skills: [],
+    skills: mockSkills(),
     status: 'ACTIVE',
     entitlement_type: 'SUFE_FREE',
     quota_remaining: userCenterFixture.quota?.remaining ?? 12,
@@ -117,6 +118,8 @@ function getUsersMe() {
     created_at: '2026-10-01T00:00:00Z',
     updated_at: new Date().toISOString(),
   }
+  // 技能走独立的覆盖式存储，这里每次读取都同步，保证 GET /users/me 与 PUT /skills 一致
+  usersMe.skills = mockSkills()
   return usersMe
 }
 
@@ -587,6 +590,10 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     user.updated_at = new Date().toISOString()
     return { code: 0, message: 'ok', data: { user } }
   }
+
+  // 画像子资源：教育经历 / 项目经历 / 技能（内存态，契约同真实接口）
+  const profileStoreResult = handleProfileStoreRoute(path, method, body)
+  if (profileStoreResult) return profileStoreResult
 
   if (path === '/api/v1/user-center') {
     if (empty) {

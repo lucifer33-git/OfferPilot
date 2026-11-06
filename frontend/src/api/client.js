@@ -68,6 +68,9 @@ export async function request(
     clearTimeout(timeoutId)
   }
 
+  // 204 无响应体（删除教育/项目经历等接口）：直接视为成功，避免误报「响应格式异常」
+  if (response.status === 204) return null
+
   // 先处理 HTTP 401：登录接口自身返回 401 时只提示，不触发跳转，避免 /login 自我重定向
   let payload = null
   try {

@@ -65,6 +65,9 @@
         :tab="activeTab"
       />
 
+      <!-- 简历资料：教育 / 项目 / 技能（画像子资源） -->
+      <ResumeAssetsPanel v-else-if="activeTab === '简历资料'" />
+
       <!-- 好友 / 会话 / AI 设置 -->
       <UserCenterSocialPanel
         v-else-if="activeTab === '好友'"
@@ -99,8 +102,9 @@ import UserCenterSocialPanel from './UserCenterSocialPanel.vue'
 import MessagesPanel from './MessagesPanel.vue'
 import AISettingsPanel from './AISettingsPanel.vue'
 import QuotaCard from './QuotaCard.vue'
+import ResumeAssetsPanel from './profile/ResumeAssetsPanel.vue'
 
-const TABS = ['资料', '通知', '好友', '会话', 'AI 设置']
+const TABS = ['资料', '简历资料', '通知', '好友', '会话', 'AI 设置']
 
 const route = useRoute()
 const router = useRouter()

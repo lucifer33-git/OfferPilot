@@ -20,6 +20,62 @@ export async function updateMyProfile(patch) {
   return data?.user || null
 }
 
+/* ---------------- 教育经历 / 项目经历 / 技能（画像子资源） ---------------- */
+/* 契约：backend/docs/api/01-user-api.md §3.5–3.13，字段名与校验以后端为准。 */
+
+export async function listEducations() {
+  const data = await request('/users/me/educations')
+  return data?.items || []
+}
+
+export async function createEducation(payload) {
+  const data = await request('/users/me/educations', { method: 'POST', body: payload })
+  return data?.education || null
+}
+
+export async function updateEducation(id, payload) {
+  const data = await request(`/users/me/educations/${id}`, { method: 'PATCH', body: payload })
+  return data?.education || null
+}
+
+export function deleteEducation(id) {
+  return request(`/users/me/educations/${id}`, { method: 'DELETE' })
+}
+
+export async function listProjects() {
+  const data = await request('/users/me/projects')
+  return data?.items || []
+}
+
+export async function createProject(payload) {
+  const data = await request('/users/me/projects', { method: 'POST', body: payload })
+  return data?.project || null
+}
+
+export async function updateProject(id, payload) {
+  const data = await request(`/users/me/projects/${id}`, { method: 'PATCH', body: payload })
+  return data?.project || null
+}
+
+export function deleteProject(id) {
+  return request(`/users/me/projects/${id}`, { method: 'DELETE' })
+}
+
+/** 技能为覆盖式更新：提交全量 `[{name, level}]`，后端先删后插 */
+export async function replaceSkills(skills) {
+  const data = await request('/users/me/skills', { method: 'PUT', body: { skills } })
+  return data?.skills || []
+}
+
+/** 子资源写接口的错误码 → 可读文案（不展示服务端原始报错） */
+export function describeProfileError(error) {
+  if (error?.code === 10001) return '字段格式不正确，请检查填写内容'
+  if (error?.code === 10002) return '记录不存在或已被删除，请刷新后重试'
+  if (error?.code === 10003) return error.message || '数量已达上限，请先删除已有记录'
+  if (error?.code === 10004) return '操作过于频繁，请稍后再试'
+  return error?.message || '操作失败，请稍后重试'
+}
+
 /** 文本字段映射：表单键 → 接口字段 */
 const TEXT_FIELDS = [
   ['nickname', 'nickname'],
@@ -70,6 +126,11 @@ export function buildProfilePatch(snapshot, form) {
 export function toCenterModel(user) {
   if (!user) return null
   const titles = user.target_job_titles || []
+  const skills = Array.isArray(user.skills)
+    ? user.skills
+        .filter((item) => item?.name)
+        .map((item) => ({ name: String(item.name), level: item.level || 'BEGINNER' }))
+    : []
   return {
     profile: {
       name: user.nickname || '未命名用户',
@@ -87,6 +148,8 @@ export function toCenterModel(user) {
       studentId: user.student_id || '',
       phone: user.phone || '',
       completeness: user.profile_completeness ?? null,
+      /** 技能随 `GET /users/me` 返回，供「简历资料」技能编辑初始化 */
+      skills,
     },
     quota: {
       label: '剩余额度',
