@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """把原始快照标准化为统一岗位样本。
 
 用法：
@@ -73,7 +72,7 @@ CSV_COLUMNS = [
 
 def _sample_id(source_id: str, job_id: str) -> str:
     """基于来源 + 岗位 ID 生成稳定主键，保证重复运行不漂移。"""
-    raw = f"{source_id}:{job_id}".encode("utf-8")
+    raw = f"{source_id}:{job_id}".encode()
     return hashlib.sha1(raw).hexdigest()[:16]
 
 
@@ -167,7 +166,12 @@ def _normalize_jd(item: dict, source: dict) -> dict:
             cities.append(city)
     primary_city = cities[0] if cities else "未标注"
     text = " ".join(
-        part for part in (_get_text(item.get("workContent")), _get_text(item.get("qualification"))) if part
+        part
+        for part in (
+            _get_text(item.get("workContent")),
+            _get_text(item.get("qualification")),
+        )
+        if part
     )
     education = extract_education(text)
     return {
@@ -280,7 +284,9 @@ def normalize_all() -> dict:
                 "collected_at": record["last_seen_at"],
                 "first_seen_at": record["first_seen_at"],
                 "last_seen_at": record["last_seen_at"],
-                "is_active": 1 if record["last_seen_at"] == latest_by_source.get(record["source_id"]) else 0,
+                "is_active": (
+                    1 if record["last_seen_at"] == latest_by_source.get(record["source_id"]) else 0
+                ),
                 "raw_ref": record["latest_raw_ref"],
             }
         )

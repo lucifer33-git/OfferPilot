@@ -11,12 +11,12 @@ from __future__ import annotations
 import asyncio
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.models  # noqa: F401  注册模型到 Base.metadata
+from alembic import context
 from app.core.config import settings
 from app.db.base import Base
 

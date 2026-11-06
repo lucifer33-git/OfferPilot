@@ -24,9 +24,15 @@ dist/
 
 # --- 本地 SQLite 派生库与 E2E 临时产物 ---
 .e2e/
-# SQLite WAL / SHM 运行时派生文件（仅本地存在，不入库）
+# SQLite WAL / SHM / 回滚日志等运行时派生文件（仅本地存在，不入库）
 *.db-shm
 *.db-wal
+*.db-journal
+
+# --- 测试覆盖率产物 ---
+.coverage
+.coverage.*
+htmlcov/
 
 # --- 运行时日志与本地生成物 ---
 *.log

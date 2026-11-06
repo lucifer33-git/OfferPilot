@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """数据源注册表与合规元数据。
 
 只登记已验证可公开访问、且 robots.txt 未禁止的官方校招站点。
@@ -78,7 +77,10 @@ EXCLUDED_SOURCES: list[dict[str, str]] = [
     {
         "name": "百度校招",
         "url": "https://talent.baidu.com/",
-        "reason": "接口可分页但 pageNum 被服务端忽略，无法完整覆盖；仅首批可采，样本不完整故不纳入统计",
+        "reason": (
+            "接口可分页但 pageNum 被服务端忽略，无法完整覆盖；"
+            "仅首批可采，样本不完整故不纳入统计"
+        ),
         "alternative": "保留接口探测记录，待其分页行为修复后再纳入",
     },
 ]

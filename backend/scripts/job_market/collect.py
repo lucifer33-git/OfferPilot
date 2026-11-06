@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """公开校招岗位采集器。
 
 用法：
@@ -278,14 +277,15 @@ def collect_jd(date_str: str) -> dict:
             continue
         for item in positions:
             key = item["publishId"]
+            plan_ref = {
+                "planId": plan["planId"],
+                "planName": plan["planName"],
+                "planType": plan["planType"],
+            }
             if key in merged:
-                merged[key]["plans"].append(
-                    {"planId": plan["planId"], "planName": plan["planName"], "planType": plan["planType"]}
-                )
+                merged[key]["plans"].append(plan_ref)
                 continue
-            item["plans"] = [
-                {"planId": plan["planId"], "planName": plan["planName"], "planType": plan["planType"]}
-            ]
+            item["plans"] = [plan_ref]
             merged[key] = item
         time.sleep(0.2)
 

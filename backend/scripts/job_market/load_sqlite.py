@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """把标准化样本与聚合统计写入 SQLite（仅使用标准库 sqlite3，不使用 SQLAlchemy）。
 
 用法：
@@ -11,7 +10,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections import Counter
 
 from .common import AGGREGATE_DIR, DATA_DIR, NORMALIZED_DIR, read_json, write_json
 from .sources import SOURCES
@@ -217,7 +215,8 @@ def load_all() -> dict:
             )
             for rank, city in enumerate(row.get("cities") or []):
                 connection.execute(
-                    "INSERT OR IGNORE INTO market_sample_city (sample_id, city, city_rank) VALUES (?, ?, ?)",
+                    "INSERT OR IGNORE INTO market_sample_city "
+                    "(sample_id, city, city_rank) VALUES (?, ?, ?)",
                     (row["sample_id"], city, rank),
                 )
             for skill in row.get("skills") or []:

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0007_study_plans"
@@ -28,7 +29,9 @@ def upgrade() -> None:
         sa.Column("target_job_title", sa.String(length=128), nullable=False, server_default=""),
         sa.Column("horizon_weeks", sa.Integer(), nullable=False, server_default="4"),
         sa.Column("status", sa.String(length=16), nullable=False, server_default="ACTIVE"),
-        sa.Column("generated_by", sa.String(length=32), nullable=False, server_default="rule-based"),
+        sa.Column(
+            "generated_by", sa.String(length=32), nullable=False, server_default="rule-based"
+        ),
         sa.Column("gap_summary", sa.JSON(), nullable=False),
         sa.Column("ai_trace", sa.JSON(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),
