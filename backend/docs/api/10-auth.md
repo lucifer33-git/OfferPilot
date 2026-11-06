@@ -325,6 +325,12 @@ POST /api/v1/auth/logout
 
 超限响应附 `Retry-After`（秒）。
 
+**实现说明（2026-11-06）**：限流与锁定仍是**进程内**实现（默认，不引入额外运行时依赖）。
+为避免内存无界增长，键表设有数量上限（`RATE_LIMIT_MAX_KEYS`，默认 20000）并按
+`RATE_LIMIT_SWEEP_INTERVAL_SECONDS`（默认 60 秒）定期淘汰过期键。多 worker / 多副本部署时
+限额会按进程数放大，应用启动时会检测 `WEB_CONCURRENCY` / `UVICORN_WORKERS` / `GUNICORN_WORKERS`
+并打印明确告警；此场景应改用 Redis 共享计数或网关层限流。
+
 ## 9 安全要求（实现方必须满足）
 
 1. HTTPS 强制；本地除外。
@@ -433,7 +439,7 @@ POST /api/v1/auth/logout
 | # | 偏差 | 原因 / 影响 |
 |---|---|---|
 | 1 | ~~登出不吊销 access 令牌~~ **已在 2026-11-03 修复** | access 与会话绑定（`user_sessions.access_jti`），登出 / 撤销会话后立即失效，无需独立黑名单表；受保护接口上线时一并完成 |
-| 2 | 限流为**进程内内存**实现 | 单实例可用；多实例部署时限额会按实例数放大，需迁 Redis |
+| 2 | 限流为**进程内内存**实现（**2026-11-06 已加有界键表 + TTL 淘汰 + 多 worker 启动告警**） | 单实例可用；多实例部署时限额仍会按实例数放大，需迁 Redis 或网关限流 |
 | 3 | 验证码无真实短信网关 | `APP_ENV=local` 时通过 `debug_code` 回显；生产需接服务商并把 `SMS_DEBUG_MODE=false` |
 | 4 | 建表用 `metadata.create_all` | 尚未接 Alembic；多人协作前必须改为迁移脚本（`alembic` 已在依赖中） |
 | 5 | `users` 表仅含认证所需字段 | 专业/项目/技能等资料字段留给资料模块迭代 |

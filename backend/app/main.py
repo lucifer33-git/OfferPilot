@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
+from app.core.rate_limit import warn_if_multi_process
 from app.db.session import dispose_db, init_db
 from app.routers import (
     ai,
@@ -40,6 +41,8 @@ AUTH_PATH_PREFIX = f"{settings.api_v1_prefix}/auth"
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # 启动期配置自检：生产禁止 SQLite、禁止空 CORS 白名单等，缺失即拒绝启动
     settings.validate_runtime()
+    # 进程内限流器无法跨 worker 共享计数：多 worker 启动时明确告警，避免限额被静默放大
+    warn_if_multi_process()
     # 生产库结构只由 Alembic 管理；本地/测试才允许自动建表
     if settings.app_env != "production":
         await init_db()

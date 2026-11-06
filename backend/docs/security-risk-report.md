@@ -88,7 +88,7 @@ P0，上线前必须完成。与 H3、A1 同属"部署形态相关"，建议同�
 
 ---
 
-### H2 内存限流器无淘汰 + 多 worker 限额放大（待修复）
+### H2 内存限流器无淘汰 + 多 worker 限额放大（已修复 2026-11-06）
 
 **问题是什么**
 
@@ -116,7 +116,14 @@ P0，上线前必须完成。与 H3、A1 同属"部署形态相关"，建议同�
 
 **当前状态**
 
-**待修复**，本批补丁未覆盖。
+**已修复（2026-11-06）**：默认仍为进程内实现，未改变部署依赖。
+- `SlidingWindowLimiter` / `FailureTracker` 改为有界 `OrderedDict`（`RATE_LIMIT_MAX_KEYS`，默认 20000），
+  超限按 LRU 淘汰；
+- 按 `RATE_LIMIT_SWEEP_INTERVAL_SECONDS`（默认 60 秒）定期清理所有已过窗口的键与锁定条目，
+  无需等待该键再次被访问；
+- 启动期检测 `WEB_CONCURRENCY` / `UVICORN_WORKERS` / `GUNICORN_WORKERS`，`>1` 时打印告警，
+  明确提示限额会按进程数放大、需改用 Redis 或网关限流；
+- 测试：`tests/test_rate_limit.py` 覆盖过期淘汰、数量上限与多 worker 告警。
 
 **建议修复方案**
 

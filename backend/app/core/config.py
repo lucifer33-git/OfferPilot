@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     login_ip_limit_per_minute: int = 5
     register_ip_limit_per_hour: int = 3
     verification_ip_limit_per_hour: int = 10
+    # 进程内限流器的内存上限与过期键清理间隔（多 worker 时限额会按进程数放大）
+    rate_limit_max_keys: int = 20000
+    rate_limit_sweep_interval_seconds: int = 60
 
     # 公测注册通道：student_id（学号直注） | sms（手机验证码） | both
     # 默认只开放短信通道（fail-closed）；学号通道必须显式配置才会开启
