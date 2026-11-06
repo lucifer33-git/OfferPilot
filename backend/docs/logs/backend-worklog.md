@@ -190,3 +190,20 @@
   3. 本地 SQLite `alembic upgrade head` 成功；离线导入连续执行两次：第一次 inserted=30/updated=0，第二次 inserted=0/updated=30，`total_in_db=30`。
   4. 真实 GitHub API 在 2026-11-06 可达；快照 `total_count=142780`，按 star 取前 30 条，含真实仓库名/语言/star/描述。
 - **边界**：固定快照的 star/topics 为 2026-11-06 时刻值，非实时；未认证 Search API 限额约 10 次/分钟；未改 `frontend/`，未改岗位采集脚本，未 push。
+
+## 2026-11-06 — 学习资源库 + URL 参考导入（人类指令）
+
+- **产出者**：backend-ai
+- **指令来源**：学习规划页需要参考链接导入；后台必须有自有学习文档；资源不写死，必须保留后台运营；用户角色按 `users.role` 收敛，分类仅计算机类/金融财会类。
+- **新增**：
+  - `app/models/learning.py`、`alembic/versions/0016_learning_resources.py`：`learning_resources`、`learning_resource_audits`，以及 `users.role`（USER/ADMIN，默认 USER；`status` 语义不变）。
+  - `app/learning/{frontmatter,importer,fetch}.py`：front-matter 解析、幂等导入、URL 安全校验/robots/超时/体积/Content-Type/HTML→Markdown 清洗/本地缓存。
+  - `app/services/learning.py`、`app/routers/learning.py`、`app/schemas/learning.py`：公开列表/详情/推荐、URL 参考导入、管理员 CRUD/发布/归档/排序/批量导入/审计。
+  - `app/services/admin.py`、`scripts/grant_admin.py`：配置驱动管理员绑定；未注册不阻断启动。
+  - `data/learning/index.json` + 20 篇自有中文 markdown（计算机类 12 / 金融财会类 8，含并行会话已生成文档）；`scripts/import_learning_resources.py`。
+  - `docs/api/32-learning.md`；`00-conventions.md` 补 `70011–70019`；`README.md` 补契约与进度。
+- **验证**：
+  1. 全量 `pytest -q` → **235 passed**（新增学习资源/管理角色 41 例，含离线 `MockTransport` 抓取桩）。
+  2. `ruff check`（新增/改动文件）→ **All checks passed**。
+  3. 全新 SQLite `alembic upgrade head` 成功；种子脚本首次 `inserted=20`，重复执行 `skipped=20`（幂等、不覆盖后台编辑）。
+- **边界**：未改 `frontend/`（工作区中前端改动为并行会话产物，未纳入本次提交）；未改岗位采集与 AI 脚本；未 push。

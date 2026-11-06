@@ -43,3 +43,6 @@ Thumbs.db
 # --- 技术前沿管线运行时产物（本地缓存/在线快照不入库） ---
 backend/data/tech_frontier/cache/
 backend/data/tech_frontier/snapshots/
+
+# --- 学习资源抓取缓存（运行时产物，不入库） ---
+backend/data/learning/.fetch_cache/
