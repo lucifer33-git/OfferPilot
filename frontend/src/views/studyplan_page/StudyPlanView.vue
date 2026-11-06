@@ -1,19 +1,56 @@
 <template>
   <div class="page">
-    <PageTitle title="学习规划" description="管理学习计划，检索课程、技能与岗位相关资源（本地样本数据）。">
+    <PageTitle
+      title="学习规划"
+      :description="
+        mockMode
+          ? '计划与资源来自本地样本；真实模式将读取 /api/v1/study-plans。'
+          : '按技能差距生成周任务；资源检索接口尚未发布，真实模式暂不展示资源。'
+      "
+    >
       <template #actions>
-        <!-- TODO: 新建计划的字段与流程待确认（§10.4）；操作本身需要登录 -->
-        <el-tooltip content="创建流程待确认（需登录）" placement="top">
-          <el-button type="primary" @click="handleCreate">
-            <Plus :size="16" />
-            新建计划
-          </el-button>
-        </el-tooltip>
+        <el-button type="primary" @click="handleCreate">
+          <Plus :size="16" />
+          新建计划
+        </el-button>
       </template>
     </PageTitle>
 
     <!-- 计划与资源：数据加载、筛选、分页都在内容组件内 -->
-    <StudyPlanContent />
+    <StudyPlanContent ref="contentRef" />
+
+    <el-dialog v-model="dialogVisible" title="新建学习计划" width="520px" append-to-body>
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item label="目标岗位" required>
+          <el-input
+            v-model="form.targetTitle"
+            placeholder="如：数据分析师（岗位选择器待接入）"
+            :maxlength="64"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item label="规划周期">
+          <el-select v-model="form.horizonWeeks" class="studyplan__select">
+            <el-option v-for="week in WEEK_OPTIONS" :key="week" :label="`${week} 周`" :value="week" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="关注方向">
+          <el-checkbox-group v-model="form.focus">
+            <el-checkbox v-for="item in STUDY_FOCUS_OPTIONS" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+
+      <p v-if="errorMessage" class="studyplan__error" role="alert">{{ errorMessage }}</p>
+      <p class="studyplan__hint">创建计划会消耗额度；任务由后端按画像与目标岗位技能差距生成。</p>
+
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">创建计划</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -21,19 +58,85 @@
 /**
  * 学习规划（规划文档 §4.6 P-05，模板 T2）
  * -------------------------------------------------
- * 结构：计划分组卡片 + 资源检索区 + 资源列表。
- * 数据来自 DEV mock；计划与资源的 loading / error / empty 由子组件维护。
+ * 列表与任务走真实接口；创建为 POST /study-plans（201，消耗额度）。
+ * 岗位选择与资源检索接口尚未发布，避免伪造选项。
  */
+import { reactive, ref } from 'vue'
 import { Plus } from 'lucide-vue-next'
 
 import PageTitle from '@/components/common/PageTitle.vue'
-import StudyPlanContent from './components/StudyPlanContent.vue'
+import { isMockMode } from '@/api/market'
+import {
+  STUDY_FOCUS_OPTIONS,
+  createStudyPlan,
+  describeStudyError,
+} from '@/api/studyPlans'
 import { useAuthGuard } from '@/composables/useAuthGuard'
+import StudyPlanContent from './components/StudyPlanContent.vue'
 
+const WEEK_OPTIONS = [2, 4, 6, 8]
+const mockMode = isMockMode()
 const { requireAuth } = useAuthGuard()
 
-/** 新建计划：需要登录；已登录时提示创建流程待确认 */
+const contentRef = ref(null)
+const dialogVisible = ref(false)
+const submitting = ref(false)
+const errorMessage = ref('')
+const form = reactive({ targetTitle: '', horizonWeeks: 4, focus: ['SKILL_GAP'] })
+
 function handleCreate() {
-  requireAuth(() => ElMessage.info('新建计划流程待确认'))
+  requireAuth(() => {
+    if (mockMode) {
+      ElMessage.info('mock 模式未提供学习规划创建接口，请切换真实模式')
+      return
+    }
+    Object.assign(form, { targetTitle: '', horizonWeeks: 4, focus: ['SKILL_GAP'] })
+    errorMessage.value = ''
+    dialogVisible.value = true
+  })
+}
+
+async function handleSubmit() {
+  if (submitting.value) return
+  errorMessage.value = ''
+  if (!form.targetTitle.trim()) {
+    errorMessage.value = '请填写目标岗位'
+    return
+  }
+
+  submitting.value = true
+  try {
+    await createStudyPlan({
+      target_job_title: form.targetTitle.trim(),
+      horizon_weeks: form.horizonWeeks,
+      focus: form.focus,
+    })
+    dialogVisible.value = false
+    ElMessage.success('学习计划已创建')
+    contentRef.value?.reload()
+  } catch (error) {
+    errorMessage.value = describeStudyError(error)
+  } finally {
+    submitting.value = false
+  }
 }
 </script>
+
+<style scoped>
+.studyplan__select {
+  width: 200px;
+}
+
+.studyplan__error {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-danger);
+}
+
+.studyplan__hint {
+  margin-top: var(--space-1);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-label-tertiary);
+}
+</style>

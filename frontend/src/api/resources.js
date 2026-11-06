@@ -55,16 +55,12 @@ export async function getDashboardDetail(id) {
   return normalizeJobDetail(data?.job)
 }
 
-export const getStudyPlans = (params) => request('/study-plan/plans', { params })
+/** 学习资源检索仅 mock 提供；真实接口未发布，页面在真实模式不渲染该区块 */
 export const getStudyResources = (params) => request('/study-plan/resources', { params })
 export const getStudyDetail = (id) => request(`/study-plan/${id}`)
 
 export const getPosts = (params) => request('/community/posts', { params })
 export const getPostDetail = (id) => request(`/community/posts/${id}`)
-
-export const getReports = (params) => request('/job-reports', { params })
-export const getReportTasks = (params) => request('/job-reports/tasks', { params })
-export const getReportDetail = (id) => request(`/job-reports/${id}`)
 
 /**
  * 简历预览样本：mock 模式用 fixtures；
@@ -85,11 +81,6 @@ export async function getUserCenter() {
   if (isMockMode()) return request('/user-center')
   return toCenterModel(await getMyProfile())
 }
-
-export const getConversations = () => request('/messages/conversations')
-export const getConversation = (id) => request(`/messages/conversations/${id}`)
-export const sendMessage = (id, content) =>
-  request(`/messages/conversations/${id}/messages`, { method: 'POST', body: { content } })
 
 export const getAiConfig = () => request('/ai/config')
 export const saveAiConfig = (config) =>

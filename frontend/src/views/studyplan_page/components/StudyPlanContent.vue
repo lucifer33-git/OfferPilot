@@ -4,7 +4,7 @@
     <section class="studyplan-content__section">
       <SectionHeader
         title="我的学习计划"
-        description="共 {{ plansTotal }} 个计划，按进度跟踪；点击进入计划详情。"
+        description="共 {{ plansTotal }} 个计划，按进度跟踪；点击卡片在原地查看任务。"
       />
 
       <div v-if="plansLoading" class="surface-card studyplan-content__state">
@@ -22,7 +22,7 @@
       <div v-else-if="!plans.length" class="surface-card studyplan-content__state">
         <EmptyState
           title="还没有学习计划"
-          description="当前为空态场景；切换「正常」后可看到 10 个样本计划。"
+          description="在「求职报告」确认技能差距后，用右上角「新建计划」生成周任务。"
           :icon="ListChecks"
         />
       </div>
@@ -30,9 +30,11 @@
       <template v-else>
         <ul class="studyplan-content__plans">
           <li v-for="plan in plans" :key="plan.id">
-            <RouterLink
+            <button
+              type="button"
               class="surface-card studyplan-content__plan"
-              :to="{ name: 'study-plan-detail', params: { id: plan.id } }"
+              :class="{ 'is-active': selectedPlanId === plan.id }"
+              @click="selectPlan(plan.id)"
             >
               <div class="studyplan-content__plan-head">
                 <p class="studyplan-content__plan-title">{{ plan.title }}</p>
@@ -46,12 +48,20 @@
                 class="studyplan-content__progress"
               />
               <div class="studyplan-content__plan-foot">
-                <span>任务 {{ plan.tasksDone }}/{{ plan.tasksTotal }}</span>
-                <span>截止 {{ plan.dueDate }}</span>
+                <span v-if="plan.tasksTotal !== null">任务 {{ plan.tasksDone }}/{{ plan.tasksTotal }}</span>
+                <span v-else>任务明细见下方</span>
+                <span>{{ plan.footNote }}</span>
               </div>
-            </RouterLink>
+            </button>
           </li>
         </ul>
+
+        <!-- 计划详情：原地展开，避免真实模式下把计划 id 传给岗位详情路由 -->
+        <StudyPlanDetailPanel
+          v-if="selectedPlanId"
+          :plan-id="selectedPlanId"
+          @updated="loadPlans"
+        />
 
         <div class="studyplan-content__pagination">
           <span class="studyplan-content__count">共 {{ plansTotal }} 条</span>
@@ -68,8 +78,11 @@
       </template>
     </section>
 
-    <!-- 学习资源（独立组件，自管筛选与分页） -->
-    <StudyResourceList />
+    <!-- 学习资源：后端检索接口尚未发布，真实模式不展示资源样本 -->
+    <StudyResourceList v-if="mockMode" />
+    <p v-else class="studyplan-content__note">
+      学习资源检索接口尚未发布；真实模式暂不展示资源列表，计划与任务已走真实接口。
+    </p>
   </div>
 </template>
 
@@ -77,22 +90,26 @@
 /**
  * 学习规划内容区
  * -------------------------------------------------
- * - 计划列表：分页 + 进度条，点击进入学习详情；
- * - 资源列表交由 StudyResourceList 渲染，各自维护四态。
+ * - 计划列表：GET /api/v1/study-plans（分页 + 进度条）；
+ * - 点击卡片原地展开任务（GET /study-plans/{id} + PATCH 任务状态）；
+ * - 资源检索接口未发布，仅 mock 模式展示样本。
  */
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import { ListChecks } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { getStudyPlans } from '@/api/resources'
+import { isMockMode } from '@/api/market'
+import { getStudyPlans } from '@/api/studyPlans'
 import { useAsyncData } from '@/composables/useAsyncData'
+import StudyPlanDetailPanel from './StudyPlanDetailPanel.vue'
 import StudyResourceList from './StudyResourceList.vue'
 
 const PLAN_PAGE_SIZE = 5
+const mockMode = isMockMode()
 
 const planPage = ref(1)
+const selectedPlanId = ref('')
 const { data, loading: plansLoading, error: plansError, load } = useAsyncData(
   (params) => getStudyPlans(params),
   null,
@@ -106,10 +123,18 @@ function loadPlans() {
 
 function handlePlanPage(page) {
   planPage.value = page
+  selectedPlanId.value = ''
   loadPlans()
 }
 
+/** 再次点击同一张卡片收起详情 */
+function selectPlan(id) {
+  selectedPlanId.value = selectedPlanId.value === id ? '' : id
+}
+
 onMounted(loadPlans)
+
+defineExpose({ reload: loadPlans })
 </script>
 
 <style scoped>
@@ -143,7 +168,27 @@ onMounted(loadPlans)
   flex-direction: column;
   gap: 6px;
   padding: var(--space-3);
+  width: 100%;
+  border: 1px solid var(--color-separator);
   color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.studyplan-content__plan:hover,
+.studyplan-content__plan.is-active {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-1);
+}
+
+.studyplan-content__note {
+  padding: var(--space-3);
+  border: 1px dashed var(--color-separator);
+  border-radius: var(--radius-card);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-label-tertiary);
 }
 
 .studyplan-content__plan-head {
