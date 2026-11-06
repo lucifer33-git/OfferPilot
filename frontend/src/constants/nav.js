@@ -21,7 +21,7 @@ export const NAV_GROUPS = [
     title: '工作台',
     items: [
       { routeName: 'home', label: '首页', icon: House },
-      { routeName: 'dashboard', label: '数据看板', icon: LayoutDashboard },
+      { routeName: 'dashboard', label: '数据仪表盘', icon: LayoutDashboard },
       { routeName: 'study-plan', label: '学习规划', icon: GraduationCap },
       { routeName: 'job-report', label: '求职报告', icon: Briefcase },
       { routeName: 'resume-layout', label: '简历排版', icon: FileText },

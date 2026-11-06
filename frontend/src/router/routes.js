@@ -7,6 +7,7 @@
  * - meta.requiresAuth 表示「该页面的操作需要登录」，不再用于路由拦截；
  *   访客可以浏览全部页面，动作鉴权由 useAuthGuard 与请求层负责。
  * - 旧版 /manager/* 路径用 redirect 保留，避免已有链接断链。
+ * - 岗位详情已下线（产品只做聚合统计）：旧详情链接统一重定向，不返回 404。
  */
 
 export const routes = [
@@ -41,15 +42,12 @@ export const routes = [
         path: 'dashboard',
         name: 'dashboard',
         component: () => import('@/views/dashboard_page/DashboardView.vue'),
-        meta: { title: '数据看板', requiresAuth: true },
+        meta: { title: '数据仪表盘', requiresAuth: true },
       },
       {
-        // 数据详情：props:true 让组件通过 props 接收 id
+        // 岗位详情已下线：旧链接重定向到仪表盘，避免 404
         path: 'dashboard/detail/:id',
-        name: 'dashboard-detail',
-        component: () => import('@/views/dashboard_page/components/DetailView.vue'),
-        props: true,
-        meta: { title: '数据详情', requiresAuth: true },
+        redirect: '/dashboard',
       },
       {
         path: 'study-plan',
@@ -58,12 +56,9 @@ export const routes = [
         meta: { title: '学习规划', requiresAuth: true },
       },
       {
-        // 学习详情复用数据详情模板（规划文档 §6.2）
+        // 学习详情页已下线（岗位详情组件不再提供），旧链接回到学习规划
         path: 'study-plan/detail/:id',
-        name: 'study-plan-detail',
-        component: () => import('@/views/dashboard_page/components/DetailView.vue'),
-        props: (route) => ({ id: route.params.id, from: 'study-plan' }),
-        meta: { title: '学习详情', requiresAuth: true },
+        redirect: '/study-plan',
       },
       {
         path: 'community',

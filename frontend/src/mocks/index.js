@@ -13,7 +13,6 @@
 import aiConfigFixture from './fixtures/ai-config.json'
 import communityFixture from './fixtures/community.json'
 import dashboardFixture from './fixtures/dashboard.json'
-import homeFixture from './fixtures/home.json'
 import messagesFixture from './fixtures/messages.json'
 import reportsFixture from './fixtures/job-reports.json'
 import resumeFixture from './fixtures/resume.json'
@@ -348,20 +347,6 @@ function emptyPage() {
   return { list: [], page: 1, pageSize: 5, total: 0 }
 }
 
-function filterDashboard(url) {
-  const category = url.searchParams.get('category') || '全部'
-  const keyword = (url.searchParams.get('keyword') || '').trim().toLowerCase()
-  const tag = url.searchParams.get('tag') || ''
-
-  return dashboardFixture.records.filter((item) => {
-    if (category !== '全部' && item.category !== category) return false
-    if (tag && tag !== '全部' && !item.tags.includes(tag)) return false
-    if (!keyword) return true
-    const haystack = [item.title, item.company, item.summary, ...item.tags].join(' ').toLowerCase()
-    return haystack.includes(keyword)
-  })
-}
-
 function filterResources(url) {
   const type = url.searchParams.get('type') || '全部'
   const keyword = (url.searchParams.get('keyword') || '').trim().toLowerCase()
@@ -372,27 +357,6 @@ function filterResources(url) {
   })
 }
 
-/** 学习详情：资源优先；计划则拼一份可读的占位详情 */
-function studyDetail(id) {
-  const resource = studyFixture.resources.find((item) => item.id === id)
-  if (resource) return resource
-  const plan = studyFixture.plans.find((item) => item.id === id)
-  if (!plan) return null
-  return {
-    ...plan,
-    detail: {
-      outline: [`目标：${plan.goal}`, `进度：${plan.tasksDone}/${plan.tasksTotal}`, `截止：${plan.dueDate}`],
-      documents: [],
-      practice: {
-        title: '推进本周任务',
-        duration: '按计划执行',
-        outcome: plan.goal,
-        steps: ['查看本周任务清单', '完成后回到计划勾选', '记录实际投入时间'],
-      },
-    },
-  }
-}
-
 function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
   const path = url.pathname
   const empty = scenario === 'empty'
@@ -401,51 +365,17 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     return registerByStudentId(body)
   }
 
-  if (path === '/api/v1/home') {
-    return {
-      code: 0,
-      message: 'ok',
-      data: empty
-        ? { notice: '当前为空态场景，暂无推荐数据。', stats: [], recommendedJobs: [] }
-        : homeFixture,
-    }
-  }
-
   if (path === '/api/v1/dashboard') {
-    const list = empty ? [] : filterDashboard(url)
-    const page = empty ? { ...emptyPage() } : paginate(list, url)
     return {
       code: 0,
       message: 'ok',
       data: {
-        ...page,
-        // 与真实 /dashboard 保持同结构：统计指标 + 采集口径
+        // 与真实 /dashboard 保持同结构：统计指标 + 聚合分布 + 采集口径
         metrics: empty ? null : dashboardFixture.metrics,
         market_meta: empty ? null : dashboardFixture.market_meta,
         breakdowns: empty ? null : dashboardFixture.breakdowns,
-        // 首页推荐岗位：mock 用样本记录转成后端字段形状，保持与真实接口一致的归一化路径
-        recommended_jobs: empty
-          ? []
-          : dashboardFixture.records.slice(0, 4).map((record) => ({
-              id: record.id,
-              title: record.title,
-              company_name: record.company,
-              city: record.location,
-              salary_min: 0,
-              salary_max: 0,
-              skills: (record.tags || []).map((name) => ({ name })),
-              description: record.summary,
-              published_at: record.updatedAt,
-            })),
-        source: empty ? null : dashboardFixture.source,
       },
     }
-  }
-
-  if (path.startsWith('/api/v1/dashboard/')) {
-    const id = path.split('/').pop()
-    const record = empty ? null : dashboardFixture.records.find((item) => item.id === id)
-    return { code: 0, message: record ? 'ok' : '未找到该条数据', data: record || null }
   }
 
   if (path === '/api/v1/study-plan/plans') {
@@ -456,12 +386,6 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
   if (path === '/api/v1/study-plan/resources') {
     const list = empty ? [] : filterResources(url)
     return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
-  }
-
-  if (path.startsWith('/api/v1/study-plan/')) {
-    const id = path.split('/').pop()
-    const detail = empty ? null : studyDetail(id)
-    return { code: 0, message: detail ? 'ok' : '未找到该条数据', data: detail }
   }
 
   if (path === '/api/v1/community/posts') {

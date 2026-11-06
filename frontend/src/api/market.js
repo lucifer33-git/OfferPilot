@@ -1,8 +1,8 @@
 /**
  * 岗位市场数据适配层
  * -------------------------------------------------
- * 后端 `GET /api/v1/dashboard` 与 `GET /api/v1/jobs` 的字段与页面展示模型不同，
- * 统一在这里归一化，避免页面直接依赖接口细节。
+ * 后端 `GET /api/v1/dashboard` 的字段与仪表盘展示模型不同，统一在这里归一化，
+ * 避免页面直接依赖接口细节。产品不展示单条岗位，因此不再保留岗位列表/详情映射。
  *
  * 口径要求：
  * - 样本来源必须来自 `market_meta`，不写死日期/数量；
@@ -10,7 +10,7 @@
  * - `market_meta` 缺失时返回 null，由页面显示「数据来源待更新」。
  */
 
-/** DEV 且未显式关闭 mock 时，走 fixtures；真实模式走 /jobs。 */
+/** DEV 且未显式关闭 mock 时，走 fixtures；真实模式请求后端接口。 */
 export function isMockMode() {
   return Boolean(import.meta.env.DEV) && import.meta.env.VITE_USE_MOCK !== 'false'
 }
@@ -178,100 +178,5 @@ export function normalizeMetrics(metrics) {
         ? metrics.average_salary
         : null,
     sampleSize: isFiniteNumber(metrics.sample_size) ? metrics.sample_size : null,
-  }
-}
-
-/** 真实岗位 → 看板记录视图模型 */
-export function normalizeJob(job = {}) {
-  // 后端 salary_min/salary_max 为必填整数；数据源未公开薪资时多为 0，
-  // 因此 <=0 一律按「来源未公开」处理，不展示 0–0 元/月。
-  const hasSalary =
-    isFiniteNumber(job.salary_min) &&
-    isFiniteNumber(job.salary_max) &&
-    job.salary_min > 0 &&
-    job.salary_max > 0
-  const skills = Array.isArray(job.skills) ? job.skills : []
-  return {
-    id: job.id,
-    category: '岗位',
-    title: job.title || '未命名岗位',
-    company: job.company_name || '',
-    location: job.city || '未标注',
-    salary: hasSalary ? `${job.salary_min}–${job.salary_max} 元/月` : '来源未公开',
-    tags: skills
-      .map((skill) => skill?.name)
-      .filter(Boolean)
-      .slice(0, 3),
-    summary: job.description || job.requirements || '岗位原文未采集，详见结构化要求',
-    updatedAt: formatDate(job.published_at || job.updated_at),
-    heat: null,
-  }
-}
-
-/** 学历要求展示名（后端枚举 → 中文） */
-const EDUCATION_LABELS = {
-  ASSOCIATE: '专科',
-  BACHELOR: '本科',
-  MASTER: '硕士',
-  DOCTOR: '博士',
-  UNLIMITED: '不限',
-}
-
-/** 技能要求等级展示名 */
-const SKILL_LEVEL_LABELS = {
-  BEGINNER: '了解',
-  INTERMEDIATE: '熟练',
-  ADVANCED: '精通',
-  EXPERT: '专家',
-}
-
-function skillLevelLabel(level) {
-  return SKILL_LEVEL_LABELS[String(level || '').toUpperCase()] || ''
-}
-
-/**
- * 真实岗位详情 → 详情页视图模型
- * -------------------------------------------------
- * CSV 导入的 description / requirements 可能为空串：
- * 此时页面必须展示结构化字段（学历、专业、技能、招聘人数），
- * 并明确标注「岗位原文未采集」，不能留大片空白或写「敬请期待」。
- * 若后端后续补齐原文（非空），直接按原文渲染。
- */
-export function normalizeJobDetail(job = {}) {
-  const base = normalizeJob(job)
-  const company = job.company || {}
-
-  return {
-    ...base,
-    company: job.company_name || company.name || '',
-    summary: '',
-    detail: {
-      intro: '',
-      longText: '',
-      responsibilities: [],
-      requirements: [],
-      documents: [],
-      practice: null,
-    },
-    job: {
-      company: job.company_name || company.name || '',
-      companyDescription: company.description || '',
-      industryName: job.industry_name || company.industry_name || '',
-      city: job.city || '',
-      educationRequired: job.education_required || '',
-      educationLabel: EDUCATION_LABELS[job.education_required] || '',
-      majors: Array.isArray(job.majors) ? job.majors : [],
-      skills: Array.isArray(job.skills)
-        ? job.skills.map((skill) => ({
-            name: skill?.name || skill?.code || '',
-            level: skillLevelLabel(skill?.required_level),
-          }))
-        : [],
-      headcount: isFiniteNumber(job.headcount) ? job.headcount : null,
-      description: job.description || '',
-      requirements: job.requirements || '',
-      publishedAt: formatDate(job.published_at),
-      source: job.source || '',
-    },
   }
 }

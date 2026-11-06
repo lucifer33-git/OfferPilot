@@ -99,19 +99,7 @@ function buildSections(report) {
     })
   }
 
-  const jobs = content.recommended_jobs || []
-  if (jobs.length) {
-    sections.push({
-      title: '推荐岗位',
-      content: jobs
-        .map(
-          (item) =>
-            `${item.title} · ${item.company_name || '公司未公开'} · ${item.city || '城市未公开'}` +
-            `${item.match_reason ? ` — ${item.match_reason}` : ''}`,
-        )
-        .join('\n'),
-    })
-  }
+  // 产品不展示单条岗位与公司名：recommended_jobs 仅保留在后端报告内容中，不在界面渲染
 
   const plan = content.action_plan || []
   if (plan.length) {

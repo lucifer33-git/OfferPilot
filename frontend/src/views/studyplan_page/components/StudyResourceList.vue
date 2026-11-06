@@ -35,10 +35,7 @@
     <template v-else>
       <ul class="resource-list__items">
         <li v-for="item in resources" :key="item.id">
-          <RouterLink
-            class="surface-card resource-list__item"
-            :to="{ name: 'study-plan-detail', params: { id: item.id } }"
-          >
+          <article class="surface-card resource-list__item">
             <span class="resource-list__type">{{ item.type }}</span>
             <p class="resource-list__title">{{ item.title }}</p>
             <p class="resource-list__meta">
@@ -48,7 +45,7 @@
             <span class="resource-list__tags">
               <span v-for="tag in item.tags" :key="tag" class="resource-list__tag">{{ tag }}</span>
             </span>
-          </RouterLink>
+          </article>
         </li>
       </ul>
 
@@ -75,7 +72,6 @@
  * 类型/关键词筛选 + 分页；维护独立的 loading / error / empty 状态。
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
 import { BookOpen, Search } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'

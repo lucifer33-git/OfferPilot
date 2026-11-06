@@ -1,7 +1,10 @@
 <template>
   <!-- 多维分布：维度缺失或该维度无数据时整块隐藏，不留空壳 -->
-  <section v-if="modules.length" class="breakdowns" aria-label="岗位多维分布">
-    <SectionHeader title="岗位分布" :description="denominatorText" />
+  <section v-if="modules.length" class="breakdowns" aria-label="岗位市场分布">
+    <SectionHeader
+      title="岗位市场分布"
+      :description="denominatorText"
+    />
 
     <div class="breakdowns__grid">
       <article
@@ -33,6 +36,11 @@
             <p class="breakdowns__salary">{{ salaryText(item) }}</p>
           </li>
         </ul>
+
+        <!-- TODO(api): 后端 breakdowns.skill 未提供要求等级（熟练/掌握/了解）拆分，暂不渲染等级条 -->
+        <p v-if="module.key === 'skill'" class="breakdowns__todo">
+          要求等级（熟练 / 掌握 / 了解）拆分待后端接口补充。
+        </p>
       </article>
     </div>
   </section>
@@ -59,11 +67,11 @@ const props = defineProps({
 
 /** 展示顺序与标题；skill 只取前 10（接口最多返回 30） */
 const MODULES = [
-  { key: 'job_type', title: '岗位类型占比' },
-  { key: 'identity', title: '实习 / 应届占比' },
-  { key: 'education', title: '学历要求分布' },
-  { key: 'major', title: '专业要求分布' },
-  { key: 'skill', title: '技能要求 Top 10', limit: 10 },
+  { key: 'job_type', title: '岗位类型分布' },
+  { key: 'identity', title: '目标人群：实习 / 应届 / 社招' },
+  { key: 'education', title: '学历分布' },
+  { key: 'major', title: '专业分布' },
+  { key: 'skill', title: '技能需求 Top 10', limit: 10 },
 ]
 
 /** 后端声明当前快照可用维度（小写）；缺失时视为无可用维度，隐藏所有模块 */
@@ -221,6 +229,13 @@ function salaryText(item) {
   line-height: 16px;
   color: var(--color-label-tertiary);
   overflow-wrap: anywhere;
+}
+
+.breakdowns__todo {
+  margin-top: var(--space-1);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-label-tertiary);
 }
 
 @media (max-width: 991px) {

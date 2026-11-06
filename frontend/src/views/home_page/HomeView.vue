@@ -2,29 +2,29 @@
   <div class="page home">
     <!-- Hero：Display 大字 + 简短说明 + 主 CTA -->
     <section class="home__hero">
-      <p class="home__eyebrow">OfferPilot · 求职工作台</p>
-      <h1 class="text-display home__title">把求职准备，放进一套清晰的工作流。</h1>
+      <p class="home__eyebrow">OfferPilot · 学习与求职辅助</p>
+      <h1 class="text-display home__title">看懂能力缺口，再安排学习与准备。</h1>
       <p class="home__lead">
-        数据看板、学习规划、求职报告与简历排版在同一个工作台里衔接，减少在多个工具之间来回切换。
+        我们把公开岗位数据聚合成技能需求与目标人群分布，帮助你判断该学什么、补什么；平台不展示具体岗位，也不提供投递。
       </p>
       <div class="home__actions">
         <el-button type="primary" round @click="router.push({ name: 'dashboard' })">
-          进入数据看板
+          进入数据仪表盘
         </el-button>
         <el-button text @click="router.push({ name: 'study-plan' })">查看学习规划</el-button>
       </div>
       <!-- 诚实标注数据口径：样本仅覆盖两家公司，来源条给出具体范围 -->
-      <p class="home__note">岗位统计来自公开岗位样本，样本范围与统计口径见下方来源说明。</p>
+      <p class="home__note">数据来自公开岗位样本，仅做聚合统计；样本范围与统计口径见下方来源说明。</p>
     </section>
 
-    <!-- 数据概览与推荐岗位：loading / error / empty / normal 四态 -->
+    <!-- 数据概览与技能缺口：loading / error / empty / normal 四态 -->
     <HomeHighlights />
 
     <!-- 功能区：4 个入口卡片（Grid） -->
     <section class="home__section">
       <SectionHeader
         title="核心功能"
-        description="按 README 的功能结构摆出入口，具体业务规则待确认。"
+        description="围绕能力诊断、学习规划与求职准备的四项能力。"
       />
       <div class="card-grid">
         <RouterLink
@@ -52,7 +52,7 @@
       <div class="surface-card home__editorial-body">
         <p>
           OfferPilot
-          面向求职准备过程，把分散在岗位检索、学习计划、报告生成与简历排版中的动作组织成连续流程。
+          面向求职准备过程，把分散在能力诊断、学习计划、报告生成与简历排版中的动作组织成连续流程。
         </p>
         <!-- TODO(content): 平台介绍、适用场景与使用说明待补充，避免编造业务承诺 -->
         <p class="home__todo">平台介绍正文与截图素材待补充（TODO）。</p>
@@ -96,20 +96,20 @@ const router = useRouter()
 const FEATURES = [
   {
     routeName: 'dashboard',
-    title: '数据看板',
-    description: '浏览岗位、技能与热门数据，进入详情查看文档与实践内容。',
+    title: '数据仪表盘',
+    description: '查看岗位类型、技能需求与目标人群分布，全部为聚合统计。',
     icon: LayoutDashboard,
   },
   {
     routeName: 'study-plan',
     title: '学习规划',
-    description: '管理学习计划，检索课程、技能与岗位相关资源。',
+    description: '按技能缺口制定学习计划，管理任务与进度。',
     icon: GraduationCap,
   },
   {
     routeName: 'job-report',
     title: '求职报告',
-    description: '上传资料生成岗位匹配报告，并查看或导出结果。',
+    description: '按目标方向生成能力匹配报告，查看差距与行动建议。',
     icon: Briefcase,
   },
   {
