@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { submitJoinApplication } from '@/api/joinUs'
+import { normalizeRegistrationStatus } from '@/api/registrationStatus'
 import { installMockFetch } from '@/mocks/index'
 
 let uninstall = () => {}
@@ -46,10 +47,13 @@ describe('加入我们：申请提交（mock 适配层）', () => {
 })
 
 describe('公测注册：邀请码与名额', () => {
-  it('公测配置返回 1000 名额上限', async () => {
-    const response = await fetch('/api/v1/auth/public-beta')
+  it('报名状态接口返回真实名额字段', async () => {
+    const response = await fetch('/api/v1/auth/registration-status')
     const payload = await response.json()
-    expect(payload.data.quota.total).toBe(1000)
+    expect(payload.data.seat_limit).toBe(1000)
+    expect(payload.data.registered_users).toBe(812)
+    expect(payload.data.seats_remaining).toBe(188)
+    expect(payload.data.registration_open).toBe(true)
   })
 
   it('缺少邀请码返回 10001，而不是账号或密码错误', async () => {
@@ -73,5 +77,52 @@ describe('公测注册：邀请码与名额', () => {
     })
     expect(payload.code).toBe(30011)
     expect(payload.message).toContain('名额已满')
+  })
+})
+
+describe('报名状态归一化', () => {
+  const base = {
+    registration_open: true,
+    seat_limit: 1000,
+    registered_users: 812,
+    seats_remaining: 188,
+    invite_code_required: true,
+  }
+
+  it('正常情况保留真实剩余名额与已报名人数', () => {
+    expect(normalizeRegistrationStatus(base)).toEqual({
+      registrationOpen: true,
+      inviteCodeRequired: true,
+      seatLimit: 1000,
+      registeredUsers: 812,
+      seatsRemaining: 188,
+      unlimited: false,
+    })
+  })
+
+  it('seat_limit = 0 视为不限量，seats_remaining 为 null', () => {
+    const status = normalizeRegistrationStatus({ ...base, seat_limit: 0, seats_remaining: null })
+    expect(status.unlimited).toBe(true)
+    expect(status.seatsRemaining).toBeNull()
+  })
+
+  it('registration_open = false 标记为暂未开放', () => {
+    expect(normalizeRegistrationStatus({ ...base, registration_open: false }).registrationOpen).toBe(
+      false,
+    )
+  })
+
+  it('seats_remaining = 0 保留满额状态', () => {
+    expect(normalizeRegistrationStatus({ ...base, seats_remaining: 0 }).seatsRemaining).toBe(0)
+  })
+
+  it('seats_remaining 为 null 时按上限与已报名人数推算，不误判满额', () => {
+    const status = normalizeRegistrationStatus({ ...base, seats_remaining: null })
+    expect(status.seatsRemaining).toBe(188)
+  })
+
+  it('关键字段缺失返回 null，页面回落占位说明', () => {
+    expect(normalizeRegistrationStatus({ registered_users: 812 })).toBeNull()
+    expect(normalizeRegistrationStatus(null)).toBeNull()
   })
 })

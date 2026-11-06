@@ -431,15 +431,26 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     return registerByStudentId(body)
   }
 
-  // 公测配置：名额进度；本轮上限 1000；空态返回 quota=null，前端不编造数字
-  if (path === '/api/v1/auth/public-beta' && method === 'GET') {
+  // 报名状态：真实剩余名额与开放状态；empty 场景演示「不限量」（seat_limit = 0）
+  if (path === '/api/v1/auth/registration-status' && method === 'GET') {
     return {
       code: 0,
       message: 'ok',
-      data: {
-        invite_required: true,
-        quota: empty ? null : { total: 1000, used: 812, remaining: 188 },
-      },
+      data: empty
+        ? {
+            registration_open: true,
+            seat_limit: 0,
+            registered_users: 12,
+            seats_remaining: null,
+            invite_code_required: true,
+          }
+        : {
+            registration_open: true,
+            seat_limit: 1000,
+            registered_users: 812,
+            seats_remaining: 188,
+            invite_code_required: true,
+          },
     }
   }
 

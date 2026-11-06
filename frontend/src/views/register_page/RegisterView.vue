@@ -9,12 +9,16 @@
           公测期间凭上海财经大学学号直接注册，无需短信验证码。注册成功后将自动登录。
         </p>
         <div class="register__quota" aria-live="polite">
-          <p v-if="quota">
-            剩余名额 {{ quota.remaining }} / {{ quota.total }}（已报名 {{ quota.used }} 人）
+          <p v-if="status?.unlimited">本轮名额不限量</p>
+          <p v-else-if="status">
+            剩余名额 {{ status.seatsRemaining }} / {{ status.seatLimit }}（已报名 {{ status.registeredUsers }} 人）
           </p>
-          <p v-else>本轮名额上限 {{ DEFAULT_QUOTA_TOTAL }}（实时剩余名额暂不可用）</p>
-          <p v-if="quotaFull" class="register__quota-full" role="alert">
-            名额已满：本轮 {{ quota.total }} 个名额已全部用完，请留意后续开放通知。
+          <p v-else>本轮名额上限 {{ DEFAULT_SEAT_LIMIT }}（实时剩余名额暂不可用）</p>
+          <p v-if="seatsFull" class="register__quota-full" role="alert">
+            名额已满：本轮 {{ status.seatLimit }} 个名额已全部用完，请留意后续开放通知。
+          </p>
+          <p v-if="registrationClosed" class="register__quota-closed" role="alert">
+            暂未开放：公测注册尚未开放，请留意后续通知。
           </p>
         </div>
       </header>
@@ -24,6 +28,7 @@
         :model="form"
         :rules="rules"
         label-position="top"
+        :disabled="registrationClosed"
         @submit.prevent="handleSubmit"
       >
         <el-form-item label="学号" prop="studentId" :error="studentIdError">
@@ -93,6 +98,7 @@
           round
           native-type="submit"
           :loading="submitting"
+          :disabled="registrationClosed"
         >
           注册并登录
         </el-button>
@@ -118,7 +124,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { registerWithStudentId } from '@/api/auth'
-import { DEFAULT_QUOTA_TOTAL, getPublicBetaInfo } from '@/api/publicBeta'
+import { DEFAULT_SEAT_LIMIT, getRegistrationStatus } from '@/api/registrationStatus'
 import { setSession } from '@/composables/useAuth'
 import {
   NICKNAME_MAX_LENGTH,
@@ -147,21 +153,23 @@ const form = reactive({
   agreeTerms: false,
 })
 
-/** 公测名额来自 `/auth/public-beta`；邀请码本次公测固定必填 */
-const quota = ref(null)
-const quotaFull = computed(() => Boolean(quota.value && quota.value.remaining <= 0))
+/** 报名状态来自 `/auth/registration-status`；邀请码本次公测固定必填 */
+const status = ref(null)
+const registrationClosed = computed(() => Boolean(status.value && !status.value.registrationOpen))
+const seatsFull = computed(
+  () => Boolean(status.value && !status.value.unlimited && status.value.seatsRemaining === 0),
+)
 
-async function loadBetaInfo() {
+async function loadRegistrationStatus() {
   try {
-    const info = await getPublicBetaInfo()
-    quota.value = info.quota
+    status.value = await getRegistrationStatus()
   } catch {
-    // 配置接口失败不阻塞注册，名额区块展示上限与「暂不可用」
-    quota.value = null
+    // 接口失败不阻塞注册：名额区块回落「实时剩余名额暂不可用」
+    status.value = null
   }
 }
 
-onMounted(loadBetaInfo)
+onMounted(loadRegistrationStatus)
 
 /** 学号：4 位年份 + 6 位编号，共 10 位；即时校验，不在输入过程中报红 */
 const studentIdTouched = ref(false)
@@ -249,7 +257,7 @@ const loginTarget = {
 }
 
 async function handleSubmit() {
-  if (submitting.value) return
+  if (submitting.value || registrationClosed.value) return
   errorMessage.value = ''
 
   // 学号采用即时校验：未填 / 格式不对时由字段本身提示，不再叠加顶部错误
@@ -358,6 +366,11 @@ async function handleSubmit() {
 
 .register__quota-full {
   color: var(--color-danger);
+  font-weight: 600;
+}
+
+.register__quota-closed {
+  color: var(--color-label-secondary);
   font-weight: 600;
 }
 
