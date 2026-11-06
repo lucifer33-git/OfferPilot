@@ -72,6 +72,15 @@ class DimensionScore(StrictModel):
     comment: str = Field(min_length=1, max_length=200)
 
 
+class ModerationVerdict(StrictModel):
+    """社区内容审核结论：allow / flag / block。"""
+
+    decision: Literal["allow", "flag", "block"]
+    reason_code: str = Field(default="OK", max_length=32)
+    reason: str = Field(default="", max_length=200)
+    categories: list[str] = Field(default_factory=list, max_length=6)
+
+
 class SkillGap(StrictModel):
     skill_name: str = Field(min_length=1, max_length=64)
     required_level: Level
@@ -156,6 +165,7 @@ __all__ = [
     "LearningPlanDraft",
     "LearningResource",
     "LearningTask",
+    "ModerationVerdict",
     "ProfileFacts",
     "ReportDraft",
     "ResourceFacts",

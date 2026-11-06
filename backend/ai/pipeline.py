@@ -34,6 +34,9 @@ from .prompts import (
     LEARNING_PARSER,
     LEARNING_PROMPT,
     LEARNING_PROMPT_VERSION,
+    MODERATION_PARSER,
+    MODERATION_PROMPT,
+    MODERATION_PROMPT_VERSION,
     REPORT_PARSER,
     REPORT_PROMPT,
     REPORT_PROMPT_VERSION,
@@ -43,6 +46,7 @@ from .quota import UsageTracker, estimate_tokens
 from .retrieval import NullRetriever, RetrievedDoc, Retriever
 from .schemas import (
     LearningPlanDraft,
+    ModerationVerdict,
     ProfileFacts,
     ReportDraft,
     ResourceFacts,
@@ -53,7 +57,7 @@ from .sources.job_market import JobMarketSource, JobMarketStats
 
 @dataclass
 class GenerationOutcome:
-    content: ReportDraft | LearningPlanDraft
+    content: ReportDraft | LearningPlanDraft | ModerationVerdict
     model_id: str
     source_tier: str
     degraded: bool
@@ -92,8 +96,18 @@ def _message_text(message: object) -> str:
     return str(content)
 
 
-def _content_chars(content: ReportDraft | LearningPlanDraft) -> int:
+def _content_chars(content: ReportDraft | LearningPlanDraft | ModerationVerdict) -> int:
     return len(json.dumps(content.model_dump(), ensure_ascii=False))
+
+
+def _template_moderation() -> ModerationVerdict:
+    """模型不可用时的占位结论；app 层会依据 source_tier 改用规则审核。"""
+    return ModerationVerdict(
+        decision="allow",
+        reason_code="FALLBACK",
+        reason="模型不可用，交由规则审核",
+        categories=[],
+    )
 
 
 class AIPipeline:
@@ -684,6 +698,169 @@ class AIPipeline:
             flags=flags,
             start=start,
             hash_value=facts_hash,
+            error_kind=error_kind,
+        )
+
+
+    # ------------------------------------------------------------------
+    # 社区内容审核
+    # ------------------------------------------------------------------
+    async def moderate(
+        self,
+        *,
+        content: str,
+        content_type: str,
+        user_id: str | None = None,
+        request_id: str | None = None,
+    ) -> GenerationOutcome:
+        """对帖子/评论做审核；模型不可用时返回 template 结论，由 app 层降级规则。"""
+        start = time.perf_counter()
+        cleaned = neutralize_untrusted(content, max_chars=2000)
+        payload = {"content_type": content_type, "content": cleaned.text}
+        content_hash = input_hash(
+            {
+                "chain": "moderation",
+                "prompt": MODERATION_PROMPT_VERSION,
+                "content": payload,
+            }
+        )
+
+        model = self._resolve_model()
+        if model is None:
+            return self._degrade(
+                content=_template_moderation(),
+                chain="moderation",
+                prompt_version=MODERATION_PROMPT_VERSION,
+                reason=self._model_error or "no_user_model_config",
+                request_id=request_id,
+                prompt_chars=0,
+                flags=cleaned.flags,
+                start=start,
+                hash_value=content_hash,
+            )
+
+        model_id = self._model_id(model)
+        cache_key = input_hash(
+            {
+                "chain": "moderation",
+                "prompt": MODERATION_PROMPT_VERSION,
+                "content": content_hash,
+                "model": self._model_cache_key(model),
+            }
+        )
+        cached = self._cache.get(cache_key)
+        if isinstance(cached, ModerationVerdict):
+            return self._cache_outcome(
+                content=cached,
+                model_id=model_id,
+                chain="moderation",
+                prompt_version=MODERATION_PROMPT_VERSION,
+                request_id=request_id,
+                start=start,
+                hash_value=content_hash,
+            )
+
+        variables = {
+            "content_type": content_type,
+            "content_json": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        }
+        rendered = MODERATION_PROMPT.format(**variables)
+        if len(rendered) > self.settings.max_prompt_chars:
+            return self._degrade(
+                content=_template_moderation(),
+                chain="moderation",
+                prompt_version=MODERATION_PROMPT_VERSION,
+                reason="prompt_too_long",
+                request_id=request_id,
+                prompt_chars=len(rendered),
+                flags=cleaned.flags,
+                start=start,
+                hash_value=content_hash,
+            )
+
+        estimated = _prompt_token_estimate(rendered)
+        decision = self._usage.reserve(user_id, estimated, self.settings)
+        if not decision.allowed:
+            return self._degrade(
+                content=_template_moderation(),
+                chain="moderation",
+                prompt_version=MODERATION_PROMPT_VERSION,
+                reason=f"usage_limit_exceeded:{decision.reason}",
+                request_id=request_id,
+                prompt_chars=len(rendered),
+                flags=cleaned.flags,
+                start=start,
+                hash_value=content_hash,
+            )
+
+        try:
+            reply = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self._invoke_with_limit, MODERATION_PROMPT | model, variables
+                ),
+                timeout=self.settings.request_timeout_seconds
+                * (self.settings.max_retries + 1)
+                + 2,
+            )
+            text = _message_text(reply)
+            verdict = MODERATION_PARSER.parse(text)
+            content_verdict = ModerationVerdict(
+                decision=verdict.decision,
+                reason_code=(verdict.reason_code or "OK")[:32].upper(),
+                reason=verdict.reason[:200],
+                categories=[item[:32] for item in verdict.categories[:6]],
+            )
+            usage = getattr(reply, "usage_metadata", None) or {}
+            actual = int(usage.get("total_tokens") or estimate_tokens(text) + estimated)
+            self._usage.settle(user_id, estimated, actual)
+            self._cache.set(cache_key, content_verdict)
+            log = CallLog(
+                chain="moderation",
+                prompt_version=MODERATION_PROMPT_VERSION,
+                provider=getattr(model, "provider_name", "model"),
+                model=model_id,
+                source_tier="llm",
+                input_hash=content_hash,
+                prompt_chars=len(rendered),
+                output_chars=len(text),
+                latency_ms=0,
+                attempts=int(getattr(model, "last_attempts", 1)),
+                status="success",
+                injection_flags=cleaned.flags,
+                request_id=request_id,
+            )
+            self._record(log=log, start=start)
+            return GenerationOutcome(
+                content=content_verdict,
+                model_id=model_id,
+                source_tier="llm",
+                degraded=False,
+                degrade_reason=None,
+                call_log=log,
+            )
+        except TimeoutError:
+            self._usage.settle(user_id, estimated, estimated)
+            reason, error_kind = "llm_timeout", "TimeoutError"
+        except ProviderError as exc:
+            self._usage.settle(user_id, estimated, estimated)
+            reason, error_kind = f"llm_{exc.kind}", "ProviderError"
+        except (OutputParserException, ValidationError, ValueError):
+            self._usage.settle(user_id, estimated, estimated)
+            reason, error_kind = "output_validation_failed", "OutputValidationError"
+        except Exception:  # noqa: BLE001 兜底降级，审核失败不阻断发帖
+            self._usage.settle(user_id, estimated, estimated)
+            reason, error_kind = "llm_error", "UnknownModelError"
+
+        return self._degrade(
+            content=_template_moderation(),
+            chain="moderation",
+            prompt_version=MODERATION_PROMPT_VERSION,
+            reason=reason,
+            request_id=request_id,
+            prompt_chars=len(rendered),
+            flags=cleaned.flags,
+            start=start,
+            hash_value=content_hash,
             error_kind=error_kind,
         )
 
