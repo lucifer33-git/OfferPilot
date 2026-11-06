@@ -31,6 +31,9 @@ class UserSession(Base):
     issued_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    replaced_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # 后继会话的 jti；唯一约束保证一个旧会话最多接续一条新链（并发刷新兜底）
+    replaced_by: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True
+    )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)

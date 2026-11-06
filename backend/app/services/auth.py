@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select, update
@@ -286,6 +286,48 @@ async def _revoke_all_sessions(db: AsyncSession, user_id: str) -> None:
     )
 
 
+async def _claim_rotation(
+    db: AsyncSession,
+    *,
+    session_id: str,
+    successor_jti: str,
+    now: datetime,
+) -> bool:
+    """原子占位：只有仍未被轮换的会话才能写入后继，返回是否抢占成功。
+
+    `UPDATE ... WHERE rotated_at IS NULL` 在 SQLite / MySQL 都是单条原子写：
+    并发刷新时只有一个请求能拿到 rowcount=1，其余请求据此走宽限期复用分支，
+    不会产生两条并行的刷新令牌链。`replaced_by` 的唯一索引是最终兜底。
+    """
+    result = await db.execute(
+        update(UserSession)
+        .where(UserSession.id == session_id, UserSession.rotated_at.is_(None))
+        .values(rotated_at=now, replaced_by=successor_jti)
+    )
+    return bool(result.rowcount)
+
+
+async def _refresh_rotated(
+    db: AsyncSession,
+    session: UserSession,
+    *,
+    user_id: str,
+    now: datetime,
+) -> TokenPair:
+    """旧令牌已被轮换：宽限期内复用后继令牌，超窗判定为泄露并全端下线。"""
+    within_grace = (now - session.rotated_at).total_seconds() <= settings.refresh_grace_seconds
+    successor = None
+    if session.replaced_by:
+        successor = await db.scalar(
+            select(UserSession).where(UserSession.jti == session.replaced_by)
+        )
+    if within_grace and successor is not None and successor.revoked_at is None:
+        return _tokens_for_session(successor, user_id)
+    await _revoke_all_sessions(db, user_id)
+    await db.commit()
+    raise ApiError(20004)
+
+
 async def refresh(db: AsyncSession, token: str) -> TokenPair:
     payload = decode_token(token, "refresh", expired_code=20004)
     jti = str(payload["jti"])
@@ -304,18 +346,7 @@ async def refresh(db: AsyncSession, token: str) -> TokenPair:
     now = utcnow()
 
     if session.rotated_at is not None:
-        within_grace = (now - session.rotated_at).total_seconds() <= settings.refresh_grace_seconds
-        successor = None
-        if session.replaced_by:
-            successor = await db.scalar(
-                select(UserSession).where(UserSession.jti == session.replaced_by)
-            )
-        if within_grace and successor is not None and successor.revoked_at is None:
-            return _tokens_for_session(successor, user_id)
-        # 超出宽限期复用旧令牌：判定为泄露，撤销该用户全部会话
-        await _revoke_all_sessions(db, user_id)
-        await db.commit()
-        raise ApiError(20004)
+        return await _refresh_rotated(db, session, user_id=user_id, now=now)
 
     if session.expires_at <= now:
         session.revoked_at = now
@@ -331,8 +362,17 @@ async def refresh(db: AsyncSession, token: str) -> TokenPair:
         user_agent=session.user_agent,
     )
     db.add(successor)
-    session.rotated_at = now
-    session.replaced_by = successor.jti
+
+    if not await _claim_rotation(
+        db, session_id=session.id, successor_jti=successor.jti, now=now
+    ):
+        # 竞争失败：另一请求已完成轮换。丢弃本地后继，按宽限期复用胜者的令牌。
+        await db.rollback()
+        rotated = await db.scalar(select(UserSession).where(UserSession.jti == jti))
+        if rotated is None:
+            raise ApiError(20004)
+        return await _refresh_rotated(db, rotated, user_id=user_id, now=now)
+
     await db.commit()
     return _tokens_for_session(successor, user_id)
 
