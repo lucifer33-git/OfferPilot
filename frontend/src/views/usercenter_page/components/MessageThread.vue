@@ -9,7 +9,10 @@
         <span class="thread__avatar">{{ conversation.avatarText }}</span>
         <div class="thread__identity">
           <p class="thread__name">{{ conversation.name }}</p>
-          <p class="thread__meta">{{ conversation.school }} · {{ conversation.targetRole }}</p>
+          <p
+            v-if="conversation.school || conversation.targetRole"
+            class="thread__meta"
+          >{{ [conversation.school, conversation.targetRole].filter(Boolean).join(' · ') }}</p>
         </div>
       </div>
       <p v-else class="thread__meta">选择一个会话</p>

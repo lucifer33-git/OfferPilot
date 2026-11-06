@@ -41,7 +41,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
-import { getConversation, getConversations, sendMessage } from '@/api/resources'
+import { getConversation, getConversations, markConversationRead, sendMessage } from '@/api/messages'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import ConversationList from './ConversationList.vue'
@@ -110,6 +110,8 @@ function selectConversation(id) {
   const item = conversations.value.find((conv) => conv.id === id)
   if (item) item.unread = 0
   loadThread(id)
+  // 真实模式同步服务端已读状态；失败静默，不阻塞聊天
+  markConversationRead(id)
 }
 
 /** 发送需要登录；未登录时走统一拦截提示 */
