@@ -1,0 +1,52 @@
+# ============================================================================
+# Agent-Job-Search / backend 依赖清单
+# 技术栈：FastAPI + LangChain + SQLAlchemy 2.x（SQLite 先行，MySQL 8.0 后迁）
+# Python：3.13（以 backend/.venv 为唯一解释器）
+# 维护规则：
+#   1. 所有依赖只在本文件登记，禁止 `pip install` 散装装包后不登记。
+#   2. 版本一律精确锁定（==），升级走“改本文件 → 重建 venv → 跑测试”的流程。
+#   3. 本文件中的版本于 2026-11-01 通过 `pip index versions` 校验为可用版本。
+#   4. 新增依赖必须同步更新 backend/docs/logs/backend-worklog.md。
+# ============================================================================
+
+# --- Web 框架与运行时 ------------------------------------------------
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+
+# --- 数据校验与配置 --------------------------------------------------
+pydantic==2.14.2
+pydantic-settings==2.16.2
+python-multipart==0.0.33
+
+# --- 持久化（本地 SQLite / 生产 MySQL 8.0）---------------------------
+sqlalchemy[asyncio]==2.1.6
+aiosqlite==0.22.1
+alembic==1.20.1
+# 生产云数据库为 MySQL：异步驱动 + 纯 Python 协议实现
+aiomysql==0.3.2
+pymysql==1.2.3
+# 若 MySQL 8 使用 caching_sha2_password，需额外安装 cryptography（未在本期启用）
+
+# --- 认证与密码安全 --------------------------------------------------
+# JWT 签发与校验；密码使用 Argon2id（见 docs/api/10-auth.md §9）
+pyjwt==2.15.1
+argon2-cffi==25.1.0
+
+# --- AI 编排 ---------------------------------------------------------
+langchain==1.4.7
+langchain-core==1.7.3
+# BYOK：用户模型密钥的对称加密（Fernet）与指纹去重；密钥由 AI_CONFIG_ENCRYPTION_KEY 注入
+cryptography==50.0.2
+# 模型调用统一走 OpenAI 兼容 HTTP（httpx 已在上方测试区登记），不装供应商 SDK。
+
+# --- 测试（AGENT_PROMPT/testAG.md：Python 一律 pytest）---------------
+pytest==9.2.0
+pytest-asyncio==1.4.1
+pytest-cov==7.1.0
+httpx==0.28.1
+
+# --- 代码风格与静态检查 ----------------------------------------------
+ruff==0.17.3
+
+# --- 阶段二：MySQL 8.0 迁移 -------------------------------------------------
+# 已在上面启用 aiomysql + pymysql；切换见 backend/docs/database-migrations.md

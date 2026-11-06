@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>求职小助手 · 工作台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="navbar__inner">
+      <a class="brand" href="index.html">求职小助手</a>
+      <div class="navbar__links">
+        <a href="search.html">岗位雷达</a>
+        <a href="report.html">求职报告</a>
+        <a href="resume.html">简历工坊</a>
+        <a href="learn.html">学习路径</a>
+        <a href="community.html">交流社区</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <header class="hero">
+      <h1 class="hero__title">你好，毕业生。</h1>
+      <p class="hero__subtitle">基于你的专业与项目经验，看清岗位缺口，走好求职第一步。</p>
+    </header>
+
+    <section class="section">
+      <div class="grid grid--4">
+        <div class="card card--pad-lg">
+          <p class="metric__num">128</p>
+          <p class="metric__label">今日新增缺口岗位</p>
+        </div>
+        <div class="card card--pad-lg">
+          <p class="metric__num">3</p>
+          <p class="metric__label">已生成求职报告</p>
+        </div>
+        <div class="card card--pad-lg">
+          <p class="metric__num">87%</p>
+          <p class="metric__label">简历匹配度</p>
+        </div>
+        <div class="card card--pad-lg">
+          <p class="metric__num">12</p>
+          <p class="metric__label">进行中学习任务</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">开始使用</h2>
+      <div class="grid grid--2">
+        <a class="card" href="search.html">
+          <div style="display:flex; gap: var(--space-2); align-items:flex-start;">
+            <span class="mark">雷</span>
+            <div>
+              <p class="card__title">岗位雷达</p>
+              <p class="card__text">输入专业或项目经验，搜索相关行业的岗位缺口与需求趋势。</p>
+            </div>
+          </div>
+        </a>
+        <a class="card" href="report.html">
+          <div style="display:flex; gap: var(--space-2); align-items:flex-start;">
+            <span class="mark">报</span>
+            <div>
+              <p class="card__title">求职报告</p>
+              <p class="card__text">一键生成个人求职分析报告：竞争力评分、目标岗位与行动建议。</p>
+            </div>
+          </div>
+        </a>
+        <a class="card" href="resume.html">
+          <div style="display:flex; gap: var(--space-2); align-items:flex-start;">
+            <span class="mark">简</span>
+            <div>
+              <p class="card__title">简历工坊</p>
+              <p class="card__text">根据目标岗位自动组织你的经历，生成针对性简历。</p>
+            </div>
+          </div>
+        </a>
+        <a class="card" href="learn.html">
+          <div style="display:flex; gap: var(--space-2); align-items:flex-start;">
+            <span class="mark">学</span>
+            <div>
+              <p class="card__title">学习路径</p>
+              <p class="card__text">对照岗位需求，为你规划补齐技能差距的学习计划。</p>
+            </div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div style="display:flex; align-items:baseline; gap: var(--space-2); margin-bottom: var(--space-3);">
+        <h2 class="section__title" style="margin-bottom:0;">社区动态</h2>
+        <a href="community.html" style="font-size:15px; text-decoration:none;">查看全部</a>
+      </div>
+      <div class="grid grid--3">
+        <a class="card" href="community.html">
+          <p class="chip" style="margin-bottom: var(--space-1);">经验分享</p>
+          <p class="card__title">秋招两轮面试复盘：Java 后端岗</p>
+          <p class="card__text">从简历投递到 offer，聊聊每个环节踩过的坑。</p>
+        </a>
+        <a class="card" href="community.html">
+          <p class="chip" style="margin-bottom: var(--space-1);">提问求助</p>
+          <p class="card__title">数据分析岗需要掌握 SQL 到什么程度？</p>
+          <p class="card__text">大三准备实习中，求前辈们给个学习优先级。</p>
+        </a>
+        <a class="card" href="community.html">
+          <p class="chip" style="margin-bottom: var(--space-1);">内推信息</p>
+          <p class="card__title">某大厂测试开发岗补招，欢迎投递</p>
+          <p class="card__text">要求熟悉 Python 自动化，组内氛围不错。</p>
+        </a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>求职小助手 · 设计稿原型（仅布局呈现，无交互逻辑）</p>
+    </footer>
+
+  </main>
+
+</body>
+</html>

@@ -1,0 +1,327 @@
+/**
+ * 基础层（对应规划文档 §3.3 / §3.6）
+ * -------------------------------------------------
+ * 只做 reset、字体、背景、焦点环和少量通用排版工具类。
+ * 业务页面应复用这里的 .page / .surface-card 等原子类，而不是各自定义背景与圆角。
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  /* 让系统级滚动条与配色跟随深色模式 */
+  background-color: var(--color-bg);
+}
+
+body {
+  min-height: 100vh;
+  font-family: var(--font-body);
+  /* 正文默认 17px，低于 16px 只用于辅助信息 */
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--color-label);
+  background-color: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+}
+
+img {
+  max-width: 100%;
+}
+
+::selection {
+  background-color: var(--color-focus-ring);
+}
+
+/* 统一焦点环：键盘可达，鼠标点击不出现 */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* 按下反馈：主要按钮 / 可点卡片 / 导航项统一轻微缩放，时长沿用 150ms */
+@media (prefers-reduced-motion: no-preference) {
+  .el-button:not(.is-disabled) {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-standard);
+  }
+
+  .el-button:not(.is-disabled):active,
+  .toolbar-icon-button:active,
+  .app-sidebar__item:active,
+  .home__feature:active,
+  .home-highlights__job:active {
+    transform: scale(0.98);
+  }
+}
+
+/* 细滚动条，避免默认粗灰条破坏通透感 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-fill) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-fill);
+  border-radius: var(--radius-pill);
+}
+
+*::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+/* ========== 排版工具类（§3.3 字号表） ========== */
+.text-display {
+  font-family: var(--font-display);
+  font-size: clamp(40px, 5vw, 64px);
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.text-title-1 {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.text-title-2 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.text-title-3 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.text-headline {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.text-body {
+  font-size: 17px;
+  line-height: 25px;
+  font-weight: 400;
+}
+
+.text-callout {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.text-footnote {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+.text-caption {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+.text-secondary {
+  color: var(--color-label-secondary);
+}
+
+.text-tertiary {
+  color: var(--color-label-tertiary);
+}
+
+/* 数字表格类内容对齐，避免跳动 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ========== 页面容器（§4.2 主内容规格） ========== */
+.page {
+  width: 100%;
+  max-width: var(--shell-content-max-width);
+  margin: 0 auto;
+  padding: var(--shell-page-gutter);
+  /* 页面区块之间以留白建立层级，移动端整体减半 */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.page--narrow {
+  max-width: 880px;
+}
+
+.page--reading {
+  max-width: 760px;
+}
+
+.page--editorial {
+  max-width: 960px;
+}
+
+/* 需要更宽工作区的页面（如个人中心、三栏简历） */
+.page--wide {
+  max-width: 1200px;
+}
+
+@media (max-width: 1199px) {
+  .page {
+    padding: var(--shell-page-gutter-compact);
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding: var(--shell-page-gutter-mobile);
+    gap: var(--space-5);
+  }
+}
+
+/* 卡片：白/深灰表面 + 18px 圆角 + 轻阴影，不描粗边 */
+.surface-card {
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+/* 嵌套圆角工具类：用于卡片内部的次级面板 / 列表行，避免内外圆角互相打架 */
+.radius-nested {
+  border-radius: var(--radius-nested-card);
+}
+
+.radius-nested-lg {
+  border-radius: var(--radius-nested-card-lg);
+}
+
+.radius-nested-sheet {
+  border-radius: var(--radius-nested-sheet);
+}
+
+@media (max-width: 767px) {
+  .surface-card {
+    padding: var(--space-3);
+  }
+}
+
+/* 区块纵向堆叠（无卡片包装时使用） */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 功能入口 / 模板网格：卡片区用 Grid */
+.card-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+@media (max-width: 767px) {
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 表单行：flex-wrap + 字段最小宽度（§4.5） */
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.form-row > * {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .form-row {
+    flex-direction: column;
+  }
+
+  .form-row > * {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+}
+
+/* 隐藏视觉但保留读屏（图标按钮的补充说明等） */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

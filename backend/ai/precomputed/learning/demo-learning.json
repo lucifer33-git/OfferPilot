@@ -1,0 +1,112 @@
+{
+  "schema_version": "v1",
+  "goal": "8 周内补齐 Wind 取数与财报口径，形成一份可展示的券商行业数据底稿，达到研究所数据分析实习面试要求",
+  "total_weeks": 8,
+  "phases": [
+    {
+      "week_range": "第 1–3 周",
+      "focus": "Wind 取数与财报口径入门",
+      "tasks": [
+        {
+          "title": "完成 Wind 终端行业与公司数据提取练习",
+          "skill": "Wind",
+          "estimated_hours": 10,
+          "success_criteria": "独立提取 10 家公司的营收、净利润与现金流数据"
+        },
+        {
+          "title": "学习三张表与常用财务比率",
+          "skill": "财报口径",
+          "estimated_hours": 8,
+          "success_criteria": "能解释毛利率、ROE、经营现金流之间的关系"
+        }
+      ],
+      "milestone": "完成一份含数据来源说明的财务指标表"
+    },
+    {
+      "week_range": "第 4–6 周",
+      "focus": "行业底稿实战",
+      "tasks": [
+        {
+          "title": "复现一份行业数据底稿并做同比分析",
+          "skill": "Wind",
+          "estimated_hours": 12,
+          "success_criteria": "产出 1 份可展示的行业底稿，包含图表与结论"
+        },
+        {
+          "title": "用 SQL 校验底稿数据一致性",
+          "skill": "SQL",
+          "estimated_hours": 4,
+          "success_criteria": "能定位并解释至少 3 处数据口径差异"
+        }
+      ],
+      "milestone": "底稿通过自检，能在 5 分钟内讲清数据来源与结论"
+    },
+    {
+      "week_range": "第 7–8 周",
+      "focus": "面试表达与复盘",
+      "tasks": [
+        {
+          "title": "准备 AB 实验归因与行业底稿两个 STAR 案例",
+          "skill": "AB实验",
+          "estimated_hours": 6,
+          "success_criteria": "每个案例可在 3 分钟内完整表达背景、动作与结果"
+        },
+        {
+          "title": "按目标 JD 做模拟面试与缺口复盘",
+          "skill": "面试表达",
+          "estimated_hours": 4,
+          "success_criteria": "能回答 Wind 与财报口径相关追问"
+        }
+      ],
+      "milestone": "完成一次全流程模拟面试并记录改进项"
+    }
+  ],
+  "resources": [
+    {
+      "title": "Wind 金融终端数据提取入门（校内数据库培训）",
+      "resource_type": "COURSE",
+      "url": null,
+      "cost_level": "FREE"
+    },
+    {
+      "title": "财报分析：三张表与关键比率",
+      "resource_type": "DOC",
+      "url": null,
+      "cost_level": "FREE"
+    }
+  ],
+  "citations": [
+    {
+      "source": "job_market",
+      "ref": "market:stats",
+      "snippet": "券商研究所数据分析实习生（上海）样本 24 条，Wind 需求占比 0.46"
+    },
+    {
+      "source": "job_posting",
+      "ref": "posting:req-001",
+      "snippet": "国泰君安证券：熟练使用 Wind、Excel，理解财报口径"
+    },
+    {
+      "source": "profile",
+      "ref": "profile:skills",
+      "snippet": "用户画像技能：SQL、Python、AB实验、Excel"
+    },
+    {
+      "source": "rule",
+      "ref": "rule:skill_gaps",
+      "snippet": "技能缺口由岗位要求与用户技能规则比对"
+    },
+    {
+      "source": "resource",
+      "ref": "resource:0",
+      "snippet": "Wind 金融终端数据提取入门（校内数据库培训）"
+    },
+    {
+      "source": "resource",
+      "ref": "resource:1",
+      "snippet": "财报分析：三张表与关键比率"
+    }
+  ],
+  "is_placeholder": false,
+  "generated_by": "precomputed"
+}

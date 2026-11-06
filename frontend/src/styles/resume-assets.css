@@ -1,0 +1,132 @@
+/* 个人中心 · 简历资料录入共用样式（教育经历 / 项目经历 / 技能） */
+.ra-block {
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-card);
+  background-color: var(--color-material);
+}
+
+.ra-state {
+  padding: var(--space-2) 0;
+}
+
+.ra-empty {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  color: var(--color-label-tertiary);
+}
+
+.ra-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ra-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background-color: var(--color-fill-secondary);
+}
+
+.ra-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ra-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.ra-meta {
+  font-size: 12px;
+  color: var(--color-label-tertiary);
+}
+
+.ra-desc {
+  margin-top: var(--space-1);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-label-secondary);
+}
+
+.ra-points {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-label-secondary);
+}
+
+.ra-tech {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.ra-actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: var(--space-1);
+}
+
+.ra-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.ra-date {
+  width: 100%;
+}
+
+.ra-error {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-danger);
+}
+
+.ra-hint {
+  margin-top: var(--space-2);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-label-tertiary);
+}
+
+.ra-skill-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ra-skill-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ra-skill-level {
+  width: 120px;
+}
+
+@media (max-width: 767px) {
+  .ra-row,
+  .ra-item,
+  .ra-skill-row {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ra-skill-level {
+    width: 100%;
+  }
+}

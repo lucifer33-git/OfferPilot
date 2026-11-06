@@ -1,0 +1,66 @@
+{
+  "total_count": 5,
+  "incomplete_results": false,
+  "items": [
+    {
+      "id": 101,
+      "full_name": "acme/alpha",
+      "name": "alpha",
+      "owner": {"login": "acme"},
+      "language": "Python",
+      "stargazers_count": 1200,
+      "topics": ["python", "ai"],
+      "description": "Alpha tooling",
+      "created_at": "2026-10-20T08:00:00Z",
+      "pushed_at": "2026-11-01T12:00:00Z"
+    },
+    {
+      "id": 102,
+      "full_name": "acme/beta",
+      "name": "beta",
+      "owner": {"login": "acme"},
+      "language": "TypeScript",
+      "stargazers_count": 300,
+      "topics": ["web"],
+      "description": "Beta UI",
+      "created_at": "2025-01-15T00:00:00Z",
+      "pushed_at": "2026-10-30T00:00:00Z"
+    },
+    {
+      "id": 103,
+      "full_name": "acme/gamma",
+      "name": "gamma",
+      "owner": {"login": "acme"},
+      "language": null,
+      "stargazers_count": 80,
+      "topics": [],
+      "description": null,
+      "created_at": "2026-10-25T00:00:00Z",
+      "pushed_at": "2026-11-02T00:00:00Z"
+    },
+    {
+      "id": 104,
+      "full_name": "acme/low-stars",
+      "name": "low-stars",
+      "owner": {"login": "acme"},
+      "language": "Go",
+      "stargazers_count": 10,
+      "topics": ["go"],
+      "description": "Below threshold",
+      "created_at": "2026-10-01T00:00:00Z",
+      "pushed_at": "2026-11-02T00:00:00Z"
+    },
+    {
+      "id": 105,
+      "full_name": "acme/stale",
+      "name": "stale",
+      "owner": {"login": "acme"},
+      "language": "Rust",
+      "stargazers_count": 500,
+      "topics": ["rust"],
+      "description": "Not pushed recently",
+      "created_at": "2024-01-01T00:00:00Z",
+      "pushed_at": "2026-09-01T00:00:00Z"
+    }
+  ]
+}

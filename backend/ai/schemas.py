@@ -1,0 +1,176 @@
+"""输出契约与输入事实模型。
+
+原则：
+- 两套输出都使用严格 JSON Schema（`extra="forbid"`），校验失败直接降级；
+- 数字类结论（薪资、匹配分）由系统事实回填，模型只负责叙述；
+- 画像输入模型不包含姓名、手机号、邮箱等字段，从结构上阻止 PII 进入提示词。
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Level = Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"]
+Priority = Literal["HIGH", "MEDIUM", "LOW"]
+ResourceType = Literal["COURSE", "DOC", "PROJECT", "BOOK", "COMMUNITY", "OTHER"]
+CostLevel = Literal["FREE", "LOW", "MEDIUM", "HIGH"]
+CitationSource = Literal["job_market", "job_posting", "profile", "resource", "retrieval", "rule"]
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+# ---------------------------------------------------------------------------
+# 输入事实（由适配层提供，不属于模型输出）
+# ---------------------------------------------------------------------------
+class SkillHolding(StrictModel):
+    name: str = Field(min_length=1, max_length=64)
+    level: Level = "INTERMEDIATE"
+
+
+class ProfileFacts(StrictModel):
+    """仅保留可用于生成的最小画像；姓名/联系方式不得进入此模型。"""
+
+    major: str | None = Field(default=None, max_length=64)
+    degree: str | None = Field(default=None, max_length=16)
+    city: str | None = Field(default=None, max_length=32)
+    graduation_year: int | None = Field(default=None, ge=1900, le=2100)
+    completeness: int = Field(default=0, ge=0, le=100)
+    skills: list[SkillHolding] = Field(default_factory=list, max_length=30)
+    project_highlights: list[str] = Field(default_factory=list, max_length=5)
+    target_job_titles: list[str] = Field(default_factory=list, max_length=5)
+
+
+class SkillDemand(StrictModel):
+    """来自“岗位统计 + 技能要求”抽象层的一条技能需求。"""
+
+    skill: str = Field(min_length=1, max_length=64)
+    required_level: Level = "INTERMEDIATE"
+    demand_share: float = Field(default=0.0, ge=0.0, le=1.0)
+    sample_size: int = Field(default=0, ge=0)
+
+
+class ResourceFacts(StrictModel):
+    """学习资源事实；未提供的资源不允许模型自行补充。"""
+
+    title: str = Field(min_length=1, max_length=120)
+    resource_type: ResourceType = "OTHER"
+    url: str | None = Field(default=None, max_length=512)
+    cost_level: CostLevel = "FREE"
+    skills: list[str] = Field(default_factory=list, max_length=5)
+
+
+# ---------------------------------------------------------------------------
+# 求职报告输出
+# ---------------------------------------------------------------------------
+class DimensionScore(StrictModel):
+    name: str = Field(min_length=1, max_length=20)
+    score: int = Field(ge=0, le=100)
+    comment: str = Field(min_length=1, max_length=200)
+
+
+class ModerationVerdict(StrictModel):
+    """社区内容审核结论：allow / flag / block。"""
+
+    decision: Literal["allow", "flag", "block"]
+    reason_code: str = Field(default="OK", max_length=32)
+    reason: str = Field(default="", max_length=200)
+    categories: list[str] = Field(default_factory=list, max_length=6)
+
+
+class SkillGap(StrictModel):
+    skill_name: str = Field(min_length=1, max_length=64)
+    required_level: Level
+    user_level: Level | None = None
+    priority: Priority = "MEDIUM"
+
+
+class ActionPhase(StrictModel):
+    phase: str = Field(min_length=1, max_length=32)
+    actions: list[str] = Field(min_length=1, max_length=5)
+
+
+class SalaryInsight(StrictModel):
+    city: str | None = Field(default=None, max_length=32)
+    min: int | None = Field(default=None, ge=0)
+    p50: int | None = Field(default=None, ge=0)
+    max: int | None = Field(default=None, ge=0)
+    sample_size: int = Field(default=0, ge=0)
+    is_estimated: bool = False
+
+
+class Citation(StrictModel):
+    source: CitationSource
+    ref: str = Field(min_length=1, max_length=128)
+    snippet: str | None = Field(default=None, max_length=300)
+
+
+class ReportDraft(StrictModel):
+    schema_version: Literal["v1"] = "v1"
+    summary: str = Field(min_length=1, max_length=400)
+    match_score: int = Field(ge=0, le=100)
+    dimensions: list[DimensionScore] = Field(min_length=1, max_length=5)
+    skill_gaps: list[SkillGap] = Field(default_factory=list, max_length=8)
+    action_plan: list[ActionPhase] = Field(min_length=1, max_length=4)
+    salary_insight: SalaryInsight
+    risk_notes: list[str] = Field(default_factory=list, max_length=5)
+    citations: list[Citation] = Field(default_factory=list, max_length=8)
+    is_placeholder: bool = False
+    generated_by: Literal["llm", "template", "precomputed"] = "llm"
+
+
+# ---------------------------------------------------------------------------
+# 学习规划输出
+# ---------------------------------------------------------------------------
+class LearningTask(StrictModel):
+    title: str = Field(min_length=1, max_length=120)
+    skill: str = Field(min_length=1, max_length=64)
+    estimated_hours: int = Field(ge=1, le=40)
+    success_criteria: str = Field(min_length=1, max_length=160)
+
+
+class LearningPhase(StrictModel):
+    week_range: str = Field(min_length=1, max_length=32)
+    focus: str = Field(min_length=1, max_length=80)
+    tasks: list[LearningTask] = Field(min_length=1, max_length=5)
+    milestone: str = Field(min_length=1, max_length=120)
+
+
+class LearningResource(StrictModel):
+    title: str = Field(min_length=1, max_length=120)
+    resource_type: ResourceType = "OTHER"
+    url: str | None = Field(default=None, max_length=512)
+    cost_level: CostLevel = "FREE"
+
+
+class LearningPlanDraft(StrictModel):
+    schema_version: Literal["v1"] = "v1"
+    goal: str = Field(min_length=1, max_length=200)
+    total_weeks: int = Field(ge=1, le=24)
+    phases: list[LearningPhase] = Field(min_length=1, max_length=4)
+    resources: list[LearningResource] = Field(default_factory=list, max_length=8)
+    citations: list[Citation] = Field(default_factory=list, max_length=8)
+    is_placeholder: bool = False
+    generated_by: Literal["llm", "template", "precomputed"] = "llm"
+
+
+__all__ = [
+    "ActionPhase",
+    "Citation",
+    "DimensionScore",
+    "LearningPhase",
+    "LearningPlanDraft",
+    "LearningResource",
+    "LearningTask",
+    "ModerationVerdict",
+    "ProfileFacts",
+    "ReportDraft",
+    "ResourceFacts",
+    "SalaryInsight",
+    "SkillDemand",
+    "SkillGap",
+    "SkillHolding",
+]

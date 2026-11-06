@@ -1,0 +1,88 @@
+"""模型包：导入即注册到 Base.metadata，供建表与迁移使用。"""
+
+from app.models.agent import (
+    KNOWLEDGE_CATEGORIES,
+    KNOWLEDGE_STATUSES,
+    MODERATION_CONTENT_TYPES,
+    MODERATION_DECISIONS,
+    AgentKnowledgeEntry,
+    CommunityComment,
+    CommunityPost,
+    ModerationRecord,
+)
+from app.models.ai_config import AI_CONFIG_STATUSES, AI_PROVIDERS, UserAIConfig
+from app.models.company import Company
+from app.models.dictionary import DimIndustry, DimMajor, DimSkill
+from app.models.job import Job, JobMajor, JobSkill
+from app.models.market import JobMarketStat
+from app.models.message import Conversation, ConversationReadState, Message
+from app.models.profile import (
+    Education,
+    ProjectExperience,
+    StudentProfile,
+    UserSkill,
+)
+from app.models.report import DataSnapshot, Report
+from app.models.resume import (
+    RESUME_FILE_TYPES,
+    RESUME_TASK_STATUSES,
+    ResumeArtifact,
+    ResumeTask,
+)
+from app.models.study_plan import (
+    STUDY_PLAN_STATUSES,
+    STUDY_PRIORITIES,
+    STUDY_TASK_STATUSES,
+    StudyPlan,
+    StudyPlanTask,
+)
+from app.models.tech_frontier import TechFrontierRepo
+from app.models.user import EntitlementType, User, UserStatus
+from app.models.user_session import UserSession
+from app.models.verification_code import VerificationCode
+
+__all__ = [
+    "AI_CONFIG_STATUSES",
+    "AI_PROVIDERS",
+    "KNOWLEDGE_CATEGORIES",
+    "KNOWLEDGE_STATUSES",
+    "MODERATION_CONTENT_TYPES",
+    "MODERATION_DECISIONS",
+    "STUDY_PLAN_STATUSES",
+    "STUDY_PRIORITIES",
+    "STUDY_TASK_STATUSES",
+    "AgentKnowledgeEntry",
+    "Company",
+    "CommunityComment",
+    "CommunityPost",
+    "Conversation",
+    "ConversationReadState",
+    "DataSnapshot",
+    "DimIndustry",
+    "DimMajor",
+    "DimSkill",
+    "Education",
+    "EntitlementType",
+    "Job",
+    "JobMajor",
+    "JobMarketStat",
+    "JobSkill",
+    "Message",
+    "ModerationRecord",
+    "ProjectExperience",
+    "RESUME_FILE_TYPES",
+    "RESUME_TASK_STATUSES",
+    "Report",
+    "ResumeArtifact",
+    "ResumeTask",
+    "StudentProfile",
+    "StudyPlan",
+    "StudyPlanTask",
+    "TechFrontierRepo",
+    "User",
+    "UserAIConfig",
+    "UserSession",
+    "UserSkill",
+    "UserStatus",
+    "VerificationCode",
+]

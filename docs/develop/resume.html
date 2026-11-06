@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>简历工坊 · 求职小助手</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="navbar__inner">
+      <a class="brand" href="index.html">求职小助手</a>
+      <div class="navbar__links">
+        <a href="search.html">岗位雷达</a>
+        <a href="report.html">求职报告</a>
+        <a class="active" href="resume.html">简历工坊</a>
+        <a href="learn.html">学习路径</a>
+        <a href="community.html">交流社区</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <header class="hero">
+      <h1 class="hero__title">简历工坊</h1>
+      <p class="hero__subtitle">填写你的经历，按目标岗位自动组织成针对性简历。</p>
+    </header>
+
+    <section class="section" style="padding-top: 0;">
+      <div class="grid grid--2">
+
+        <div class="card card--pad-lg">
+          <p class="card__title" style="margin-bottom: var(--space-2);">我的信息</p>
+          <div class="field">
+            <label class="label">基本信息</label>
+            <input class="input" type="text" value="李明 · 计算机科学与技术 · 2026 届本科">
+          </div>
+          <div class="field">
+            <label class="label">教育背景</label>
+            <input class="input" type="text" value="某大学 · GPA 3.6 / 4.0 · 主修数据结构与数据库">
+          </div>
+          <div class="field">
+            <label class="label">项目经验</label>
+            <textarea class="textarea">课程管理系统（组长）：基于 Vue3 + FastAPI + MySQL，负责后端接口设计与数据库建模，服务 200+ 名师生。</textarea>
+          </div>
+          <div class="field">
+            <label class="label">目标岗位</label>
+            <input class="input" type="text" value="Java 后端开发（校招）">
+          </div>
+          <a class="btn" href="#preview">生成简历</a>
+        </div>
+
+        <div class="card card--pad-lg" id="preview">
+          <p class="card__title" style="margin-bottom: var(--space-2);">简历预览</p>
+          <div style="border: 1px solid rgb(0 0 0 / 0.06); border-radius: 12px; padding: var(--space-3); background: var(--color-bg);">
+            <p style="font-size: 22px; font-weight: 700; letter-spacing: -0.02em;">李明</p>
+            <p class="card__text">求职意向：Java 后端开发 · 2026 届本科</p>
+            <hr style="border:none; border-top:1px solid rgb(0 0 0 / 0.06); margin: var(--space-2) 0;">
+            <p style="font-weight:600; margin-bottom: 6px;">教育背景</p>
+            <p class="card__text" style="margin-bottom: var(--space-2);">某大学 · 计算机科学与技术 · GPA 3.6 / 4.0</p>
+            <p style="font-weight:600; margin-bottom: 6px;">项目经验</p>
+            <p class="card__text" style="margin-bottom: 6px; font-weight:500;">课程管理系统（组长）</p>
+            <p class="card__text" style="margin-bottom: var(--space-2);">基于 Vue3 + FastAPI + MySQL 完成前后端分离系统；独立设计 12 张数据表与 30+ 接口；上线后服务 200+ 名师生，获校级优秀课程设计。</p>
+            <p style="font-weight:600; margin-bottom: 6px;">技能清单</p>
+            <p class="card__text">Java · Spring Boot · MySQL · Redis · Git · Linux</p>
+          </div>
+          <div style="display:flex; gap: var(--space-1); margin-top: var(--space-2);">
+            <span class="chip chip--success">匹配度 87%</span>
+            <span class="chip">导出 PDF</span>
+            <span class="chip chip--muted">按岗位定制</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>求职小助手 · 设计稿原型（仅布局呈现，无交互逻辑）</p>
+    </footer>
+
+  </main>
+
+</body>
+</html>

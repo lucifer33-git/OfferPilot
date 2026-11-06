@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>岗位雷达 · 求职小助手</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="navbar__inner">
+      <a class="brand" href="index.html">求职小助手</a>
+      <div class="navbar__links">
+        <a class="active" href="search.html">岗位雷达</a>
+        <a href="report.html">求职报告</a>
+        <a href="resume.html">简历工坊</a>
+        <a href="learn.html">学习路径</a>
+        <a href="community.html">交流社区</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <header class="hero">
+      <h1 class="hero__title">岗位雷达</h1>
+      <p class="hero__subtitle">输入专业或项目经验，发现相关行业的岗位缺口与需求。</p>
+    </header>
+
+    <section class="section" style="padding-top: 0;">
+      <div class="card card--pad-lg">
+        <div class="grid grid--2" style="margin-bottom: var(--space-2);">
+          <div class="field" style="margin-bottom:0;">
+            <label class="label">我的专业</label>
+            <input class="input" type="text" placeholder="例如：计算机科学与技术">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="label">意向行业（可选）</label>
+            <input class="input" type="text" placeholder="例如：互联网、智能制造">
+          </div>
+        </div>
+        <div class="field">
+          <label class="label">项目经验 / 技能关键词</label>
+          <textarea class="textarea" placeholder="描述你做过的项目、实习经历或掌握的技能，例如：基于 FastAPI 的课程管理系统、熟悉 MySQL 与 Vue3"></textarea>
+        </div>
+        <a class="btn" href="#result">搜索岗位缺口</a>
+      </div>
+    </section>
+
+    <section class="section" id="result">
+      <div style="display:flex; gap: var(--space-1); flex-wrap:wrap; margin-bottom: var(--space-3);">
+        <span class="chip">全部</span>
+        <span class="chip chip--muted">后端开发</span>
+        <span class="chip chip--muted">数据分析</span>
+        <span class="chip chip--muted">测试开发</span>
+        <span class="chip chip--muted">产品经理</span>
+      </div>
+      <div class="grid grid--3">
+        <a class="card" href="report.html">
+          <p class="chip chip--danger" style="margin-bottom: var(--space-1);">缺口指数 高</p>
+          <p class="card__title">Java 后端开发</p>
+          <p class="card__text">需求量同比 +23%，与你项目经验匹配度 87%。</p>
+          <p class="card__text" style="margin-top: var(--space-1);">薪资区间 12k - 25k · 一线城市</p>
+        </a>
+        <a class="card" href="report.html">
+          <p class="chip chip--warning" style="margin-bottom: var(--space-1);">缺口指数 中</p>
+          <p class="card__title">数据分析师</p>
+          <p class="card__text">需求量同比 +9%，与你项目经验匹配度 64%。</p>
+          <p class="card__text" style="margin-top: var(--space-1);">薪资区间 9k - 18k · 一线城市</p>
+        </a>
+        <a class="card" href="report.html">
+          <p class="chip chip--warning" style="margin-bottom: var(--space-1);">缺口指数 中</p>
+          <p class="card__title">测试开发工程师</p>
+          <p class="card__text">需求量同比 +15%，与你项目经验匹配度 58%。</p>
+          <p class="card__text" style="margin-top: var(--space-1);">薪资区间 10k - 20k · 新一线</p>
+        </a>
+        <a class="card" href="report.html">
+          <p class="chip chip--muted" style="margin-bottom: var(--space-1);">缺口指数 低</p>
+          <p class="card__title">运维工程师</p>
+          <p class="card__text">需求量同比 +3%，与你项目经验匹配度 41%。</p>
+          <p class="card__text" style="margin-top: var(--space-1);">薪资区间 8k - 16k · 一线城市</p>
+        </a>
+        <a class="card" href="report.html">
+          <p class="chip chip--danger" style="margin-bottom: var(--space-1);">缺口指数 高</p>
+          <p class="card__title">AI 应用开发</p>
+          <p class="card__text">需求量同比 +52%，与你项目经验匹配度 71%。</p>
+          <p class="card__text" style="margin-top: var(--space-1);">薪资区间 18k - 35k · 一线城市</p>
+        </a>
+        <a class="card" href="report.html">
+          <p class="chip chip--muted" style="margin-bottom: var(--space-1);">缺口指数 低</p>
+          <p class="card__title">产品经理（校招）</p>
+          <p class="card__text">需求量同比 -4%，与你项目经验匹配度 36%。</p>
+          <p class="card__text" style="margin-top: var(--space-1);">薪资区间 10k - 18k · 全国</p>
+        </a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>求职小助手 · 设计稿原型（仅布局呈现，无交互逻辑）</p>
+    </footer>
+
+  </main>
+
+</body>
+</html>

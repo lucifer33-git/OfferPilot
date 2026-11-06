@@ -1,0 +1,381 @@
+{
+  "plans": [
+    {
+      "id": "plan-001",
+      "title": "券商行研实习冲刺（8 周）",
+      "goal": "拿到国泰君安研究所数据分析实习留用",
+      "progress": 72,
+      "status": "进行中",
+      "tasksDone": 18,
+      "tasksTotal": 25,
+      "dueDate": "2026-12-15",
+      "updatedAt": "2026-11-01"
+    },
+    {
+      "id": "plan-002",
+      "title": "SQL 与数仓基础（6 周）",
+      "goal": "能独立完成窗口函数与留存分析题",
+      "progress": 65,
+      "status": "进行中",
+      "tasksDone": 13,
+      "tasksTotal": 20,
+      "dueDate": "2026-12-01",
+      "updatedAt": "2026-10-30"
+    },
+    {
+      "id": "plan-003",
+      "title": "金融科技产品经理转型",
+      "goal": "完成一份可评审的信贷产品 PRD",
+      "progress": 40,
+      "status": "进行中",
+      "tasksDone": 8,
+      "tasksTotal": 20,
+      "dueDate": "2026-12-20",
+      "updatedAt": "2026-10-28"
+    },
+    {
+      "id": "plan-004",
+      "title": "量化因子研究入门",
+      "goal": "复现 3 个中低频因子并完成回测",
+      "progress": 30,
+      "status": "进行中",
+      "tasksDone": 6,
+      "tasksTotal": 20,
+      "dueDate": "2027-01-10",
+      "updatedAt": "2026-10-26"
+    },
+    {
+      "id": "plan-005",
+      "title": "Wind 取数与财报核对",
+      "goal": "建立一套可追溯的行业数据底稿",
+      "progress": 85,
+      "status": "进行中",
+      "tasksDone": 17,
+      "tasksTotal": 20,
+      "dueDate": "2026-11-20",
+      "updatedAt": "2026-11-02"
+    },
+    {
+      "id": "plan-006",
+      "title": "行为面试与案例复盘",
+      "goal": "完成 10 次模拟面试并整理 STAR 素材",
+      "progress": 55,
+      "status": "进行中",
+      "tasksDone": 11,
+      "tasksTotal": 20,
+      "dueDate": "2026-12-10",
+      "updatedAt": "2026-10-29"
+    },
+    {
+      "id": "plan-007",
+      "title": "Python 数据分析（pandas）",
+      "goal": "能用 pandas 完成清洗、透视与可视化",
+      "progress": 78,
+      "status": "进行中",
+      "tasksDone": 14,
+      "tasksTotal": 18,
+      "dueDate": "2026-11-30",
+      "updatedAt": "2026-10-31"
+    },
+    {
+      "id": "plan-008",
+      "title": "行研报告写作训练",
+      "goal": "完成 2 篇完整的行业深度报告",
+      "progress": 20,
+      "status": "未开始",
+      "tasksDone": 2,
+      "tasksTotal": 10,
+      "dueDate": "2027-01-31",
+      "updatedAt": "2026-10-24"
+    },
+    {
+      "id": "plan-009",
+      "title": "英语与 CFA 一级准备",
+      "goal": "通过 CFA 一级并保持英语阅读量",
+      "progress": 45,
+      "status": "进行中",
+      "tasksDone": 9,
+      "tasksTotal": 20,
+      "dueDate": "2027-02-20",
+      "updatedAt": "2026-10-27"
+    },
+    {
+      "id": "plan-010",
+      "title": "暑期实习复盘与秋招收尾",
+      "goal": "整理 3 段实习的可迁移能力与案例",
+      "progress": 60,
+      "status": "已完成",
+      "tasksDone": 12,
+      "tasksTotal": 12,
+      "dueDate": "2026-10-15",
+      "updatedAt": "2026-10-15"
+    }
+  ],
+  "resources": [
+    {
+      "id": "res-001",
+      "type": "课程",
+      "title": "SQL 窗口函数实战：从券商营收到留存分析",
+      "provider": "上财数据科学社团",
+      "duration": "6 小时",
+      "level": "进阶",
+      "tags": ["SQL", "数据"],
+      "summary": "以真实财报与订单数据讲解 row_number、lag/lead、滚动聚合，附 12 道面试题。",
+      "detail": {
+        "outline": ["窗口函数语法与执行顺序", "分区排序与去重取最新", "同比环比与滚动指标", "留存与漏斗计算"],
+        "documents": [
+          { "label": "课程讲义", "url": "https://example.com/docs/res-001.pdf" },
+          { "label": "练习数据", "url": "https://example.com/docs/res-001.csv" }
+        ],
+        "practice": {
+          "title": "输出 12 家券商近 8 季度营收同比",
+          "duration": "约 40 分钟",
+          "outcome": "形成可核对的同比表并标注缺失季度",
+          "steps": ["按公司分区", "lag 取去年同期", "计算同比并校验异常值"]
+        }
+      }
+    },
+    {
+      "id": "res-002",
+      "type": "技能",
+      "title": "Wind 终端取数与财务口径核对",
+      "provider": "金融数据实验室",
+      "duration": "4 小时",
+      "level": "入门",
+      "tags": ["行研", "Wind", "数据"],
+      "summary": "覆盖股票、债券与宏观数据的批量取数，重点讲复权与财年口径。",
+      "detail": {
+        "outline": ["Wind 插件安装与字段选择", "三大报表取数", "复权与财年口径", "底稿归档规范"],
+        "documents": [
+          { "label": "Wind 字段速查", "url": "https://example.com/docs/res-002.md" }
+        ],
+        "practice": {
+          "title": "整理 10 家公司三年营收底稿",
+          "duration": "约 50 分钟",
+          "outcome": "口径一致且每列可追溯",
+          "steps": ["确定财年口径", "批量取数", "标注来源与缺失"]
+        }
+      }
+    },
+    {
+      "id": "res-003",
+      "type": "岗位",
+      "title": "券商研究所数据分析岗能力拆解",
+      "provider": "OfferPilot 岗位图谱",
+      "duration": "约 30 分钟阅读",
+      "level": "进阶",
+      "tags": ["行研", "数据", "SQL"],
+      "summary": "从 JD 出发拆解数据分析、行研写作与沟通三类能力，并给出可验证的练习。",
+      "detail": {
+        "outline": ["岗位职责与能力映射", "数据能力证据链", "行研写作样本", "面试追问清单"],
+        "documents": [
+          { "label": "能力拆解表", "url": "https://example.com/docs/res-003.xlsx" }
+        ],
+        "practice": {
+          "title": "为自己的简历补一条数据证据",
+          "duration": "约 20 分钟",
+          "outcome": "写出可量化的项目结果",
+          "steps": ["选一段实习", "补充数据规模", "量化产出的业务价值"]
+        }
+      }
+    },
+    {
+      "id": "res-004",
+      "type": "课程",
+      "title": "Python pandas 数据清洗与透视",
+      "provider": "上财统计学院",
+      "duration": "8 小时",
+      "level": "入门",
+      "tags": ["Python", "数据"],
+      "summary": "从读取 CSV 到缺失值处理、groupby 透视与图表输出，配套电商订单数据。",
+      "detail": {
+        "outline": ["DataFrame 基础", "缺失值与重复值", "groupby 与 pivot_table", "可视化与导出"],
+        "documents": [
+          { "label": "课程 Notebook", "url": "https://example.com/docs/res-004.ipynb" }
+        ],
+        "practice": {
+          "title": "清洗一份订单数据并做城市透视",
+          "duration": "约 45 分钟",
+          "outcome": "输出城市维度的 GMV 与订单量",
+          "steps": ["处理缺失与异常", "按城市聚合", "导出图表"]
+        }
+      }
+    },
+    {
+      "id": "res-005",
+      "type": "技能",
+      "title": "行业研究报告写作：从提纲到结论",
+      "provider": "券商行研导师组",
+      "duration": "5 小时",
+      "level": "进阶",
+      "tags": ["行研", "写作"],
+      "summary": "拆解一篇深度报告的论证结构，训练从数据到结论的表达。",
+      "detail": {
+        "outline": ["选题与提纲", "数据支撑", "图表表达", "结论与风险提示"],
+        "documents": [
+          { "label": "报告模板", "url": "https://example.com/docs/res-005.docx" }
+        ],
+        "practice": {
+          "title": "写一份 3 页的行业跟踪报告",
+          "duration": "约 60 分钟",
+          "outcome": "形成有数据支撑的结论",
+          "steps": ["列提纲", "补 3 张图表", "写结论与风险"]
+        }
+      }
+    },
+    {
+      "id": "res-006",
+      "type": "岗位",
+      "title": "互联网数据分析师面试题库",
+      "provider": "OfferPilot 题库",
+      "duration": "约 40 分钟",
+      "level": "进阶",
+      "tags": ["数据", "SQL", "面试"],
+      "summary": "覆盖 SQL、指标口径、AB 实验与业务分析四类高频题，附参考回答框架。",
+      "detail": {
+        "outline": ["SQL 高频 20 题", "指标口径 8 题", "AB 实验 6 题", "业务分析 6 题"],
+        "documents": [
+          { "label": "题库与答案", "url": "https://example.com/docs/res-006.md" }
+        ],
+        "practice": {
+          "title": "限时完成 5 道 SQL 题",
+          "duration": "约 30 分钟",
+          "outcome": "正确率不低于 80%",
+          "steps": ["关闭搜索", "限时 30 分钟", "复盘错题"]
+        }
+      }
+    },
+    {
+      "id": "res-007",
+      "type": "课程",
+      "title": "AB 实验设计与显著性判断",
+      "provider": "美团商业分析团队",
+      "duration": "3 小时",
+      "level": "进阶",
+      "tags": ["数据", "产品"],
+      "summary": "讲解样本量、显著性、置信区间与常见误判，配套推荐策略案例。",
+      "detail": {
+        "outline": ["实验设计基础", "样本量与功效", "显著性检验", "常见误判"],
+        "documents": [
+          { "label": "实验检查清单", "url": "https://example.com/docs/res-007.md" }
+        ],
+        "practice": {
+          "title": "评估一次推荐策略实验",
+          "duration": "约 35 分钟",
+          "outcome": "给出是否上线的结论",
+          "steps": ["确认样本量", "计算提升与 p 值", "检查分层差异"]
+        }
+      }
+    },
+    {
+      "id": "res-008",
+      "type": "技能",
+      "title": "Excel 财务建模基础",
+      "provider": "上财会计学院",
+      "duration": "5 小时",
+      "level": "入门",
+      "tags": ["财务", "数据"],
+      "summary": "三表联动、假设页与敏感性分析，适合准备券商与基金实习。",
+      "detail": {
+        "outline": ["三表结构", "假设页设计", "现金流折现", "敏感性分析"],
+        "documents": [
+          { "label": "建模模板", "url": "https://example.com/docs/res-008.xlsx" }
+        ],
+        "practice": {
+          "title": "搭建一家公司的三表模型",
+          "duration": "约 60 分钟",
+          "outcome": "三表联动且无循环引用",
+          "steps": ["搭假设页", "联动利润表", "生成现金流与估值"]
+        }
+      }
+    },
+    {
+      "id": "res-009",
+      "type": "岗位",
+      "title": "量化研究员岗位与因子研究方向",
+      "provider": "OfferPilot 岗位图谱",
+      "duration": "约 35 分钟阅读",
+      "level": "进阶",
+      "tags": ["量化", "算法", "数据"],
+      "summary": "解释量化研究岗的日常、能力要求与常见面试题，含因子研究路线。",
+      "detail": {
+        "outline": ["岗位画像", "因子研究流程", "回测与归因", "面试准备"],
+        "documents": [
+          { "label": "因子研究路线图", "url": "https://example.com/docs/res-009.md" }
+        ],
+        "practice": {
+          "title": "复现一个动量因子",
+          "duration": "约 60 分钟",
+          "outcome": "输出分层收益与 IC",
+          "steps": ["排序分组", "计算多空收益", "统计 IC 显著性"]
+        }
+      }
+    },
+    {
+      "id": "res-010",
+      "type": "课程",
+      "title": "行为面试 STAR 法则与案例复盘",
+      "provider": "上财就业指导中心",
+      "duration": "2 小时",
+      "level": "入门",
+      "tags": ["面试", "写作"],
+      "summary": "把实习经历整理成结构化故事，训练追问下的细节还原。",
+      "detail": {
+        "outline": ["STAR 结构", "素材挖掘", "追问应对", "常见雷区"],
+        "documents": [
+          { "label": "STAR 素材表", "url": "https://example.com/docs/res-010.docx" }
+        ],
+        "practice": {
+          "title": "整理 5 段可复用的 STAR 素材",
+          "duration": "约 40 分钟",
+          "outcome": "每段包含情境、任务、行动与结果",
+          "steps": ["列经历清单", "补齐量化结果", "模拟追问"]
+        }
+      }
+    },
+    {
+      "id": "res-011",
+      "type": "技能",
+      "title": "数据可视化与图表表达",
+      "provider": "上财数据科学社团",
+      "duration": "3 小时",
+      "level": "入门",
+      "tags": ["数据", "写作"],
+      "summary": "选择正确图表、减少装饰噪声，让结论一眼可见。",
+      "detail": {
+        "outline": ["图表类型选择", "对比与趋势", "配色与标注", "报告排版"],
+        "documents": [
+          { "label": "图表规范", "url": "https://example.com/docs/res-011.md" }
+        ],
+        "practice": {
+          "title": "重做一张信息过载的图表",
+          "duration": "约 30 分钟",
+          "outcome": "突出单一结论并保留数据来源",
+          "steps": ["删除冗余元素", "突出对比", "加一句结论"]
+        }
+      }
+    },
+    {
+      "id": "res-012",
+      "type": "岗位",
+      "title": "金融科技产品经理岗位解析",
+      "provider": "OfferPilot 岗位图谱",
+      "duration": "约 30 分钟阅读",
+      "level": "入门",
+      "tags": ["金融科技", "产品", "数据"],
+      "summary": "从信贷、支付与风控三条业务线拆解产品经理的能力与作品集要求。",
+      "detail": {
+        "outline": ["业务线概览", "需求分析方法", "指标与实验", "作品集准备"],
+        "documents": [
+          { "label": "岗位解析表", "url": "https://example.com/docs/res-012.xlsx" }
+        ],
+        "practice": {
+          "title": "写一页信贷申请流程的 PRD",
+          "duration": "约 40 分钟",
+          "outcome": "包含流程、异常与指标定义",
+          "steps": ["画流程", "列异常分支", "定义转化指标"]
+        }
+      }
+    }
+  ]
+}

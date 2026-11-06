@@ -1,0 +1,212 @@
+"""应用配置：全部来自环境变量或 .env，禁止在代码中硬编码密钥。"""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SECRET_PREFIX = "dev-only-insecure"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "Agent-Job-Search API"
+    app_version: str = "0.1.0"
+    # 默认按生产环境校验：忘记设置 APP_ENV 时按最严格策略启动（fail-closed）
+    app_env: Literal["local", "test", "staging", "production"] = "production"
+    api_v1_prefix: str = "/api/v1"
+
+    # 反向代理：只有 peer 地址命中该列表（逗号分隔）时才信任 X-Forwarded-For
+    trusted_proxy_ips: str = ""
+
+    # 跨域：逗号分隔的来源白名单；留空则不注册 CORS 中间件
+    cors_allow_origins: str = ""
+    cors_allow_credentials: bool = True
+
+    # 持久化：本地默认 SQLite；生产（CloudBase）必须改为云数据库 MySQL
+    database_url: str = "sqlite+aiosqlite:///./app.db"
+    db_echo: bool = False
+    # 上线闸门：生产环境禁止 SQLite（CloudBase 无持久盘），除非显式允许
+    allow_sqlite_in_production: bool = False
+
+    # 令牌：JWT_SECRET 必须由环境变量 / .env 注入，代码中不提供默认值
+    jwt_secret: str = Field(min_length=32)
+    jwt_algorithm: str = "HS256"
+    jwt_issuer: str = "job-assistant"
+    access_token_ttl_seconds: int = 1800
+    refresh_token_ttl_seconds: int = 604800
+    refresh_grace_seconds: int = 5
+
+    # 验证码
+    verification_code_ttl_seconds: int = 300
+    verification_code_cooldown_seconds: int = 60
+    verification_code_daily_limit: int = 5
+    # 默认关闭验证码回显：本地调试需要显式设置 SMS_DEBUG_MODE=true
+    sms_debug_mode: bool = False
+
+    # 认证防刷
+    login_max_failures: int = 10
+    login_lock_seconds: int = 900
+    login_ip_limit_per_minute: int = 5
+    register_ip_limit_per_hour: int = 3
+    verification_ip_limit_per_hour: int = 10
+    # 进程内限流器的内存上限与过期键清理间隔（多 worker 时限额会按进程数放大）
+    rate_limit_max_keys: int = 20000
+    rate_limit_sweep_interval_seconds: int = 60
+
+    # 公测注册通道：student_id（学号直注） | sms（手机验证码） | both
+    # 默认只开放短信通道（fail-closed）；学号通道必须显式配置才会开启
+    registration_mode: Literal["sms", "student_id", "both"] = "sms"
+    # 学号格式：4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字
+    # 例：2025111191；用 [0-9] 而不是 \d，避免把全角/其它 Unicode 数字判为合法
+    student_id_pattern: str = r"^20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$"
+    # 可选白名单文件：每行一个学号；配置后仅白名单内学号可注册
+    student_id_whitelist_file: str = ""
+    # 生产环境显式开启学号直注；未开启时仅在非 production 生效
+    student_id_public_beta: bool = False
+    # 学号注册用户的额度（上财学生第一批用户享免费额度）
+    student_id_entitlement_type: str = "SUFE_FREE"
+    student_id_default_quota_remaining: int = 20
+    # 学号直注限流：按 IP 与学号哈希分别限制（防枚举）
+    student_id_ip_limit_per_hour: int = 5
+    student_id_attempt_limit_per_hour: int = 3
+
+    # 额度（MVP：简单计数，不做积分流水 / 充值 / 套餐）
+    default_entitlement_type: str = "STANDARD"
+    default_quota_remaining: int = 10
+    # 演示账号不限额度；以手机号兜底，避免依赖种子数据里的类型字段
+    demo_unlimited_phones: str = "13800000000"
+
+    # 简历产物：本地开发落 backend/storage；CloudBase 必须切 COS（见文档）
+    artifact_storage_dir: str = "storage"
+    latex_engine: str = "xelatex"
+    # 中文正文字体：Windows 用字体文件名 + 目录；Linux 需安装 Noto CJK 并改这两个配置
+    latex_cjk_font_path: str = "C:/Windows/Fonts/"
+    latex_cjk_font_name: str = "simsun.ttc"
+    latex_compile_timeout_seconds: int = 60
+
+    # 分页：默认 20，上限 100（契约 00-conventions §4）
+    pagination_default_size: int = 20
+    pagination_max_size: int = 100
+
+    # 看板推荐条数
+    dashboard_recommend_limit: int = 6
+    # 市场数据集来源说明（前端展示；切换采集链路时只改配置）
+    job_dataset_source_note: str = "OfferPilot 岗位市场数据集（公开岗位信息聚合）"
+
+    # 技术前沿动态（GitHub 公开仓库）：看板只读接口口径
+    tech_frontier_source_note: str = (
+        "GitHub 公开仓库数据（未认证 Search API 采集，仅含仓库级公开信息）"
+    )
+    tech_frontier_window_days: int = 30
+    tech_frontier_default_page_size: int = 6
+    tech_frontier_max_page_size: int = 50
+    tech_frontier_top_n: int = 10
+
+    # 学习规划（规则化生成；接入 AI 前先用配置承接未定口径）
+    study_plan_max_tasks: int = 12
+    study_plan_max_weeks: int = 12
+    # 是否扣额度：MVP 暂不扣（TODO：产品确认后改为 True）
+    study_plan_consume_quota: bool = False
+
+    # 私信（MVP 轮询，不做 WebSocket）
+    messaging_max_body_length: int = 2000
+    messaging_preview_length: int = 80
+
+    # BYOK：用户自带模型配置。加密密钥缺失时功能标记为不可用（不阻断启动）
+    ai_config_encryption_key: str = ""
+    ai_probe_timeout_seconds: float = 10.0
+    ai_config_write_limit_per_hour: int = 20
+    # 每用户每日 AI 调用 / token 上限（0 表示不限制）
+    ai_daily_call_limit: int = 100
+    ai_daily_token_limit: int = 100000
+
+    # 报告生成骨架（规则版）；接入 LangChain 后 model 字段由模型标识覆盖
+    report_model_name: str = "rule-based-skeleton@v1"
+    report_ttl_days: int = 30
+    # 资料门槛为业务未定规则，先用配置项承接（TODO：产品冻结后改为固定口径）
+    report_require_education: bool = True
+    report_require_project: bool = True
+
+    @model_validator(mode="after")
+    def _validate_secret(self) -> Settings:
+        if self.app_env in {"staging", "production"} and self.jwt_secret.startswith(
+            DEV_SECRET_PREFIX
+        ):
+            raise ValueError("生产环境必须通过环境变量 JWT_SECRET 注入独立密钥")
+        if not self.is_local and self.sms_debug_mode:
+            raise ValueError("非本地环境必须关闭 SMS_DEBUG_MODE，避免验证码明文回显")
+        if self.cors_allow_credentials and "*" in self.cors_origin_list:
+            raise ValueError("CORS_ALLOW_ORIGINS 为 * 时不允许开启 credentials")
+        return self
+
+    @property
+    def is_local(self) -> bool:
+        return self.app_env in {"local", "test"}
+
+    @property
+    def sms_registration_enabled(self) -> bool:
+        return self.registration_mode in {"sms", "both"}
+
+    @property
+    def student_id_registration_enabled(self) -> bool:
+        """学号直注开关：生产必须显式开启，否则只在非 production 生效。"""
+        if self.registration_mode not in {"student_id", "both"}:
+            return False
+        return self.app_env != "production" or self.student_id_public_beta
+
+    @property
+    def trusted_proxy_set(self) -> frozenset[str]:
+        """可信代理地址集合；为空表示直连部署，不采信任何转发头。"""
+        return frozenset(
+            item.strip() for item in self.trusted_proxy_ips.split(",") if item.strip()
+        )
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """CORS 白名单；留空时返回空列表，表示不注册跨域中间件。"""
+        return [item.strip() for item in self.cors_allow_origins.split(",") if item.strip()]
+
+    def validate_runtime(self) -> None:
+        """启动期配置自检：关键项缺失/不合规直接拒绝启动（fail-closed）。"""
+        if (
+            self.app_env == "production"
+            and self.database_url.startswith("sqlite")
+            and not self.allow_sqlite_in_production
+        ):
+            raise RuntimeError(
+                "生产环境禁止使用 SQLite（CloudBase 无持久盘）。"
+                "请配置 DATABASE_URL=mysql+aiomysql://...；本地调试请设 APP_ENV=local。"
+            )
+        if self.app_env in {"staging", "production"} and not self.cors_origin_list:
+            raise RuntimeError("生产/预发必须配置 CORS_ALLOW_ORIGINS，禁止空白名单上线")
+        # 学号格式与白名单：配置即校验，避免带错误配置上线后静默放行/拒绝
+        try:
+            re.compile(self.student_id_pattern)
+        except re.error as exc:
+            raise RuntimeError("STUDENT_ID_PATTERN 不是合法的正则表达式") from exc
+        if self.student_id_whitelist_file:
+            whitelist = Path(self.student_id_whitelist_file)
+            if not whitelist.is_file():
+                raise RuntimeError(
+                    f"STUDENT_ID_WHITELIST_FILE 指向的文件不存在：{whitelist}"
+                )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

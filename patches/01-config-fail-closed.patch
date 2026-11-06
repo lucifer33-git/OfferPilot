@@ -1,0 +1,93 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index 22564d2..90e28c6 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -1,9 +1,11 @@
+ # 本地开发环境变量示例。复制为 .env 后修改；.env 不得入库。
++# 注意：未设置 APP_ENV 时按 production 校验，本地开发必须显式写 local。
+ APP_ENV=local
+ DATABASE_URL=sqlite+aiosqlite:///./app.db
+ 
+-# 生产环境必须替换为独立随机密钥（≥ 32 字符），否则启动失败
++# 必填（无默认值，缺失则启动失败）：≥ 32 字符。
++# staging / production 禁止使用以 dev-only-insecure 开头的示例密钥。
+ JWT_SECRET=dev-only-insecure-secret-change-me-32bytes!
+ 
+-# 本地调试：验证码明文随响应返回；生产必须为 false
++# 验证码明文回显开关：仅 APP_ENV=local/test 且本项为 true 时生效；生产必须为 false
+ SMS_DEBUG_MODE=true
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index f6eebc7..68337ad 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -5,7 +5,7 @@ from __future__ import annotations
+ from functools import lru_cache
+ from typing import Literal
+ 
+-from pydantic import model_validator
++from pydantic import Field, model_validator
+ from pydantic_settings import BaseSettings, SettingsConfigDict
+ 
+ DEV_SECRET_PREFIX = "dev-only-insecure"
+@@ -21,15 +21,16 @@ class Settings(BaseSettings):
+ 
+     app_name: str = "Agent-Job-Search API"
+     app_version: str = "0.1.0"
+-    app_env: Literal["local", "test", "staging", "production"] = "local"
++    # 默认按生产环境校验：忘记设置 APP_ENV 时按最严格策略启动（fail-closed）
++    app_env: Literal["local", "test", "staging", "production"] = "production"
+     api_v1_prefix: str = "/api/v1"
+ 
+     # 持久化：MVP 使用 SQLite 异步驱动
+     database_url: str = "sqlite+aiosqlite:///./app.db"
+     db_echo: bool = False
+ 
+-    # 令牌
+-    jwt_secret: str = "dev-only-insecure-secret-change-me-32bytes!"
++    # 令牌：JWT_SECRET 必须由环境变量 / .env 注入，代码中不提供默认值
++    jwt_secret: str = Field(min_length=32)
+     jwt_algorithm: str = "HS256"
+     jwt_issuer: str = "job-assistant"
+     access_token_ttl_seconds: int = 1800
+@@ -40,7 +41,8 @@ class Settings(BaseSettings):
+     verification_code_ttl_seconds: int = 300
+     verification_code_cooldown_seconds: int = 60
+     verification_code_daily_limit: int = 5
+-    sms_debug_mode: bool = True
++    # 默认关闭验证码回显：本地调试需要显式设置 SMS_DEBUG_MODE=true
++    sms_debug_mode: bool = False
+ 
+     # 认证防刷
+     login_max_failures: int = 10
+@@ -55,8 +57,8 @@ class Settings(BaseSettings):
+             DEV_SECRET_PREFIX
+         ):
+             raise ValueError("生产环境必须通过环境变量 JWT_SECRET 注入独立密钥")
+-        if len(self.jwt_secret) < 32:
+-            raise ValueError("JWT_SECRET 长度不得少于 32 字符")
++        if not self.is_local and self.sms_debug_mode:
++            raise ValueError("非本地环境必须关闭 SMS_DEBUG_MODE，避免验证码明文回显")
+         return self
+ 
+     @property
+diff --git a/backend/tests/conftest.py b/backend/tests/conftest.py
+index 77fbc15..94ebb0f 100644
+--- a/backend/tests/conftest.py
++++ b/backend/tests/conftest.py
+@@ -1,7 +1,16 @@
+ """测试夹具：独立的内存 SQLite、依赖覆盖与限流重置。"""
+ 
++# ruff: noqa: E402  环境变量必须先于 app 导入注入
++
+ from __future__ import annotations
+ 
++import os
++
++# 配置改为 fail-closed 后，测试进程必须在导入 app 之前注入环境变量
++os.environ.setdefault("APP_ENV", "test")
++os.environ.setdefault("JWT_SECRET", "test-only-secret-0123456789abcdef0123")
++os.environ.setdefault("SMS_DEBUG_MODE", "true")
++
+ import pytest
+ import pytest_asyncio
+ from httpx import ASGITransport, AsyncClient

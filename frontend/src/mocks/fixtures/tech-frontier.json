@@ -1,0 +1,75 @@
+{
+  "refreshed_at": "2026-11-06T13:51:00+08:00",
+  "window_days": 30,
+  "new_repos_since": "2026-10-07",
+  "source": "github_snapshot",
+  "source_note": "包含 GitHub 公开仓库固定快照（非实时），刷新时间见 refreshed_at",
+  "sample_size": 30,
+  "top_n": 10,
+  "aggregates": {
+    "languages": [
+      { "name": "Python", "repo_count": 9, "ratio": 0.3 },
+      { "name": "TypeScript", "repo_count": 8, "ratio": 0.2667 },
+      { "name": "Go", "repo_count": 5, "ratio": 0.1667 },
+      { "name": "Rust", "repo_count": 4, "ratio": 0.1333 },
+      { "name": "JavaScript", "repo_count": 2, "ratio": 0.0667 },
+      { "name": "未标注", "repo_count": 2, "ratio": 0.0667 }
+    ],
+    "topics": [
+      { "name": "ai", "repo_count": 7, "ratio": 0.2333 },
+      { "name": "llm", "repo_count": 5, "ratio": 0.1667 },
+      { "name": "developer-tools", "repo_count": 4, "ratio": 0.1333 },
+      { "name": "machine-learning", "repo_count": 3, "ratio": 0.1 },
+      { "name": "data-science", "repo_count": 2, "ratio": 0.0667 }
+    ],
+    "new_repos_30d": 0
+  },
+  "items": [
+    {
+      "repo_name": "public-apis/public-apis",
+      "language": "Python",
+      "stars": 496476,
+      "description": "A collective list of free APIs"
+    },
+    {
+      "repo_name": "openai/openai-cookbook",
+      "language": "Python",
+      "stars": 42315,
+      "description": "Examples and guides for using the OpenAI API"
+    },
+    {
+      "repo_name": "langchain-ai/langchain",
+      "language": "TypeScript",
+      "stars": 38210,
+      "description": "Build context-aware reasoning applications"
+    },
+    {
+      "repo_name": "microsoft/generative-ai-for-beginners",
+      "language": "Python",
+      "stars": 27483,
+      "description": "21 lessons teaching generative AI fundamentals"
+    },
+    {
+      "repo_name": "vercel/next.js",
+      "language": "JavaScript",
+      "stars": 118203,
+      "description": "The React framework for the web"
+    },
+    {
+      "repo_name": "rustdesk/rustdesk",
+      "language": "Rust",
+      "stars": 60214,
+      "description": "Open source remote desktop application"
+    },
+    {
+      "repo_name": "gin-gonic/gin",
+      "language": "Go",
+      "stars": 72305,
+      "description": "HTTP web framework written in Go"
+    }
+  ],
+  "page": 1,
+  "page_size": 6,
+  "total": 7,
+  "has_next": true
+}

@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-11-04T17:25:45+08:00",
+  "snapshot_count": 2,
+  "snapshots": [
+    {
+      "source_id": "jd_campus",
+      "path": "raw/2026-11-04/jd_campus.json",
+      "collected_at": "2026-11-04T17:23:35+08:00",
+      "count": 357
+    },
+    {
+      "source_id": "tencent_campus",
+      "path": "raw/2026-11-04/tencent_campus.json",
+      "collected_at": "2026-11-04T17:23:32+08:00",
+      "count": 888
+    }
+  ],
+  "total_samples": 1245,
+  "active_samples": 1245,
+  "inactive_samples": 0,
+  "text_available_samples": 1245,
+  "by_source": {
+    "tencent_campus": {
+      "active": 888,
+      "total": 888
+    },
+    "jd_campus": {
+      "active": 357,
+      "total": 357
+    }
+  }
+}

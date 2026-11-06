@@ -1,0 +1,38 @@
+/**
+ * Mock 场景切换（DEV ONLY）
+ * -------------------------------------------------
+ * 支持 normal / empty / loading / error / restricted 五种场景。
+ * 优先级：URL 上的 __scenario > sessionStorage > normal。
+ * 仅在开发模式被 main.js 动态引入；生产构建不会包含本模块调用。
+ */
+export const MOCK_SCENARIOS = [
+  { value: 'normal', label: '正常' },
+  { value: 'empty', label: '空态' },
+  { value: 'loading', label: '加载中' },
+  { value: 'error', label: '错误' },
+  { value: 'restricted', label: '受限' },
+]
+
+const STORAGE_KEY = 'offerpilot_mock_scenario'
+const VALID = new Set(MOCK_SCENARIOS.map((item) => item.value))
+
+/** 读取当前场景；刷新页面后仍保留 */
+export function getScenario() {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('__scenario')
+    if (VALID.has(fromUrl)) {
+      sessionStorage.setItem(STORAGE_KEY, fromUrl)
+      return fromUrl
+    }
+    const stored = sessionStorage.getItem(STORAGE_KEY)
+    return VALID.has(stored) ? stored : 'normal'
+  } catch {
+    return 'normal'
+  }
+}
+
+/** 写入场景，供 DEV 工具栏调用 */
+export function setScenario(value) {
+  if (!VALID.has(value)) return
+  sessionStorage.setItem(STORAGE_KEY, value)
+}

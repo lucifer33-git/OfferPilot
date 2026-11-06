@@ -1,0 +1,95 @@
+{
+  "schema_version": "v1",
+  "summary": "面向「券商研究所数据分析实习生」：岗位样本 24 条，技能命中 3/5，SQL、Python 与 AB 实验已达标，主要缺口为 Wind 取数与财报口径。建议 6 周内补齐这两项，并用一份行业底稿证明能力。",
+  "match_score": 60,
+  "dimensions": [
+    {
+      "name": "专业技能",
+      "score": 60,
+      "comment": "命中 SQL、Python、AB实验 3 项；Wind 与财报口径缺失"
+    },
+    {
+      "name": "资料完整度",
+      "score": 78,
+      "comment": "画像完整度 78/100，项目经历可再量化"
+    },
+    {
+      "name": "项目经历",
+      "score": 80,
+      "comment": "已有 2 段数据相关项目，建议补充业务结论与指标"
+    }
+  ],
+  "skill_gaps": [
+    {
+      "skill_name": "Wind",
+      "required_level": "INTERMEDIATE",
+      "user_level": null,
+      "priority": "HIGH"
+    },
+    {
+      "skill_name": "财报口径",
+      "required_level": "BEGINNER",
+      "user_level": null,
+      "priority": "MEDIUM"
+    }
+  ],
+  "action_plan": [
+    {
+      "phase": "第 1–2 周",
+      "actions": [
+        "完成校内 Wind 终端培训，掌握行业数据与公司财务数据提取",
+        "梳理三张表与常用财务比率，能解释营收、毛利率、现金流的关系"
+      ]
+    },
+    {
+      "phase": "第 3–4 周",
+      "actions": [
+        "用 Wind 复现一份行业底稿：提取 10 家公司三年财务数据并做同比分析",
+        "把过程整理为可展示的项目说明，标注数据来源与口径"
+      ]
+    },
+    {
+      "phase": "第 5–6 周",
+      "actions": [
+        "准备 2 个 STAR 案例：一次 AB 实验归因、一份行业数据底稿",
+        "针对国泰君安证券等目标机构做 JD 对照与模拟面试"
+      ]
+    }
+  ],
+  "salary_insight": {
+    "city": "上海",
+    "min": 6000,
+    "p50": 8500,
+    "max": 12000,
+    "sample_size": 24,
+    "is_estimated": false
+  },
+  "risk_notes": [
+    "样本量 24 条、覆盖率 0.75，薪资与技能结论仅作方向参考",
+    "Wind 与财报口径是当前最明确的短板，建议面试前完成可展示练习"
+  ],
+  "citations": [
+    {
+      "source": "job_market",
+      "ref": "market:stats",
+      "snippet": "券商研究所数据分析实习生（上海）样本 24 条，P50 8500 元/月，区间 6000–12000 元/月"
+    },
+    {
+      "source": "job_posting",
+      "ref": "posting:req-001",
+      "snippet": "国泰君安证券·券商研究所数据分析实习生：熟练使用 Wind、Excel，理解财报口径"
+    },
+    {
+      "source": "profile",
+      "ref": "profile:skills",
+      "snippet": "用户画像技能：SQL ADVANCED、Python ADVANCED、AB实验 INTERMEDIATE、Excel ADVANCED"
+    },
+    {
+      "source": "rule",
+      "ref": "rule:match_score",
+      "snippet": "技能命中率由岗位要求与用户技能规则计算"
+    }
+  ],
+  "is_placeholder": false,
+  "generated_by": "precomputed"
+}

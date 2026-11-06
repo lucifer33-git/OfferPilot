@@ -1,0 +1,655 @@
+/**
+ * 轻量 fetch 拦截（DEV ONLY）
+ * -------------------------------------------------
+ * 不引入 MSW / Service Worker，直接替换 window.fetch：
+ * - 仅拦截 /api/v1/*，其余请求透传给原生 fetch；
+ * - 统一返回 { code, message, data }；
+ * - 支持 ?__scenario=normal|empty|loading|error|restricted 场景模拟；
+ * - 数据来自 ./fixtures/*.json 静态文件，不连接任何数据库。
+ *
+ * 演示账号不限额度：这里没有任何配额、次数或积分扣减逻辑，
+ * entitlement 字段只是数据结构里的注释性占位。
+ */
+import aiConfigFixture from './fixtures/ai-config.json'
+import dashboardFixture from './fixtures/dashboard.json'
+import messagesFixture from './fixtures/messages.json'
+import reportsFixture from './fixtures/job-reports.json'
+import resumeFixture from './fixtures/resume.json'
+import resumeTemplatesFixture from './fixtures/resume-templates.json'
+import studyFixture from './fixtures/study-plan.json'
+import techFrontierFixture from './fixtures/tech-frontier.json'
+import userCenterFixture from './fixtures/user-center.json'
+import { handleAgentCommandRoute } from './agentStore'
+import { handleCommunityStoreRoute } from './communityStore'
+import { handleProfileStoreRoute, mockSkills } from './profileStore'
+import { STUDENT_ID_REGEX } from '@/constants/register'
+import { getScenario } from './scenario'
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** 私信内存副本：发送消息会追加，便于同一页面内轮询刷新 */
+const messageStore = JSON.parse(JSON.stringify(messagesFixture))
+/** 记录已失败过一次的发送，保证「重试」能成功 */
+const failedOnce = new Set()
+/** AI 配置内存副本：保存 / 删除会立即生效（仅开发模式） */
+let aiConfig = { ...aiConfigFixture }
+/** AI 连接测试：按配置内容模拟三类可读失败，便于演示错误提示 */
+function testAiRoute(body) {
+  const baseUrl = String(body?.baseUrl || '')
+  const model = String(body?.model || '')
+  const apiKey = String(body?.apiKey || '')
+  if (/offline|unreachable/i.test(baseUrl)) return { code: 5003, message: '网络不通', data: null }
+  if (/invalid/i.test(apiKey)) return { code: 40102, message: '密钥无效', data: null }
+  if (/missing|unknown/i.test(model)) return { code: 40403, message: '模型不存在', data: null }
+  return {
+    code: 0,
+    message: 'ok',
+    data: {
+      models: [...new Set([model, 'deepseek-chat', 'deepseek-reasoner'])],
+      latencyMs: 132,
+      testedAt: '刚刚',
+    },
+  }
+}
+
+/** 会话摘要：列表不返回消息正文 */
+function conversationList() {
+  return messageStore.conversations.map(({ messages: _messages, ...summary }) => summary)
+}
+function sendMessageRoute(conversationId, body) {
+  const conversation = messageStore.conversations.find((item) => item.id === conversationId)
+  if (!conversation) return { code: 40402, message: '未找到该会话', data: null }
+  const content = String(body?.content || '').trim()
+  if (!content) return { code: 40001, message: '消息内容不能为空', data: null }
+
+  // 便于验证「发送失败可重试」：内容包含 #fail 时首次失败，重试成功
+  if (content.includes('#fail') && !failedOnce.has(`${conversationId}:${content}`)) {
+    failedOnce.add(`${conversationId}:${content}`)
+    return { code: 5002, message: '消息发送失败（mock 演示），可点击重试', data: null }
+  }
+
+  const message = {
+    id: `m-sent-${Date.now()}`,
+    sender: 'me',
+    day: '今天',
+    time: '刚刚',
+    content,
+  }
+  conversation.messages.push(message)
+  conversation.lastMessage = content
+  conversation.updatedAt = '刚刚'
+  return { code: 0, message: 'ok', data: message }
+}
+
+/** 学号脱敏：仅保留前后各 2 位，与后端 mask_student_id 口径一致 */
+function maskStudentId(value) {
+  const text = String(value || '')
+  if (text.length <= 4) return text
+  return `${text.slice(0, 2)}${'*'.repeat(text.length - 4)}${text.slice(-2)}`
+}
+
+/**
+ * `/api/v1/users/me` 的内存副本：GET / PATCH 共用。
+ * 字段对齐后端 UserDetail / ProfileUpdate，真实接口就绪后可直接切换。
+ */
+let usersMe = null
+function getUsersMe() {
+  if (usersMe) return usersMe
+  const p = userCenterFixture.profile || {}
+  usersMe = {
+    id: 'mock-user-001',
+    phone: '13800138000',
+    student_id: '20******56',
+    nickname: p.name || '演示用户',
+    real_name: p.realName || p.name || '',
+    gender: null,
+    school: p.school || '上海财经大学',
+    school_code: 'SUFE',
+    major: '经济统计学',
+    degree: p.degree || 'BACHELOR',
+    graduation_year: p.graduationYear || 2027,
+    city: p.city || '上海',
+    target_industries: ['券商', '互联网'],
+    target_job_titles: ['券商研究所', '数据分析实习生'],
+    skills: mockSkills(),
+    status: 'ACTIVE',
+    entitlement_type: 'SUFE_FREE',
+    quota_remaining: userCenterFixture.quota?.remaining ?? 12,
+    profile_completeness: 82,
+    created_at: '2026-10-01T00:00:00Z',
+    updated_at: new Date().toISOString(),
+  }
+  // 技能走独立的覆盖式存储，这里每次读取都同步，保证 GET /users/me 与 PUT /skills 一致
+  usersMe.skills = mockSkills()
+  return usersMe
+}
+
+/** PATCH 白名单：与 backend ProfileUpdate 可写字段一致 */
+const PROFILE_PATCH_KEYS = [
+  'nickname',
+  'real_name',
+  'gender',
+  'school',
+  'school_code',
+  'major',
+  'degree',
+  'graduation_year',
+  'city',
+  'target_industries',
+  'target_job_titles',
+]
+
+/* ---------------- 简历生成任务（mock 内存态，按轮询推进） ---------------- */
+
+let resumeTasks = null
+function getResumeTasks() {
+  if (!resumeTasks) resumeTasks = new Map()
+  return resumeTasks
+}
+
+function createMockResumeTask(body) {
+  const id = `mock-resume-${Date.now()}`
+  const task = {
+    task_id: id,
+    status: 'QUEUED',
+    title: String(body?.title || '我的简历'),
+    template: String(body?.template_id || 'classic'),
+    target_job_id: body?.target_job_id || null,
+    error: null,
+    artifacts: [],
+    createdAt: new Date().toISOString(),
+    polls: 0,
+    failAt: String(body?.title || '').includes('#fail') ? 3 : 0,
+  }
+  getResumeTasks().set(id, task)
+  return task
+}
+
+/** 轮询推进：1–2 次 QUEUED，3–5 次 PROCESSING，第 6 次成功（或按需失败） */
+function advanceMockResumeTask(taskId) {
+  const task = getResumeTasks().get(taskId)
+  if (!task) return null
+  task.polls += 1
+
+  if (task.failAt && task.polls >= task.failAt) {
+    task.status = 'FAILED'
+    task.error = {
+      code: 'MOCK_LATEX_ERROR',
+      message: 'LaTeX 编译失败：中文模板缺少字体，请重试或更换模板',
+      retryable: true,
+    }
+    task.artifacts = []
+    return task
+  }
+
+  if (task.polls < 3) {
+    task.status = 'QUEUED'
+  } else if (task.polls < 6) {
+    task.status = 'PROCESSING'
+  } else {
+    task.status = 'SUCCEEDED'
+    task.completedAt = new Date().toISOString()
+    task.artifacts = [
+      {
+        file_type: 'PDF',
+        mime_type: 'application/pdf',
+        size_bytes: 1024,
+        sha256: 'mock-sha256-pdf',
+        download_url: `/api/v1/resumes/${task.task_id}/files/pdf`,
+      },
+      {
+        file_type: 'TEX',
+        mime_type: 'text/x-tex',
+        size_bytes: 256,
+        sha256: 'mock-sha256-tex',
+        download_url: `/api/v1/resumes/${task.task_id}/files/tex`,
+      },
+    ]
+  }
+  return task
+}
+
+function serializeMockTask(task) {
+  return {
+    task_id: task.task_id,
+    status: task.status,
+    title: task.title,
+    template: task.template,
+    target_job_id: task.target_job_id,
+    error: task.error,
+    created_at: task.createdAt,
+    completed_at: task.completedAt || null,
+    artifacts: task.artifacts,
+  }
+}
+
+/** mock .tex：用真实 LaTeX 结构，便于现场验证「.tex 可下载」 */
+function buildMockTex(task) {
+  const text = `% OfferPilot 演示简历（mock，非真实编译产物）
+\\documentclass[11pt]{article}
+\\usepackage[margin=1.8cm]{geometry}
+\\usepackage{fontspec}
+\\setmainfont{Noto Serif CJK SC}
+\\begin{document}
+\\begin{center}
+{\\Large \\textbf{OfferPilot Demo Resume}}\\\\
+模板：${task.template}
+\\end{center}
+\\section*{教育背景}
+上海财经大学 · 经济统计学
+\\section*{实习经历}
+券商研究所 · 数据分析实习生
+\\end{document}
+`
+  return new Blob([text], { type: 'text/plain; charset=utf-8' })
+}
+
+/** mock PDF：动态计算 xref 偏移，生成可直接打开的最小 PDF（仅 ASCII） */
+function buildMockPdf(task) {
+  const lines = [
+    'OfferPilot Demo Resume',
+    `Template: ${task.template}`,
+    `Task: ${task.task_id}`,
+    'Generated in mock mode. Real PDF is compiled by backend LaTeX.',
+  ]
+  const stream = `BT /F1 12 Tf 56 780 Td 18 TL ${lines
+    .map((line) => `(${line.replace(/[()\\]/g, '')}) Tj T*`)
+    .join(' ')} ET`
+
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ]
+
+  let pdf = '%PDF-1.4\n'
+  const offsets = []
+  objects.forEach((object, index) => {
+    offsets.push(pdf.length)
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`
+  })
+
+  const xrefStart = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  offsets.forEach((offset) => {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`
+  })
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`
+
+  return new Blob([pdf], { type: 'application/pdf' })
+}
+
+/**
+ * 学号注册（mock）：返回与真实接口相同的 { user, tokens } 结构。
+ * 便于演示错误分支：学号以 0000 结尾 → 30008（已注册/不在名单）；
+ * 密码不合策略 → 30004；空学号由前端先拦。
+ */
+function registerByStudentId(body) {
+  const studentId = String(body?.student_id || '').trim()
+  const password = String(body?.password || '')
+  if (body?.method !== 'student_id') {
+    return { code: 30006, message: '当前注册方式未开放', data: null }
+  }
+  if (!STUDENT_ID_REGEX.test(studentId)) {
+    return { code: 30007, message: '学号格式不正确', data: null }
+  }
+  if (studentId.endsWith('0000')) {
+    return { code: 30008, message: '注册失败，请核对信息或直接登录', data: null }
+  }
+  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return { code: 30004, message: '密码不符合安全策略', data: null }
+  }
+  const nickname = String(body?.nickname || '').trim() || `同学_${studentId.slice(-4)}`
+  const now = new Date().toISOString()
+  return {
+    code: 0,
+    message: 'created',
+    data: {
+      user: {
+        id: `mock-${studentId}`,
+        phone: null,
+        student_id: maskStudentId(studentId),
+        nickname,
+        avatar_url: null,
+        status: 'ACTIVE',
+        entitlement_type: 'SUFE_FREE',
+        quota_remaining: 20,
+        created_at: now,
+      },
+      tokens: {
+        access_token: `demo.reg.${Date.now().toString(36)}`,
+        refresh_token: 'demo-refresh-token',
+        token_type: 'Bearer',
+        expires_in: 3600,
+      },
+    },
+  }
+}
+
+/** 组装统一响应 */
+function respond(code, message, data, status = 200) {
+  return new Response(JSON.stringify({ code, message, data }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+/** 分页：默认每页 5 条 */
+function paginate(list, url) {
+  const page = Math.max(Number(url.searchParams.get('page')) || 1, 1)
+  const pageSize = Math.max(Number(url.searchParams.get('pageSize')) || 5, 1)
+  const start = (page - 1) * pageSize
+  return { list: list.slice(start, start + pageSize), page, pageSize, total: list.length }
+}
+
+/** 空态：列表清空 */
+function emptyPage() {
+  return { list: [], page: 1, pageSize: 5, total: 0 }
+}
+
+function filterResources(url) {
+  const type = url.searchParams.get('type') || '全部'
+  const keyword = (url.searchParams.get('keyword') || '').trim().toLowerCase()
+  return studyFixture.resources.filter((item) => {
+    if (type !== '全部' && item.type !== type) return false
+    if (!keyword) return true
+    return [item.title, item.provider, item.summary, ...item.tags].join(' ').toLowerCase().includes(keyword)
+  })
+}
+
+function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
+  const path = url.pathname
+  const empty = scenario === 'empty'
+
+  if (path === '/api/v1/auth/register' && method === 'POST') {
+    return registerByStudentId(body)
+  }
+
+  if (path === '/api/v1/dashboard') {
+    return {
+      code: 0,
+      message: 'ok',
+      data: {
+        // 与真实 /dashboard 保持同结构：统计指标 + 聚合分布 + 采集口径
+        metrics: empty ? null : dashboardFixture.metrics,
+        market_meta: empty ? null : dashboardFixture.market_meta,
+        breakdowns: empty ? null : dashboardFixture.breakdowns,
+      },
+    }
+  }
+
+  if (path === '/api/v1/dashboard/tech-frontier') {
+    // 空态严格按契约返回 refreshed_at=null / source=none，不编造条目
+    if (empty) {
+      return {
+        code: 0,
+        message: 'ok',
+        data: {
+          refreshed_at: null,
+          window_days: 30,
+          new_repos_since: null,
+          source: 'none',
+          source_note: '技术前沿数据尚未导入；可运行 scripts/import_tech_frontier.py 导入固定快照',
+          sample_size: 0,
+          top_n: 10,
+          aggregates: { languages: [], topics: [], new_repos_30d: 0 },
+          items: [],
+          page: 1,
+          page_size: 6,
+          total: 0,
+          has_next: false,
+        },
+      }
+    }
+    const page = Math.max(Number(url.searchParams.get('page')) || 1, 1)
+    const pageSize = Math.max(Number(url.searchParams.get('page_size')) || 6, 1)
+    const topN = Math.max(Number(url.searchParams.get('top_n')) || 10, 1)
+    const start = (page - 1) * pageSize
+    return {
+      code: 0,
+      message: 'ok',
+      data: {
+        ...techFrontierFixture,
+        top_n: topN,
+        aggregates: {
+          languages: techFrontierFixture.aggregates.languages.slice(0, topN),
+          topics: techFrontierFixture.aggregates.topics.slice(0, topN),
+          new_repos_30d: techFrontierFixture.aggregates.new_repos_30d,
+        },
+        items: techFrontierFixture.items.slice(start, start + pageSize),
+        page,
+        page_size: pageSize,
+        total: techFrontierFixture.items.length,
+        has_next: start + pageSize < techFrontierFixture.items.length,
+      },
+    }
+  }
+
+  if (path === '/api/v1/study-plan/plans') {
+    const list = empty ? [] : studyFixture.plans
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
+  }
+
+  if (path === '/api/v1/study-plan/resources') {
+    const list = empty ? [] : filterResources(url)
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
+  }
+
+  // 社区：camelCase + list/page/pageSize/total，发帖/评论带 moderation 三态
+  const communityResult = handleCommunityStoreRoute(path, method, body, url, empty)
+  if (communityResult) return communityResult
+
+  if (path === '/api/v1/agent/commands' && method === 'POST') {
+    return handleAgentCommandRoute(body)
+  }
+
+  if (path === '/api/v1/job-reports') {
+    const list = empty
+      ? []
+      : reportsFixture.reports.map(({ sections: _sections, ...summary }) => summary)
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
+  }
+
+  if (path === '/api/v1/job-reports/tasks') {
+    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(reportsFixture.tasks, url) }
+  }
+
+  if (path.startsWith('/api/v1/job-reports/')) {
+    const id = path.split('/').pop()
+    const report = empty ? null : reportsFixture.reports.find((item) => item.id === id)
+    return { code: 0, message: report ? 'ok' : '未找到该报告', data: report || null }
+  }
+
+  if (path === '/api/v1/resume') {
+    return { code: 0, message: 'ok', data: empty ? null : resumeFixture }
+  }
+
+  // 模板目录：与后端 `data.templates` 一致，preview_url 恒为 null
+  if (path === '/api/v1/resume-templates' && method === 'GET') {
+    return {
+      code: 0,
+      message: 'ok',
+      data: { templates: empty ? [] : resumeTemplatesFixture },
+    }
+  }
+
+  if (path === '/api/v1/resumes' && method === 'POST') {
+    const task = createMockResumeTask(body)
+    return {
+      code: 0,
+      message: 'accepted',
+      data: {
+        task_id: task.task_id,
+        status: task.status,
+        poll_url: `/api/v1/resumes/${task.task_id}`,
+        quota_remaining: 19,
+      },
+    }
+  }
+
+  const resumeTaskMatch = /^\/api\/v1\/resumes\/([^/]+)$/.exec(path)
+  if (resumeTaskMatch && method === 'GET') {
+    const task = advanceMockResumeTask(resumeTaskMatch[1])
+    if (!task) return { code: 10002, message: '简历任务不存在', data: null }
+    return { code: 0, message: 'ok', data: { task: serializeMockTask(task) } }
+  }
+
+  if (path === '/api/v1/messages/conversations') {
+    const list = empty ? [] : conversationList()
+    return { code: 0, message: 'ok', data: { list, total: list.length } }
+  }
+
+  if (path.startsWith('/api/v1/messages/conversations/')) {
+    // 路径为 /api/v1/messages/conversations/:id，过滤空段后 id 位于第 5 段
+    const segments = path.split('/').filter(Boolean)
+    const id = segments[4]
+    const conversation = empty
+      ? null
+      : messageStore.conversations.find((item) => item.id === id)
+
+    if (method === 'POST' && segments[5] === 'messages') {
+      const result = sendMessageRoute(id, body)
+      return { code: result.code, message: result.message, data: result.data }
+    }
+
+    if (!conversation) {
+      return { code: 0, message: '未找到该会话', data: null }
+    }
+    // 打开会话即视为已读
+    conversation.unread = 0
+    return { code: 0, message: 'ok', data: conversation }
+  }
+
+  if (path === '/api/v1/ai/config') {
+    if (method === 'PUT' || method === 'POST') {
+      const { provider = '', baseUrl = '', model = '', apiKey = '' } = body || {}
+      aiConfig = {
+        configured: true,
+        provider: provider || aiConfig?.provider || 'OpenAI 兼容',
+        baseUrl,
+        model,
+        apiKeyTail: String(apiKey).slice(-4) || aiConfig?.apiKeyTail || '----',
+        updatedAt: '刚刚',
+      }
+      return { code: 0, message: 'ok', data: aiConfig }
+    }
+    if (method === 'DELETE') {
+      aiConfig = null
+      return { code: 0, message: '已删除', data: null }
+    }
+    return { code: 0, message: 'ok', data: empty ? null : aiConfig }
+  }
+
+  if (path === '/api/v1/ai/test' && method === 'POST') {
+    return testAiRoute(body)
+  }
+
+  // 真实模式个人中心走 /users/me（mock 也实现，便于 mock 与真实同一套面板）
+  if (path === '/api/v1/users/me' && method === 'GET') {
+    return { code: 0, message: 'ok', data: empty ? { user: null } : { user: getUsersMe() } }
+  }
+
+  if (path === '/api/v1/users/me' && method === 'PATCH') {
+    const user = getUsersMe()
+    PROFILE_PATCH_KEYS.forEach((key) => {
+      if (body && Object.prototype.hasOwnProperty.call(body, key)) user[key] = body[key]
+    })
+    user.updated_at = new Date().toISOString()
+    return { code: 0, message: 'ok', data: { user } }
+  }
+
+  // 画像子资源：教育经历 / 项目经历 / 技能（内存态，契约同真实接口）
+  const profileStoreResult = handleProfileStoreRoute(path, method, body)
+  if (profileStoreResult) return profileStoreResult
+
+  if (path === '/api/v1/user-center') {
+    if (empty) {
+      return {
+        code: 0,
+        message: 'ok',
+        data: {
+          profile: null,
+          quota: null,
+          stats: [],
+          notifications: [],
+          friends: [],
+          entitlement: userCenterFixture.entitlement,
+        },
+      }
+    }
+    return { code: 0, message: 'ok', data: userCenterFixture }
+  }
+
+  return { code: 40401, message: `Mock 接口未实现：${path}`, data: null }
+}
+
+/**
+ * 安装拦截器。只在 main.js 的 DEV 分支调用。
+ * 返回卸载函数，便于测试环境清理。
+ */
+export function installMockFetch() {
+  if (typeof window === 'undefined' || window.__offerpilotMockFetch) return () => {}
+
+  const nativeFetch = window.fetch.bind(window)
+  window.__offerpilotMockFetch = true
+
+  window.fetch = async (input, init) => {
+    const rawUrl = typeof input === 'string' ? input : input.url
+    const url = new URL(rawUrl, window.location.origin)
+    if (!url.pathname.startsWith('/api/v1/')) return nativeFetch(input, init)
+
+    const method = String(init?.method || 'GET').toUpperCase()
+    let body = null
+    if (typeof init?.body === 'string') {
+      try {
+        body = JSON.parse(init.body)
+      } catch {
+        body = null
+      }
+    }
+
+    const scenario = getScenario()
+    if (scenario === 'loading') await delay(4500)
+    else if (scenario === 'error') await delay(600)
+    else await delay(220)
+
+    if (scenario === 'error') {
+      return respond(5001, '模拟服务异常：请切换场景后重试', null, 500)
+    }
+    if (scenario === 'restricted') {
+      return respond(40301, '当前为受限场景：请登录或切换场景', null, 403)
+    }
+
+    // 简历产物下载是文件流，不能走 JSON 响应封装
+    const resumeFileMatch = /^\/api\/v1\/resumes\/([^/]+)\/files\/(pdf|tex)$/.exec(url.pathname)
+    if (method === 'GET' && resumeFileMatch) {
+      const task = getResumeTasks().get(resumeFileMatch[1])
+      if (!task) return respond(10002, '简历任务不存在', null, 404)
+      if (task.status !== 'SUCCEEDED') {
+        return respond(10003, '简历尚未生成完成', null, 409)
+      }
+      const blob =
+        resumeFileMatch[2] === 'tex' ? buildMockTex(task) : buildMockPdf(task)
+      return new Response(blob, {
+        status: 200,
+        headers: {
+          'Content-Type': blob.type,
+          'Content-Disposition': `attachment; filename="resume.${resumeFileMatch[2]}"`,
+        },
+      })
+    }
+
+    const result = routeApi(url, scenario, { method, body })
+    const status = result.status || (result.code === 40401 ? 404 : 200)
+    return respond(result.code, result.message, result.data, status)
+  }
+
+  console.info('[OfferPilot] Mock fetch 已启用，场景：', getScenario())
+
+  return () => {
+    window.fetch = nativeFetch
+    window.__offerpilotMockFetch = false
+  }
+}

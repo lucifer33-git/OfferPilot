@@ -1,0 +1,249 @@
+/**
+ * Element Plus 弹层与容器覆盖（对应规划文档 §5.5 / §5.6）
+ * -------------------------------------------------
+ * 覆盖范围：Dialog / Drawer / Steps / Tabs / Segmented / Tag / Card / Pagination /
+ * Empty / Skeleton / Dropdown / Tooltip。
+ * 同样用 html 嵌套提升权重，避免运行时注入顺序导致覆盖失效。
+ */
+
+html {
+  /* ========== Dialog：24px 圆角、无标题分割线 ========== */
+  .el-dialog {
+    padding: 28px;
+    border-radius: var(--radius-sheet);
+    background-color: var(--color-surface-elevated);
+    box-shadow: var(--shadow-2);
+  }
+
+  .el-dialog__header {
+    padding: 0 0 var(--space-3);
+    margin-right: 0;
+  }
+
+  .el-dialog__title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 600;
+    color: var(--color-label);
+  }
+
+  .el-dialog__body {
+    padding: 0;
+    font-size: 15px;
+    color: var(--color-label-secondary);
+  }
+
+  .el-dialog__footer {
+    padding: var(--space-4) 0 0;
+    text-align: right;
+  }
+
+  /* 遮罩加轻微模糊，形成苹果式"浮层压住内容"的感受 */
+  .el-overlay {
+    background-color: rgb(0 0 0 / 0.28);
+    backdrop-filter: blur(8px);
+  }
+
+  /* ========== Drawer：内侧圆角 + 材质背景 ========== */
+  .el-drawer {
+    background-color: var(--color-material);
+    backdrop-filter: var(--material-blur);
+    box-shadow: var(--shadow-2);
+  }
+
+  .el-drawer.rtl {
+    border-radius: var(--radius-sheet) 0 0 var(--radius-sheet);
+  }
+
+  .el-drawer.ltr {
+    border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0;
+  }
+
+  .el-drawer__header {
+    padding: 20px 24px;
+    margin-bottom: 0;
+  }
+
+  .el-drawer__title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 600;
+    color: var(--color-label);
+  }
+
+  .el-drawer__body {
+    padding: 24px;
+  }
+
+  /* ========== Steps：24px 圆点、accent 激活、细连接线 ========== */
+  .el-step__head.is-process,
+  .el-step__head.is-finish {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  .el-step__head.is-process .el-step__icon {
+    background-color: var(--color-accent);
+    color: #ffffff;
+    border-color: var(--color-accent);
+  }
+
+  .el-step__icon {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+
+  .el-step__title {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+  }
+
+  .el-step__description {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--color-label-secondary);
+  }
+
+  .el-step__line {
+    background-color: var(--color-separator);
+  }
+
+  /* ========== Tabs / Segmented：克制的激活态 ========== */
+  .el-tabs__item {
+    font-size: 15px;
+    color: var(--color-label-secondary);
+  }
+
+  .el-tabs__item.is-active {
+    font-weight: 600;
+    color: var(--color-accent);
+  }
+
+  .el-tabs__active-bar {
+    height: 2px;
+    background-color: var(--color-accent);
+  }
+
+  .el-segmented {
+    --el-segmented-bg-color: var(--color-fill-secondary);
+    --el-segmented-item-selected-bg-color: var(--color-surface);
+    --el-segmented-item-selected-color: var(--color-label);
+    --el-segmented-item-hover-bg-color: var(--color-fill);
+    padding: 4px;
+    border-radius: var(--radius-control);
+  }
+
+  .el-segmented__item-selected {
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-1);
+  }
+
+  /* ========== Tag：胶囊、无边框 ========== */
+  .el-tag {
+    height: 26px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
+    color: var(--color-accent);
+  }
+
+  .el-tag--success {
+    background-color: color-mix(in srgb, var(--color-success) 12%, transparent);
+    color: var(--color-success);
+  }
+
+  .el-tag--warning {
+    background-color: color-mix(in srgb, var(--color-warning) 12%, transparent);
+    color: var(--color-warning);
+  }
+
+  .el-tag--danger {
+    background-color: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    color: var(--color-danger);
+  }
+
+  .el-tag--info {
+    background-color: var(--color-fill);
+    color: var(--color-label-secondary);
+  }
+
+  /* ========== Card ========== */
+  .el-card {
+    border: none;
+    border-radius: var(--radius-card);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-1) !important;
+  }
+
+  .el-card__body {
+    padding: var(--space-4);
+  }
+
+  /* ========== Pagination：文字 + 箭头，32px ========== */
+  .el-pagination {
+    --el-pagination-button-height: 32px;
+    --el-pagination-button-width: 32px;
+    --el-pagination-hover-color: var(--color-accent);
+    --el-pagination-button-bg-color: transparent;
+    font-size: 13px;
+    color: var(--color-label-secondary);
+  }
+
+  .el-pagination .el-pager li {
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+  }
+
+  .el-pagination .el-pager li.is-active {
+    color: var(--color-accent);
+    font-weight: 600;
+  }
+
+  /* ========== Empty / Skeleton：不使用默认大插画 ========== */
+  .el-empty {
+    padding: var(--space-6) 0;
+  }
+
+  .el-skeleton__item {
+    border-radius: var(--radius-sm);
+    background-color: var(--color-fill-secondary);
+  }
+
+  /* ========== Dropdown / Popover：轻材质、8px 圆角 ========== */
+  .el-dropdown-menu,
+  .el-popover.el-popper {
+    border: none;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-2);
+  }
+
+  .el-dropdown-menu__item {
+    margin: 2px 6px;
+    font-size: 14px;
+    border-radius: 6px;
+  }
+
+  /* ========== Tooltip：深色材质、8px 圆角、13px ========== */
+  .el-popper.is-dark {
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+  }
+
+  /* ========== 移动端：面板内边距收紧 ========== */
+  @media (max-width: 767px) {
+    .el-dialog {
+      width: calc(100vw - 32px) !important;
+      padding: 20px;
+    }
+
+    .el-drawer__body {
+      padding: 20px;
+    }
+  }
+}

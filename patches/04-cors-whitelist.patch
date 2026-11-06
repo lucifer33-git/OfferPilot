@@ -1,0 +1,132 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index 75324bf..dee88de 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -12,3 +12,6 @@ SMS_DEBUG_MODE=true
+ 
+ # 可信反向代理地址（逗号分隔）；留空表示直连，不采信 X-Forwarded-For
+ TRUSTED_PROXY_IPS=
++
++# 前端跨域来源白名单（逗号分隔）；留空则不注册 CORS 中间件，* 不可与 credentials 同开
++CORS_ALLOW_ORIGINS=http://localhost:5173
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index a7a37e7..1d178dd 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -28,6 +28,10 @@ class Settings(BaseSettings):
+     # 反向代理：只有 peer 地址命中该列表（逗号分隔）时才信任 X-Forwarded-For
+     trusted_proxy_ips: str = ""
+ 
++    # 跨域：逗号分隔的来源白名单；留空则不注册 CORS 中间件
++    cors_allow_origins: str = ""
++    cors_allow_credentials: bool = True
++
+     # 持久化：MVP 使用 SQLite 异步驱动
+     database_url: str = "sqlite+aiosqlite:///./app.db"
+     db_echo: bool = False
+@@ -62,6 +66,8 @@ class Settings(BaseSettings):
+             raise ValueError("生产环境必须通过环境变量 JWT_SECRET 注入独立密钥")
+         if not self.is_local and self.sms_debug_mode:
+             raise ValueError("非本地环境必须关闭 SMS_DEBUG_MODE，避免验证码明文回显")
++        if self.cors_allow_credentials and "*" in self.cors_origin_list:
++            raise ValueError("CORS_ALLOW_ORIGINS 为 * 时不允许开启 credentials")
+         return self
+ 
+     @property
+@@ -75,6 +81,11 @@ class Settings(BaseSettings):
+             item.strip() for item in self.trusted_proxy_ips.split(",") if item.strip()
+         )
+ 
++    @property
++    def cors_origin_list(self) -> list[str]:
++        """CORS 白名单；留空时返回空列表，表示不注册跨域中间件。"""
++        return [item.strip() for item in self.cors_allow_origins.split(",") if item.strip()]
++
+ 
+ @lru_cache
+ def get_settings() -> Settings:
+diff --git a/backend/app/main.py b/backend/app/main.py
+index f03612b..98a5386 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
+ from contextlib import asynccontextmanager
+ 
+ from fastapi import FastAPI, Request
++from fastapi.middleware.cors import CORSMiddleware
+ 
+ from app.core.config import settings
+ from app.core.errors import register_exception_handlers
+@@ -53,6 +54,19 @@ async def request_context(request: Request, call_next):
+     return response
+ 
+ 
++# CORS 后注册即位于最外层，异常响应同样能带上跨域头；未配置白名单则不注册
++_CORS_ORIGINS = settings.cors_origin_list
++if _CORS_ORIGINS:
++    app.add_middleware(
++        CORSMiddleware,
++        allow_origins=_CORS_ORIGINS,
++        allow_credentials=settings.cors_allow_credentials,
++        allow_methods=["*"],
++        allow_headers=["*"],
++        expose_headers=["X-Request-Id", "X-API-Version"],
++    )
++
++
+ # ---------------------------------------------------------------- 路由注册区
+ app.include_router(auth.router, prefix=settings.api_v1_prefix)
+ app.include_router(users.router, prefix=settings.api_v1_prefix)
+diff --git a/backend/tests/conftest.py b/backend/tests/conftest.py
+index 94ebb0f..1c2b472 100644
+--- a/backend/tests/conftest.py
++++ b/backend/tests/conftest.py
+@@ -10,6 +10,7 @@ import os
+ os.environ.setdefault("APP_ENV", "test")
+ os.environ.setdefault("JWT_SECRET", "test-only-secret-0123456789abcdef0123")
+ os.environ.setdefault("SMS_DEBUG_MODE", "true")
++os.environ.setdefault("CORS_ALLOW_ORIGINS", "http://localhost:5173")
+ 
+ import pytest
+ import pytest_asyncio
+diff --git a/backend/tests/test_cors.py b/backend/tests/test_cors.py
+new file mode 100644
+index 0000000..392700b
+--- /dev/null
++++ b/backend/tests/test_cors.py
+@@ -0,0 +1,35 @@
++"""CORS 白名单：仅对配置的来源回显跨域头。"""
++
++from __future__ import annotations
++
++from httpx import AsyncClient
++
++ORIGIN = "http://localhost:5173"
++
++
++async def test_preflight_allows_configured_origin(client: AsyncClient):
++    response = await client.options(
++        "/api/v1/auth/login",
++        headers={"Origin": ORIGIN, "Access-Control-Request-Method": "POST"},
++    )
++    assert response.status_code == 200
++    assert response.headers["access-control-allow-origin"] == ORIGIN
++    assert "POST" in response.headers["access-control-allow-methods"]
++
++
++async def test_normal_response_carries_cors_header(client: AsyncClient):
++    response = await client.get("/api/v1/users/me", headers={"Origin": ORIGIN})
++    assert response.headers["access-control-allow-origin"] == ORIGIN
++    assert "X-Request-Id" in response.headers["access-control-expose-headers"]
++
++
++async def test_unlisted_origin_is_rejected(client: AsyncClient):
++    response = await client.options(
++        "/api/v1/auth/login",
++        headers={
++            "Origin": "http://evil.example",
++            "Access-Control-Request-Method": "POST",
++        },
++    )
++    assert response.status_code == 400
++    assert "access-control-allow-origin" not in response.headers

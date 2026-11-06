@@ -1,0 +1,120 @@
+/**
+ * 学习规划接口
+ * -------------------------------------------------
+ * 契约（backend `app/routers/study_plans.py`）：
+ * - GET   /study-plans → data.items[]（progress_percent / horizon_weeks / created_at）
+ * - GET   /study-plans/{id} → data.plan（含 progress 与 tasks[]）
+ * - POST  /study-plans → 201 data.plan（消耗额度）
+ * - PATCH /study-plans/{id}/tasks/{task_id} → data.task
+ *
+ * mock 模式继续读 `/study-plan/*` 样本；资源检索接口后端尚未发布，
+ * 真实模式下不渲染资源区块（页面按 isMockMode 判断）。
+ */
+import { request } from './client'
+import { isMockMode } from './market'
+import { formatDate } from '@/utils/datetime'
+
+const PLAN_STATUS = { ACTIVE: '进行中', ARCHIVED: '已归档' }
+export const TASK_STATUS = { TODO: '待开始', DOING: '进行中', DONE: '已完成' }
+const PRIORITY_LABELS = { HIGH: '高', MEDIUM: '中', LOW: '低' }
+
+export const STUDY_FOCUS_OPTIONS = [
+  { value: 'SKILL_GAP', label: '技能差距' },
+  { value: 'PROJECT', label: '项目实践' },
+  { value: 'INTERVIEW', label: '面试准备' },
+  { value: 'APPLICATION', label: '投递申请' },
+]
+
+export async function getStudyPlans({ page = 1, pageSize = 5 } = {}) {
+  if (isMockMode()) {
+    const data = await request('/study-plan/plans', { params: { page, pageSize } })
+    return {
+      list: (data?.list || []).map((item) => ({
+        ...item,
+        footNote: item.dueDate ? `截止 ${item.dueDate}` : '',
+      })),
+      total: data?.total || 0,
+    }
+  }
+
+  const data = await request('/study-plans', { params: { page, page_size: pageSize } })
+  return {
+    list: (data?.items || []).map((item) => ({
+      id: item.id,
+      title: item.title || item.target_job_title || '未命名计划',
+      status: PLAN_STATUS[item.status] || item.status,
+      goal: item.target_job_title ? `目标岗位：${item.target_job_title}` : '未指定目标岗位',
+      progress: item.progress_percent ?? 0,
+      // 列表接口不返回任务计数与截止日期，页面据此隐藏对应行
+      tasksDone: null,
+      tasksTotal: null,
+      footNote: `${item.horizon_weeks ?? '—'} 周 · 创建 ${formatDate(item.created_at)}`,
+    })),
+    total: data?.total || 0,
+  }
+}
+
+export async function getStudyPlanDetail(id) {
+  if (isMockMode()) {
+    const data = await request(`/study-plan/${id}`)
+    return {
+      id: data?.id,
+      title: data?.title || '未命名计划',
+      status: data?.status || '',
+      progress: data?.progress ?? 0,
+      goal: data?.goal || '',
+      tasks: [],
+      outline: data?.detail?.outline || [],
+      practice: data?.detail?.practice || null,
+      updatedAt: data?.updatedAt || '',
+    }
+  }
+
+  const data = await request(`/study-plans/${id}`)
+  const plan = data?.plan || {}
+  return {
+    id: plan.id,
+    title: plan.title || plan.target_job_title || '未命名计划',
+    status: PLAN_STATUS[plan.status] || plan.status,
+    progress: plan.progress?.percent ?? 0,
+    goal: plan.target_job_title ? `目标岗位：${plan.target_job_title}` : '未指定目标岗位',
+    tasks: (plan.tasks || []).map((task) => ({
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      weekIndex: task.week_index,
+      status: TASK_STATUS[task.status] || task.status,
+      rawStatus: task.status,
+      priority: PRIORITY_LABELS[task.priority] || task.priority,
+      skillName: task.skill_name,
+      hours: task.estimated_hours,
+    })),
+    outline: [],
+    practice: null,
+    updatedAt: formatDate(plan.updated_at),
+  }
+}
+
+/** 任务状态更新：TODO / DOING / DONE（真实模式） */
+export async function updateStudyTask(planId, taskId, status) {
+  if (isMockMode()) throw new Error('mock 模式未提供任务更新接口，请切换真实模式')
+  const data = await request(`/study-plans/${planId}/tasks/${taskId}`, {
+    method: 'PATCH',
+    body: { status },
+  })
+  return data?.task || null
+}
+
+/** 创建学习规划（201）：真实模式按技能差距生成并消耗额度 */
+export async function createStudyPlan(payload) {
+  if (isMockMode()) throw new Error('mock 模式未提供学习规划创建接口，请切换真实模式')
+  const data = await request('/study-plans', { method: 'POST', body: payload })
+  return data?.plan || null
+}
+
+export function describeStudyError(error) {
+  if (error?.code === 40001) return '学习规划不存在或已删除'
+  if (error?.code === 10003) return error.message || '任务数量已达上限'
+  if (error?.code === 10004) return '操作过于频繁，请稍后再试'
+  return error?.message || '学习规划操作失败，请稍后重试'
+}
