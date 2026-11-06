@@ -185,8 +185,7 @@
   - `docs/api/30-tech-frontier.md`、`data/tech_frontier/README.md`：接口契约与运维说明。
 - **验证**：
   1. `pytest tests/test_tech_frontier_*.py -q` → **14 passed**（github 5 + import 5 + api 4）。
-     全量 `pytest -q`：除并发会话新增的 `test_agent_commands.py::test_gaps_uses_profile_and_job_without_model` 外全部通过；
-     该失败与本管线无关（`/gaps` 命令返回 `target_job=None`），未改动其代码。
+     全量 `pytest -q` → **198 passed**（含并发会话的 agent/community 用例）。
   2. `ruff check`（改动文件 + 新增测试）→ **All checks passed**。
   3. 本地 SQLite `alembic upgrade head` 成功；离线导入连续执行两次：第一次 inserted=30/updated=0，第二次 inserted=0/updated=30，`total_in_db=30`。
   4. 真实 GitHub API 在 2026-11-06 可达；快照 `total_count=142780`，按 star 取前 30 条，含真实仓库名/语言/star/描述。
