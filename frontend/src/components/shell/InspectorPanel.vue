@@ -5,7 +5,7 @@
         <Sparkles :size="18" class="inspector__heading-icon" />
         <div>
           <p class="inspector__title">AI 助手</p>
-          <p class="inspector__subtitle">基于当前页面上下文提供建议</p>
+          <p class="inspector__subtitle">支持 /help 命令；自由问答接口待接入</p>
         </div>
       </div>
       <button
@@ -28,16 +28,8 @@
         </div>
       </section>
 
-      <!-- 会话区：暂无接口，先用空状态占位 -->
-      <section class="inspector__conversation">
-        <div class="inspector__empty">
-          <span class="inspector__empty-icon">
-            <Sparkles :size="22" />
-          </span>
-          <p class="inspector__empty-title">还没有对话</p>
-          <p class="inspector__empty-desc">AI 助手接入后，可在这里查看会话记录与回复。</p>
-        </div>
-      </section>
+      <!-- 会话区：本地命令（/help）可用；自由问答接口待接入 -->
+      <InspectorConversation :messages="messages" class="inspector__conversation" />
     </div>
 
     <footer class="inspector__composer">
@@ -46,12 +38,11 @@
         type="textarea"
         :rows="3"
         resize="none"
-        placeholder="向 AI 助手提问…"
+        placeholder="输入消息，或 /help 查看命令"
         aria-label="向 AI 助手提问"
       />
       <div class="inspector__composer-actions">
-        <!-- TODO(chatbot): 发送接口未接入，点击后先走登录拦截与“待接入”提示 -->
-        <span class="inspector__composer-hint">接口待接入</span>
+        <span class="inspector__composer-hint">/help 免密钥可用</span>
         <el-button type="primary" aria-label="发送" @click="handleSend">
           <SendHorizontal :size="18" />
         </el-button>
@@ -66,26 +57,67 @@
  * -------------------------------------------------
  * 位置由外壳决定：≥1440 停靠、1200–1439 浮层、<1200 Sheet 抽屉。
  * 本组件只渲染内容，不关心自己是哪种形态；只有"关闭"事件需要外壳处理。
- * AI 会话能力尚未接入：发送按钮可点击，先经登录拦截再提示“接口待接入”。
+ * 命令式入口：/help 由本地静态能力清单提供，不依赖模型密钥；
+ * 自由问答仍缺少后端 AI 会话接口（TODO(api)），因此只提示待接入，不编造回答。
  */
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { SendHorizontal, Sparkles, X } from 'lucide-vue-next'
 
+import { ASSISTANT_CAPABILITIES, ASSISTANT_COMMANDS } from '@/constants/assistant'
 import { useAuthGuard } from '@/composables/useAuthGuard'
+import InspectorConversation from './InspectorConversation.vue'
 
 const emit = defineEmits(['close'])
 
 const route = useRoute()
 const draft = ref('')
+const messages = ref([])
+let messageSeq = 0
 const { requireAuth } = useAuthGuard()
 
 /** 当前页标题，作为最基础的上下文提示（meta 已在路由表中维护） */
 const pageTitle = computed(() => route.meta.title || '当前页面')
 
-/** 发送消息：需要登录；已登录时提示接口待接入 */
+function appendMessage(message) {
+  messageSeq += 1
+  messages.value.push({ id: `msg-${messageSeq}`, ...message })
+}
+
+/** 命令解析：/help 与未知命令不依赖登录与模型密钥，直接本地响应 */
 function handleSend() {
-  requireAuth(() => ElMessage.info('AI 会话接口待接入'))
+  const text = draft.value.trim()
+  if (!text) return
+  const command = text.toLowerCase()
+
+  if (command === '/help') {
+    draft.value = ''
+    appendMessage({ role: 'user', text })
+    appendMessage({
+      role: 'assistant',
+      title: '我可以帮你做这些',
+      items: ASSISTANT_CAPABILITIES,
+      footer: `当前可用命令：${ASSISTANT_COMMANDS.map((item) => item.command).join('、')}。`,
+    })
+    return
+  }
+
+  if (command.startsWith('/')) {
+    draft.value = ''
+    appendMessage({ role: 'user', text })
+    appendMessage({ role: 'assistant', text: '未知命令，输入 /help 查看可用命令与能力清单。' })
+    return
+  }
+
+  // 自由问答需要登录；后端 AI 会话接口未发布前不编造回复
+  requireAuth(() => {
+    draft.value = ''
+    appendMessage({ role: 'user', text })
+    appendMessage({
+      role: 'assistant',
+      text: '自由问答需要后端 AI 助手接口，当前版本尚未发布；可先使用 /help 查看现有能力。',
+    })
+  })
 }
 </script>
 
@@ -175,39 +207,7 @@ function handleSend() {
 .inspector__conversation {
   flex: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.inspector__empty {
-  text-align: center;
-  padding: var(--space-4) var(--space-2);
-}
-
-.inspector__empty-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: var(--space-3);
-  border-radius: 50%;
-  color: var(--color-accent);
-  background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
-}
-
-.inspector__empty-title {
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
-  color: var(--color-label);
-}
-
-.inspector__empty-desc {
-  margin-top: var(--space-1);
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--color-label-tertiary);
+  flex-direction: column;
 }
 
 .inspector__context {

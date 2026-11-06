@@ -42,6 +42,7 @@ declare module 'vue' {
     ElTag: typeof import('element-plus/es')['ElTag']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
     EmptyState: typeof import('./components/common/EmptyState.vue')['default']
+    InspectorConversation: typeof import('./components/shell/InspectorConversation.vue')['default']
     InspectorPanel: typeof import('./components/shell/InspectorPanel.vue')['default']
     LoginPrompt: typeof import('./components/common/LoginPrompt.vue')['default']
     MockScenarioBar: typeof import('./components/dev/MockScenarioBar.vue')['default']
