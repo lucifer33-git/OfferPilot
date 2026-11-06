@@ -30,6 +30,9 @@
       <!-- 数据来源与口径：企业范围说明已收进来源条内联小字 -->
       <DataSourceBar :source="marketMeta" />
     </template>
+
+    <!-- 技术前沿：独立只读接口，自带 loading / error / 空态，不依赖岗位聚合结果 -->
+    <TechFrontierPanel />
   </div>
 </template>
 
@@ -49,6 +52,7 @@ import PageTitle from '@/components/common/PageTitle.vue'
 import DashboardMetrics from './components/DashboardMetrics.vue'
 import DataSourceBar from './components/DataSourceBar.vue'
 import MarketBreakdowns from './components/MarketBreakdowns.vue'
+import TechFrontierPanel from './components/TechFrontierPanel.vue'
 import { getMarketOverview } from '@/api/resources'
 import { useAsyncData } from '@/composables/useAsyncData'
 

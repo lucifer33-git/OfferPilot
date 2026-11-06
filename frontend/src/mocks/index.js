@@ -11,14 +11,16 @@
  * entitlement 字段只是数据结构里的注释性占位。
  */
 import aiConfigFixture from './fixtures/ai-config.json'
-import communityFixture from './fixtures/community.json'
 import dashboardFixture from './fixtures/dashboard.json'
 import messagesFixture from './fixtures/messages.json'
 import reportsFixture from './fixtures/job-reports.json'
 import resumeFixture from './fixtures/resume.json'
 import resumeTemplatesFixture from './fixtures/resume-templates.json'
 import studyFixture from './fixtures/study-plan.json'
+import techFrontierFixture from './fixtures/tech-frontier.json'
 import userCenterFixture from './fixtures/user-center.json'
+import { handleAgentCommandRoute } from './agentStore'
+import { handleCommunityStoreRoute } from './communityStore'
 import { handleProfileStoreRoute, mockSkills } from './profileStore'
 import { STUDENT_ID_REGEX } from '@/constants/register'
 import { getScenario } from './scenario'
@@ -378,6 +380,53 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     }
   }
 
+  if (path === '/api/v1/dashboard/tech-frontier') {
+    // 空态严格按契约返回 refreshed_at=null / source=none，不编造条目
+    if (empty) {
+      return {
+        code: 0,
+        message: 'ok',
+        data: {
+          refreshed_at: null,
+          window_days: 30,
+          new_repos_since: null,
+          source: 'none',
+          source_note: '技术前沿数据尚未导入；可运行 scripts/import_tech_frontier.py 导入固定快照',
+          sample_size: 0,
+          top_n: 10,
+          aggregates: { languages: [], topics: [], new_repos_30d: 0 },
+          items: [],
+          page: 1,
+          page_size: 6,
+          total: 0,
+          has_next: false,
+        },
+      }
+    }
+    const page = Math.max(Number(url.searchParams.get('page')) || 1, 1)
+    const pageSize = Math.max(Number(url.searchParams.get('page_size')) || 6, 1)
+    const topN = Math.max(Number(url.searchParams.get('top_n')) || 10, 1)
+    const start = (page - 1) * pageSize
+    return {
+      code: 0,
+      message: 'ok',
+      data: {
+        ...techFrontierFixture,
+        top_n: topN,
+        aggregates: {
+          languages: techFrontierFixture.aggregates.languages.slice(0, topN),
+          topics: techFrontierFixture.aggregates.topics.slice(0, topN),
+          new_repos_30d: techFrontierFixture.aggregates.new_repos_30d,
+        },
+        items: techFrontierFixture.items.slice(start, start + pageSize),
+        page,
+        page_size: pageSize,
+        total: techFrontierFixture.items.length,
+        has_next: start + pageSize < techFrontierFixture.items.length,
+      },
+    }
+  }
+
   if (path === '/api/v1/study-plan/plans') {
     const list = empty ? [] : studyFixture.plans
     return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
@@ -388,17 +437,12 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
   }
 
-  if (path === '/api/v1/community/posts') {
-    const list = empty
-      ? []
-      : communityFixture.posts.map(({ body: _body, replies: _replies, ...summary }) => summary)
-    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
-  }
+  // 社区：camelCase + list/page/pageSize/total，发帖/评论带 moderation 三态
+  const communityResult = handleCommunityStoreRoute(path, method, body, url, empty)
+  if (communityResult) return communityResult
 
-  if (path.startsWith('/api/v1/community/posts/')) {
-    const id = path.split('/').pop()
-    const post = empty ? null : communityFixture.posts.find((item) => item.id === id)
-    return { code: 0, message: post ? 'ok' : '未找到该帖子', data: post || null }
+  if (path === '/api/v1/agent/commands' && method === 'POST') {
+    return handleAgentCommandRoute(body)
   }
 
   if (path === '/api/v1/job-reports') {
@@ -598,7 +642,8 @@ export function installMockFetch() {
     }
 
     const result = routeApi(url, scenario, { method, body })
-    return respond(result.code, result.message, result.data, result.code === 40401 ? 404 : 200)
+    const status = result.status || (result.code === 40401 ? 404 : 200)
+    return respond(result.code, result.message, result.data, status)
   }
 
   console.info('[OfferPilot] Mock fetch 已启用，场景：', getScenario())
