@@ -64,7 +64,7 @@
 | `GET /learning/resources/{resource_id}` | `resource_id` 即 `slug` | `data` 为资源对象，含 `body_markdown` | 草稿/归档/不存在统一 404/`70011` |
 | `GET /learning/recommendations` | Bearer；`plan_id?`、`limit` 1–30 | `data{plan, reason, items[], matched_skills[]}`；`items[].resource/matched_skills/score` | 无计划 200 + `NO_ACTIVE_PLAN`；指定他人计划 404/`10002` |
 | `POST /learning/references` | Bearer；`{url}` | **201** 资源对象（`DRAFT`/`URL_IMPORT`）+ `preview_markdown` | 仅返回清洗后 markdown；错误码 `70014–70019`；绝不返回原始 HTML |
-| `GET/POST/PATCH /learning/admin/resources`<br>`POST /learning/admin/resources/import`<br>`GET /learning/admin/resources/{id}/audits` | Bearer + `users.role=ADMIN`；批量导入 multipart md | 标准分页 / 资源对象 / 导入汇总 / 审计分页 | 非管理员 403/`20008`；`slug` 重复 409/`70013`；每次变更写审计 |
+| `GET/POST/PATCH /learning/admin/resources`<br>`GET /learning/admin/resources/{id}`<br>`POST /learning/admin/resources/import`<br>`GET /learning/admin/resources/{id}/audits` | Bearer + `users.role=ADMIN`；批量导入 multipart md | 标准分页 / 资源对象（详情含正文）/ 导入汇总 / 审计分页 | 非管理员 403/`20008`；`slug` 重复 409/`70013`；每次变更写审计 |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
 

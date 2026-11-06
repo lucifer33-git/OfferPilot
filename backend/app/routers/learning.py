@@ -126,6 +126,18 @@ async def admin_create_resource(
     return success(data, message="created", status_code=201)
 
 
+@router.get(
+    "/admin/resources/{resource_id}", summary="资源详情（管理员，含草稿/归档正文）"
+)
+async def admin_get_resource(
+    resource_id: str,
+    _: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    resource = await learning_service.get_resource(db, resource_id, public_only=False)
+    return success(learning_service.resource_payload(resource, include_body=True))
+
+
 @router.post("/admin/resources/import", summary="批量导入 markdown（管理员，读取 front-matter）")
 async def admin_import_markdown(
     files: list[UploadFile] = File(..., description="一个或多个 .md 文件"),

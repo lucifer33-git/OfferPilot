@@ -203,8 +203,16 @@ async def test_admin_crud_publish_archive_and_audit(client, session_factory):
     assert created.status_code == 201, created.text
     assert created.json()["data"]["status"] == "DRAFT"
 
-    # 草稿不可见
+    # 草稿不可见，但管理员可按 id 取到完整正文
     assert (await client.get(f"{API}/learning/resources/custom-demo")).status_code == 404
+    admin_detail = await client.get(
+        f"{API}/learning/admin/resources/custom-demo", headers=headers
+    )
+    assert admin_detail.status_code == 200
+    assert admin_detail.json()["data"]["body_markdown"] == "# 正文"
+    assert (
+        await client.get(f"{API}/learning/admin/resources/custom-demo")
+    ).status_code == 401
 
     published = await client.patch(
         f"{API}/learning/admin/resources/custom-demo",

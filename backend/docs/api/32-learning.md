@@ -144,6 +144,7 @@
 |---|---|
 | `GET /api/v1/learning/admin/resources` | 含草稿/归档；参数 `status`、`category`、`q`、`page`、`page_size` |
 | `POST /api/v1/learning/admin/resources` | 新增；默认 `DRAFT`；`slug` 重复 409 / `70013` |
+| `GET /api/v1/learning/admin/resources/{resource_id}` | 单条详情，含 `body_markdown`；草稿/归档对管理员可见 |
 | `PATCH /api/v1/learning/admin/resources/{resource_id}` | 编辑任意字段、发布/下架/归档、调整 `sort_weight` |
 | `POST /api/v1/learning/admin/resources/import` | multipart `files`，批量上传 UTF-8 markdown，读取 front-matter；单文件 ≤1MB |
 | `GET /api/v1/learning/admin/resources/{resource_id}/audits` | 审计分页 |
