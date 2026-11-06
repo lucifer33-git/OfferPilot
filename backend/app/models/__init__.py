@@ -1,5 +1,15 @@
 """模型包：导入即注册到 Base.metadata，供建表与迁移使用。"""
 
+from app.models.agent import (
+    KNOWLEDGE_CATEGORIES,
+    KNOWLEDGE_STATUSES,
+    MODERATION_CONTENT_TYPES,
+    MODERATION_DECISIONS,
+    AgentKnowledgeEntry,
+    CommunityComment,
+    CommunityPost,
+    ModerationRecord,
+)
 from app.models.ai_config import AI_CONFIG_STATUSES, AI_PROVIDERS, UserAIConfig
 from app.models.company import Company
 from app.models.dictionary import DimIndustry, DimMajor, DimSkill
@@ -34,10 +44,17 @@ from app.models.verification_code import VerificationCode
 __all__ = [
     "AI_CONFIG_STATUSES",
     "AI_PROVIDERS",
+    "KNOWLEDGE_CATEGORIES",
+    "KNOWLEDGE_STATUSES",
+    "MODERATION_CONTENT_TYPES",
+    "MODERATION_DECISIONS",
     "STUDY_PLAN_STATUSES",
     "STUDY_PRIORITIES",
     "STUDY_TASK_STATUSES",
+    "AgentKnowledgeEntry",
     "Company",
+    "CommunityComment",
+    "CommunityPost",
     "Conversation",
     "ConversationReadState",
     "DataSnapshot",
@@ -51,6 +68,7 @@ __all__ = [
     "JobMarketStat",
     "JobSkill",
     "Message",
+    "ModerationRecord",
     "ProjectExperience",
     "RESUME_FILE_TYPES",
     "RESUME_TASK_STATUSES",
