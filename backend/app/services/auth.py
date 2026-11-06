@@ -75,7 +75,7 @@ def _load_student_id_whitelist() -> set[str]:
 
 
 def normalise_student_id(raw: str) -> str:
-    """按可配置规则校验学号；默认规则需甲方确认后再收紧（见 docs）。"""
+    """按可配置规则校验学号；默认规则见 docs（4 位年份 + 6 位编号，共 10 位）。"""
     student_id = (raw or "").strip()
     if not re.fullmatch(settings.student_id_pattern, student_id):
         raise ApiError(30007)

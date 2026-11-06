@@ -100,7 +100,7 @@
 |---|---|
 | 开关 | `REGISTRATION_MODE=sms`（默认，仅短信）/ `student_id`（仅学号）/ `both` |
 | 生产保护 | `APP_ENV=production` 时还需 `STUDENT_ID_PUBLIC_BETA=true`；任一条件不满足，学号通道返回 403/`30006` |
-| 学号规则 | `STUDENT_ID_PATTERN`（默认 `^\d{8,12}$`，**默认规则需甲方确认后再收紧**）；可选 `STUDENT_ID_WHITELIST_FILE` |
+| 学号规则 | `STUDENT_ID_PATTERN`（默认 `^20(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$`：4 位年份 2018–2035 + 6 位编号，共 10 位 ASCII 数字，例 `2025111191`）；可选 `STUDENT_ID_WHITELIST_FILE` |
 | 注册字段 | `method="student_id"`、`student_id`、`password`（8–64，沿用密码策略）、`nickname?`、`agree_terms=true` |
 | 登录字段 | `student_id` + `password`（与 `phone` 二选一） |
 | 错误码 | `30006` 通道未开放(403)、`30007` 学号格式不正确(422)、`30008` 注册失败/已注册/白名单未命中(409，同一文案)、`30009` 白名单不可用(503)、`10004` 限流(429) |
@@ -279,3 +279,4 @@
 | v0.3.1 | 2026-11-05 | 新增 `scripts/import_market_stats.py`，看板 `market_meta` 可返回真实数据集口径；补充未导入时的回退说明；修正 0010 迁移在 SQLite 下的兼容性 |
 | v0.3.2 | 2026-11-05 | 新增 `scripts/import_jobs_samples.py`，`jobs` 表可导入 1245 条样本；薪资改为可空（`0011`）；简历任务启动兜底 `RESUME_TASK_INTERRUPTED` |
 | v0.3.3 | 2026-11-06 | 岗位市场统计扩展为多维（城市/岗位类型/身份/学历/专业/技能，`0013`）；`/dashboard` 新增 `breakdowns` 与 `market_meta.dimensions/denominator/notes`；`/dashboard/market` 支持新维度；导入脚本改读 `jobs_samples.csv` |
+| v0.3.4 | 2026-11-06 | 学号规则收紧为 4 位年份（2018–2035）+ 6 位编号共 10 位；确认 `student_id` 数据库唯一索引；并发重复注册失败方返回 `409/30008` |

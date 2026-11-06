@@ -406,7 +406,7 @@ POST /api/v1/auth/logout
 
 | 依赖 | 用途 |
 |---|---|
-| `users` 表 | id / phone(唯一) / password_hash / nickname / status / created_at / updated_at |
+| `users` 表 | id / phone(唯一) / student_id(唯一) / password_hash / nickname / status / created_at / updated_at；`student_id` 唯一性由数据库唯一索引 `ix_users_student_id` 兜底（迁移 0010） |
 | `user_sessions` 表 | jti / refresh_token_hash / user_id / created_at / expires_at / revoked_at / rotated_at / replaced_by |
 | 验证码存储 | Redis 或表：phone + scene + code_hash + attempts + expires_at |
 | 短信服务商 | 阿里云/腾讯云短信，需在 `app/core/config.py` 注入凭据（不进代码） |
@@ -426,6 +426,7 @@ POST /api/v1/auth/logout
 |---|---|---|
 | v0.2 | 2026-11-01 | 从 01 草案中抽出登录注册 5 个接口，收敛为可实施版本；新增 5 秒刷新幂等窗口、`typ` 声明、20 条验收用例 |
 | v0.4 | 2026-11-06 | 安全修复：限流器有界化 + 多 worker 告警（H2）、登录锁定改为来源 IP + 账号（M5）、刷新轮换条件更新 + `replaced_by` 唯一索引（M7） |
+| v0.5 | 2026-11-06 | 学号规则收紧：4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字；并发重复注册由数据库唯一索引兜底，失败方返回 `409/30008` |
 
 ## 16 实现状态与已知偏差（2026-11-02）
 
@@ -459,7 +460,7 @@ POST /api/v1/auth/logout
 | 环境变量 | 默认 | 含义 |
 |---|---|---|
 | `REGISTRATION_MODE` | `sms` | `sms` / `student_id` / `both`；默认只开短信 |
-| `STUDENT_ID_PATTERN` | `^\d{8,12}$` | 学号正则；**默认规则需甲方确认后再收紧** |
+| `STUDENT_ID_PATTERN` | `^20(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$` | 4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字；例 `2025111191` |
 | `STUDENT_ID_WHITELIST_FILE` | 空 | 可选白名单文件，每行一个学号；配置后仅白名单内可注册 |
 | `STUDENT_ID_PUBLIC_BETA` | `false` | 生产环境必须显式 `true` 才开放学号直注 |
 | `STUDENT_ID_ENTITLEMENT_TYPE` | `SUFE_FREE` | 学号用户额度类型 |

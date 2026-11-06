@@ -68,8 +68,9 @@ class Settings(BaseSettings):
     # 公测注册通道：student_id（学号直注） | sms（手机验证码） | both
     # 默认只开放短信通道（fail-closed）；学号通道必须显式配置才会开启
     registration_mode: Literal["sms", "student_id", "both"] = "sms"
-    # 学号格式：默认保守规则（纯数字 8–12 位），甲方确认准确格式后再收紧
-    student_id_pattern: str = r"^\d{8,12}$"
+    # 学号格式：4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字
+    # 例：2025111191；用 [0-9] 而不是 \d，避免把全角/其它 Unicode 数字判为合法
+    student_id_pattern: str = r"^20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$"
     # 可选白名单文件：每行一个学号；配置后仅白名单内学号可注册
     student_id_whitelist_file: str = ""
     # 生产环境显式开启学号直注；未开启时仅在非 production 生效
@@ -103,6 +104,15 @@ class Settings(BaseSettings):
     dashboard_recommend_limit: int = 6
     # 市场数据集来源说明（前端展示；切换采集链路时只改配置）
     job_dataset_source_note: str = "OfferPilot 岗位市场数据集（公开岗位信息聚合）"
+
+    # 技术前沿动态（GitHub 公开仓库）：看板只读接口口径
+    tech_frontier_source_note: str = (
+        "GitHub 公开仓库数据（未认证 Search API 采集，仅含仓库级公开信息）"
+    )
+    tech_frontier_window_days: int = 30
+    tech_frontier_default_page_size: int = 6
+    tech_frontier_max_page_size: int = 50
+    tech_frontier_top_n: int = 10
 
     # 学习规划（规则化生成；接入 AI 前先用配置承接未定口径）
     study_plan_max_tasks: int = 12

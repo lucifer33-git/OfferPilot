@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
-from httpx import AsyncClient
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import settings
 from app.core.rate_limit import student_id_attempt_limiter, student_id_ip_limiter
+from app.db.base import Base
+from app.db.session import get_db
+from app.main import app as fastapi_app
+from app.services.auth import normalise_student_id
 from app.utils.masking import mask_student_id
 from tests.helpers import API, PASSWORD
 
@@ -27,6 +35,33 @@ def _payload(student_id: str, **overrides) -> dict:
 def student_id_enabled(monkeypatch):
     monkeypatch.setattr(settings, "registration_mode", "both")
     monkeypatch.setattr(settings, "student_id_public_beta", True)
+
+
+@pytest_asyncio.fixture
+async def concurrent_client(tmp_path, monkeypatch):
+    """文件库 + 独立连接，真实复现两个请求同时写同一学号。"""
+    from app.db import session as db_session
+
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'concurrent.db'}",
+        connect_args={"timeout": 30},
+    )
+    async with engine.begin() as conn:
+        await conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        await conn.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(db_session, "SessionLocal", factory)
+
+    async def override_get_db():
+        async with factory() as session:
+            yield session
+
+    fastapi_app.dependency_overrides[get_db] = override_get_db
+    transport = ASGITransport(app=fastapi_app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as test_client:
+        yield test_client
+    fastapi_app.dependency_overrides.clear()
+    await engine.dispose()
 
 
 async def test_student_id_register_success(
@@ -53,11 +88,54 @@ async def test_student_id_register_success(
     assert "2023110456" not in login.text
 
 
-async def test_student_id_invalid_format(client: AsyncClient, student_id_enabled):
-    response = await client.post(f"{API}/auth/register", json=_payload("abc123"))
+@pytest.mark.parametrize(
+    "student_id",
+    [
+        "202511119",  # 9 位
+        "20251111911",  # 11 位
+        "2017123456",  # 年份早于 2018
+        "2036123456",  # 年份晚于 2035
+        "2025ABCDEF",  # 含字母
+        "２０２５１１１１１１",  # 全角数字：\d 会放过，[0-9] 不会
+        "abc123",
+    ],
+)
+async def test_student_id_invalid_format(
+    client: AsyncClient, student_id_enabled, student_id
+):
+    response = await client.post(f"{API}/auth/register", json=_payload(student_id))
     assert response.status_code == 422
     assert response.json()["code"] == 30007
-    assert "abc123" not in response.text
+    assert student_id not in response.text
+
+
+@pytest.mark.parametrize(
+    "student_id",
+    [
+        "2025111191",  # 甲方给定示例
+        "2018000001",  # 年份下边界
+        "2035999999",  # 年份上边界
+        "2026123456",  # 既有演示学号
+        "2026110502",  # 既有演示学号
+    ],
+)
+def test_student_id_default_pattern_accepts_existing_ids(student_id):
+    assert normalise_student_id(student_id) == student_id
+
+
+async def test_users_student_id_has_database_unique_index(engine):
+    """唯一性必须由数据库约束兜底，不能只靠应用层查重。"""
+    async with engine.connect() as conn:
+        indexes = (await conn.exec_driver_sql("PRAGMA index_list('users')")).fetchall()
+        unique_names = [row[1] for row in indexes if row[2] == 1]
+        assert unique_names
+        columns = []
+        for name in unique_names:
+            info = (
+                await conn.exec_driver_sql(f"PRAGMA index_info('{name}')")
+            ).fetchall()
+            columns.append(tuple(row[2] for row in info))
+    assert ("student_id",) in columns
 
 
 async def test_student_id_pattern_is_configurable(
@@ -78,6 +156,22 @@ async def test_student_id_duplicate_register(client: AsyncClient, student_id_ena
     assert second.json()["code"] == 30008
     # 重复注册的错误响应不得回显完整学号
     assert "2023110457" not in second.text
+
+
+async def test_student_id_concurrent_register_only_one_succeeds(
+    concurrent_client: AsyncClient, student_id_enabled
+):
+    payload = _payload("2025111199")
+    responses = await asyncio.gather(
+        concurrent_client.post(f"{API}/auth/register", json=payload),
+        concurrent_client.post(f"{API}/auth/register", json=payload),
+    )
+
+    statuses = sorted(response.status_code for response in responses)
+    assert statuses == [201, 409], [response.text for response in responses]
+    conflict = next(response for response in responses if response.status_code == 409)
+    assert conflict.json()["code"] == 30008
+    assert "2025111199" not in conflict.text
 
 
 async def test_student_id_channel_disabled_by_default(client: AsyncClient, monkeypatch):
