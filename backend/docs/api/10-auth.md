@@ -67,6 +67,7 @@
 | 3 | POST | `/api/v1/auth/login` | 无 | `phone` 或 `student_id` + 密码登录 |
 | 4 | POST | `/api/v1/auth/refresh` | 无（凭 refresh） | 刷新令牌（轮换） |
 | 5 | POST | `/api/v1/auth/logout` | Bearer（可选） | 退出登录 |
+| 6 | GET | `/api/v1/auth/registration-status` | 无 | 公测名额状态（公开只读，见 §18） |
 
 统一请求头：`Content-Type: application/json`、`Accept: application/json`；建议客户端附带 `X-Request-Id`（便于排障）。本节接口**不需要** `Idempotency-Key`。
 
@@ -330,6 +331,7 @@ POST /api/v1/auth/logout
 | `login` | 来源 IP + 账号 | 连续失败 10 次 → 锁 15 分钟（`20010`），只锁该来源 |
 | `refresh` | 用户 | 30 次/小时 |
 | `logout` | 用户 | 30 次/小时 |
+| `registration-status` | IP | 60 次/分钟（独立限额，只防高频刷，不与注册/登录限额互相占用） |
 
 超限响应附 `Retry-After`（秒）。
 
@@ -431,6 +433,7 @@ POST /api/v1/auth/logout
 | v0.2 | 2026-11-01 | 从 01 草案中抽出登录注册 5 个接口，收敛为可实施版本；新增 5 秒刷新幂等窗口、`typ` 声明、20 条验收用例 |
 | v0.4 | 2026-11-06 | 安全修复：限流器有界化 + 多 worker 告警（H2）、登录锁定改为来源 IP + 账号（M5）、刷新轮换条件更新 + `replaced_by` 唯一索引（M7） |
 | v0.5 | 2026-11-06 | 学号规则收紧：4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字；并发重复注册由数据库唯一索引兜底，失败方返回 `409/30008` |
+| v0.6 | 2026-11-06 | 新增公开只读接口 `GET /auth/registration-status`：注册开关、名额上限、已注册人数、剩余名额、是否需邀请码 |
 
 ## 16 实现状态与已知偏差（2026-11-02）
 
@@ -531,4 +534,47 @@ POST /api/v1/auth/logout
 2. 如已上线生产，保持 `STUDENT_ID_PUBLIC_BETA=false`；
 3. 已注册的学号用户不受影响，可继续用学号登录；无需数据迁移；
 4. 如需彻底停用学号登录，再单独评估（当前未提供该开关）。
+
+## 18 公测名额状态（v0.6，2026-11-06）
+
+> 目的：注册页展示「是否开放 / 还剩多少名额 / 是否需要邀请码」。
+> **无需登录**、只读、只返回聚合数字，不暴露任何用户信息。
+
+```
+GET /api/v1/auth/registration-status
+```
+
+- **鉴权**：无（不需要 Bearer）
+- **请求参数**：无
+- **成功 `200`**
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "registration_open": true,
+    "seat_limit": 1000,
+    "registered_users": 12,
+    "seats_remaining": 988,
+    "invite_code_required": true
+  },
+  "request_id": "req-...",
+  "server_time": "2026-11-06T21:00:00+08:00"
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `registration_open` | bool | 对应 `REGISTRATION_OPEN`；`false` 时注册与验证码发送均返回 `403/30010` |
+| `seat_limit` | int | 对应 `BETA_SEAT_LIMIT`；`0` 表示不限量 |
+| `registered_users` | int | 累计注册账号数（与注册闸门同一口径） |
+| `seats_remaining` | int \| null | `max(seat_limit - registered_users, 0)`，不会出现负数；`seat_limit=0` 时为 `null` |
+| `invite_code_required` | bool | 当前公测闸门恒为 `true`（邀请码必填） |
+
+- **限流**：按 IP 60 次/分钟（`REGISTRATION_STATUS_IP_LIMIT_PER_MINUTE`），超限 `429/10004` 并附
+  `Retry-After`。该限额独立，不占用注册 / 登录 / 验证码的配额。
+- **不泄露**：响应字段集合固定为以上 5 个，不含用户 ID、手机号、学号等任何明细。
+- **注册已关闭 / 名额已满**：该接口仍返回 `200`（前端据此展示关闭或满额文案），
+  真正的拦截发生在注册接口（`30010` / `30011`）。
 

@@ -217,3 +217,17 @@
 - **团队招募**：迁移 `0017_team_applications`；`POST /team/applications` 公开提交（IP 限流、24h 同联系方式去重、垃圾内容拦截）；`GET/PATCH` 仅 ADMIN；无公开查询；错误码 `11001/11002/11004`。
 - **验证**：全量 `pytest` 通过；改动范围 `ruff` 通过；全新 SQLite `alembic upgrade head` 成功；真实 xelatex 生成样例报告 PDF。
 - **边界**：未改 `frontend/`；未 push。
+
+## 2026-11-06 — 公开名额状态接口（注册页缺口）
+
+- **产出者**：backend-ai
+- **指令来源**：前端注册页需要公开的名额状态，后端补只读接口。
+- **产出内容**：
+  - `GET /api/v1/auth/registration-status`（无需登录）：返回 `registration_open`、`seat_limit`、`registered_users`、`seats_remaining`、`invite_code_required` 五个聚合字段；不含任何用户明细。
+  - `seats_remaining = max(seat_limit - registered_users, 0)`，名额超发不为负；`seat_limit=0`（不限量）时为 `null`。
+  - 独立 IP 限流 `registration_status_ip_limiter`（`REGISTRATION_STATUS_IP_LIMIT_PER_MINUTE=60`），与注册/登录/验证码限额互不占用；超限 `429/10004` 带 `Retry-After`。
+  - 契约：`docs/api/10-auth.md` §18 + §2/§8/§15；`README.md` 契约对照与进度；`.env.example` 登记新配置。
+  - 测试：`tests/test_registration_gate.py` 新增 4 例（公开可读且字段集合固定、关闭+满员、不限量 null、独立限流）。
+- **验证**：`pytest backend` 全量通过；`ruff check backend/app backend/tests` All checks passed。
+- **PDF 导出错误码核对**：`50002` = 409「报告正在生成中，暂不能导出 PDF」；`50003` = 503「报告生成失败 / 尚未成功生成 / 缺 LaTeX 编译器」；`50001` = 404 报告不存在。前端映射与实现一致。
+- **边界**：未改 `frontend/`；未 push。

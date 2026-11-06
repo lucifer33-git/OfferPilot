@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     registration_open: bool = True
     # 公测名额上限（累计注册账号数）；0 表示不限制，满额返回 30011
     beta_seat_limit: int = 1000
+    # 名额状态查询（公开只读）：按 IP 每分钟上限，只防高频刷，不与注册/登录限流共用
+    registration_status_ip_limit_per_minute: int = 60
     # 团队招募申请：同 IP 每小时上限 + 同联系方式去重窗口
     team_application_ip_limit_per_hour: int = 3
     team_application_duplicate_window_hours: int = 24

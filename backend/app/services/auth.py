@@ -150,6 +150,24 @@ async def enforce_registration_gate(
             )
 
 
+async def get_registration_status(db: AsyncSession) -> dict[str, int | bool | None]:
+    """公开名额状态：只给聚合数字，不含任何用户信息。
+
+    `seat_limit<=0` 表示不限量，此时 `seats_remaining` 为 null；
+    名额已超发时（上限被调低）剩余量按 0 返回，不出现负数。
+    """
+    total = (await db.scalar(select(func.count()).select_from(User))) or 0
+    limit = settings.beta_seat_limit
+    remaining: int | None = max(limit - total, 0) if limit > 0 else None
+    return {
+        "registration_open": settings.registration_open,
+        "seat_limit": limit,
+        "registered_users": total,
+        "seats_remaining": remaining,
+        "invite_code_required": True,
+    }
+
+
 async def register(
     db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
 ) -> tuple[AuthUser, TokenPair]:

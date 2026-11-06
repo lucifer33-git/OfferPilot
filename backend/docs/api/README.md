@@ -32,7 +32,7 @@
 | 社区读写 + 隐式审核 | 🟢 **已实现（2026-11-06）** | 帖子列表/详情、发帖、评论；写入前 `allow/flag/block` 审核并留痕，模型失败降级规则，见 `31-community.md` |
 | 学习资源库 + URL 参考导入 | 🟢 **已实现（2026-11-06）** | 自有 markdown 种子、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入与审计、URL 抓取清洗；`users.role` 权限，见 `32-learning.md` |
 | 团队招募申请 | 🟢 **已实现（2026-11-06）** | `team_applications` + 公开提交（IP 限流、重复提交、垃圾内容拦截）+ 管理员列表/状态流转；无公开查询，见 `34-team.md` |
-| 公测底座 | 🟢 **已实现（2026-11-06）** | 单 worker 拒绝、SQLite WAL/busy_timeout、健康检查（DB/存储/版本）、轮转日志、备份脚本、注册开关/名额/邀请码 |
+| 公测底座 | 🟢 **已实现（2026-11-06）** | 单 worker 拒绝、SQLite WAL/busy_timeout、健康检查（DB/存储/版本）、轮转日志、备份脚本、注册开关/名额/邀请码、公开名额状态查询 |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
 | 管理端 39 个接口 | ⚪ 草案 | 见 `02-admin-api.md`，未排期 |
 
@@ -51,6 +51,7 @@
 | `GET /resumes/{task_id}/files/pdf`<br>`GET /resumes/{task_id}/files/tex` | Bearer；无 body | **文件流**（`FileResponse`），`Content-Type: application/pdf` / `application/x-tex`，`Cache-Control: private, no-store` | 不是签名 URL；未成功 409/`10003`；不存在或非本人 404/`10002` |
 | `POST /auth/register` | `{method:"sms"\|"student_id", phone?, code?, student_id?, password, nickname?, agree_terms:true}` | **201** `data.user` + `data.tokens`；`Location: /api/v1/users/me` | `method` 默认 `sms`；学号注册时 `phone`/`code` 必须缺省，短信注册时 `student_id` 必须缺省 |
 | `POST /auth/verification-codes` | `{phone, scene:"REGISTER"}` | `data{expires_in:300, cooldown_seconds:60, debug_code}` | `debug_code` 仅本地 + `SMS_DEBUG_MODE` 时返回；短信通道关闭时 403/`30006` |
+| `GET /auth/registration-status` | 无参数、无鉴权 | `data{registration_open, seat_limit, registered_users, seats_remaining, invite_code_required}` | 只读聚合数字，无任何用户信息；`seats_remaining` 下限 0，`seat_limit=0` 时为 `null`；IP 60 次/分钟独立限额，见 `10-auth.md` §18 |
 | `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`entitlement_type`、`quota_remaining`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56` |
 | `PATCH /users/me` | Bearer；字段：`nickname`、`avatar_object_key`、`real_name`、`gender`、`school`、`school_code`、`major`、`degree`、`graduation_year`、`city`、`target_industries`(≤3)、`target_job_titles`(≤3) | `data.user` | 完整度权重：学校 10 / 专业 10 / 学历 10 / 毕业年份 5 / 城市 10 / 目标行业 5 / 目标岗位 5 / 有教育经历 20 / 有项目 15 / 有技能 10，封顶 100 |
 | `PUT /users/me/skills` | `{skills:[{name, level:"BEGINNER"\|"INTERMEDIATE"\|"ADVANCED"}]}`，≤50 | `data.skills[]` | 覆盖式更新；名称重复 422/`10001` |

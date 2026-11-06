@@ -12,6 +12,7 @@ from app.core.errors import ApiError, success
 from app.core.rate_limit import (
     login_ip_limiter,
     register_ip_limiter,
+    registration_status_ip_limiter,
     student_id_attempt_limiter,
     student_id_ip_limiter,
     verification_ip_limiter,
@@ -58,6 +59,21 @@ def _enforce(limiter, key: str, *, limit: int, window_seconds: int) -> None:
     retry_after = limiter.check(key, limit=limit, window_seconds=window_seconds)
     if retry_after is not None:
         raise ApiError(10004, headers={"Retry-After": str(retry_after)})
+
+
+@router.get("/registration-status", summary="公测名额状态（公开只读）")
+async def registration_status(request: Request, db: AsyncSession = Depends(get_db)):
+    """无需登录；只返回聚合数字，不含任何用户信息。
+
+    独立限流器只防高频刷，与注册/登录限额互不影响。
+    """
+    _enforce(
+        registration_status_ip_limiter,
+        f"ip:{_client_ip(request)}",
+        limit=settings.registration_status_ip_limit_per_minute,
+        window_seconds=60,
+    )
+    return success(await auth_service.get_registration_status(db))
 
 
 @router.post("/verification-codes", summary="发送注册验证码")

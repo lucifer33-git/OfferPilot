@@ -129,6 +129,74 @@ async def test_disabled_invite_code_is_rejected(client, monkeypatch):
     assert response.json()["code"] == 30012
 
 
+STATUS_FIELDS = {
+    "registration_open",
+    "seat_limit",
+    "registered_users",
+    "seats_remaining",
+    "invite_code_required",
+}
+
+
+async def test_registration_status_is_public_and_aggregate_only(
+    client, user_factory, monkeypatch
+):
+    await user_factory(phone="13900000210")
+    await user_factory(phone="13900000211")
+    monkeypatch.setattr(settings, "beta_seat_limit", 1000)
+    monkeypatch.setattr(settings, "registration_open", True)
+
+    response = await client.get(f"{API}/auth/registration-status")
+    assert response.status_code == 200
+    assert response.json()["code"] == 0
+
+    data = response.json()["data"]
+    # 字段集合固定：不夹带任何用户信息或内部标识
+    assert set(data) == STATUS_FIELDS
+    assert data["registration_open"] is True
+    assert data["seat_limit"] == 1000
+    assert data["registered_users"] == 2
+    assert data["seats_remaining"] == 998
+    assert data["invite_code_required"] is True
+
+
+async def test_registration_status_reflects_closed_and_full_seats(
+    client, user_factory, monkeypatch
+):
+    await user_factory(phone="13900000212")
+    monkeypatch.setattr(settings, "registration_open", False)
+    monkeypatch.setattr(settings, "beta_seat_limit", 1)
+
+    response = await client.get(f"{API}/auth/registration-status")
+    data = response.json()["data"]
+    assert data["registration_open"] is False
+    assert data["seat_limit"] == 1
+    assert data["registered_users"] == 1
+    # 上限被调低 / 名额已满时剩余量按 0 兜底，不返回负数
+    assert data["seats_remaining"] == 0
+
+
+async def test_registration_status_unlimited_seats_returns_null(client, monkeypatch):
+    monkeypatch.setattr(settings, "beta_seat_limit", 0)
+
+    response = await client.get(f"{API}/auth/registration-status")
+    data = response.json()["data"]
+    assert data["seat_limit"] == 0
+    assert data["seats_remaining"] is None
+
+
+async def test_registration_status_is_rate_limited_per_ip(client, monkeypatch):
+    monkeypatch.setattr(settings, "registration_status_ip_limit_per_minute", 1)
+
+    first = await client.get(f"{API}/auth/registration-status")
+    assert first.status_code == 200
+
+    second = await client.get(f"{API}/auth/registration-status")
+    assert second.status_code == 429
+    assert second.json()["code"] == 10004
+    assert "Retry-After" in second.headers
+
+
 async def test_invite_code_is_case_insensitive_and_multiple_codes(client, monkeypatch):
     monkeypatch.setattr(settings, "beta_invite_codes", "Alpha-Code,Beta-Code")
     phone = "13900000207"

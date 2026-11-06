@@ -286,6 +286,11 @@ team_application_ip_limiter = SlidingWindowLimiter(
     max_keys=settings.rate_limit_max_keys,
     sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
 )
+# 名额状态查询：公开只读、独立限额，避免被高频刷而消耗数据库计数
+registration_status_ip_limiter = SlidingWindowLimiter(
+    max_keys=settings.rate_limit_max_keys,
+    sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
+)
 login_failures = FailureTracker(
     max_keys=settings.rate_limit_max_keys,
     sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
@@ -300,4 +305,5 @@ def reset_all_limiters() -> None:
     student_id_ip_limiter.reset()
     student_id_attempt_limiter.reset()
     team_application_ip_limiter.reset()
+    registration_status_ip_limiter.reset()
     login_failures.reset_all()
