@@ -1,12 +1,14 @@
 <template>
   <section class="conv" aria-label="助手会话">
-    <!-- 空态：保持原有视觉，提示可以先输入 /help -->
+    <!-- 空态：提示命令入口由后端知识库提供 -->
     <div v-if="!messages.length" class="conv__empty">
       <span class="conv__empty-icon">
         <Sparkles :size="22" />
       </span>
       <p class="conv__empty-title">还没有对话</p>
-      <p class="conv__empty-desc">输入 /help 查看可用命令与产品能力，不需要配置模型密钥。</p>
+      <p class="conv__empty-desc">
+        输入 /help 查看可用命令；命令由后端知识库返回，不需要配置模型密钥。
+      </p>
     </div>
 
     <div v-else class="conv__list">
@@ -16,16 +18,18 @@
         class="conv__message"
         :class="`is-${message.role}`"
       >
-        <p v-if="message.text" class="conv__text">{{ message.text }}</p>
+        <p v-if="message.role === 'user'" class="conv__text">{{ message.text }}</p>
 
         <template v-else>
-          <p class="conv__title">{{ message.title }}</p>
-          <ul class="conv__items">
+          <!-- /help 的结构化命令清单；其余命令直接展示 answer 纯文本 -->
+          <ul v-if="message.items?.length" class="conv__items">
             <li v-for="item in message.items" :key="item.title" class="conv__item">
               <span class="conv__item-title">{{ item.title }}</span>
               <span class="conv__item-desc">{{ item.description }}</span>
             </li>
           </ul>
+          <p v-else class="conv__answer">{{ message.answer }}</p>
+
           <p v-if="message.footer" class="conv__footer">{{ message.footer }}</p>
         </template>
       </div>
@@ -37,8 +41,8 @@
 /**
  * Inspector · 助手会话区
  * -------------------------------------------------
- * 只负责渲染消息列表：用户文本、助手文本、助手能力清单。
- * 命令解析由 InspectorPanel 负责，能力清单来自 constants/assistant.js。
+ * 只负责渲染消息：用户输入、助手 answer（保留换行）、`/help` 的结构化命令清单。
+ * 命令识别与请求由 InspectorPanel 负责，本组件不做任何业务判断。
  */
 import { Sparkles } from 'lucide-vue-next'
 
@@ -111,13 +115,14 @@ defineProps({
   background-color: var(--color-fill-secondary);
 }
 
-.conv__text {
+.conv__text,
+.conv__answer {
   overflow-wrap: anywhere;
 }
 
-.conv__title {
-  margin-bottom: var(--space-1);
-  font-weight: 600;
+/* 后端的 answer 是多行纯文本，保留换行 */
+.conv__answer {
+  white-space: pre-line;
 }
 
 .conv__items {

@@ -43,7 +43,13 @@
       />
       <div class="inspector__composer-actions">
         <span class="inspector__composer-hint">/help 免密钥可用</span>
-        <el-button type="primary" aria-label="发送" @click="handleSend">
+        <el-button
+          type="primary"
+          aria-label="发送"
+          :loading="sending"
+          :disabled="sending"
+          @click="handleSend"
+        >
           <SendHorizontal :size="18" />
         </el-button>
       </div>
@@ -57,14 +63,16 @@
  * -------------------------------------------------
  * 位置由外壳决定：≥1440 停靠、1200–1439 浮层、<1200 Sheet 抽屉。
  * 本组件只渲染内容，不关心自己是哪种形态；只有"关闭"事件需要外壳处理。
- * 命令式入口：/help 由本地静态能力清单提供，不依赖模型密钥；
- * 自由问答仍缺少后端 AI 会话接口（TODO(api)），因此只提示待接入，不编造回答。
+ * 命令入口：输入以 `/` 开头时提交后端 `POST /agent/commands`，
+ * 由后端解析 `/help`、`/gaps`、`/metric`、`/resources` 并返回知识库内容；
+ * `/gaps` 需要登录，先走现有的 requireAuth 流程，未登录不发起请求。
+ * 自由问答接口仍未发布，非命令输入只提示待接入，不编造回答。
  */
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { SendHorizontal, Sparkles, X } from 'lucide-vue-next'
 
-import { ASSISTANT_CAPABILITIES, ASSISTANT_COMMANDS } from '@/constants/assistant'
+import { describeAgentError, runAgentCommand } from '@/api/agent'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import InspectorConversation from './InspectorConversation.vue'
 
@@ -73,6 +81,7 @@ const emit = defineEmits(['close'])
 const route = useRoute()
 const draft = ref('')
 const messages = ref([])
+const sending = ref(false)
 let messageSeq = 0
 const { requireAuth } = useAuthGuard()
 
@@ -84,40 +93,57 @@ function appendMessage(message) {
   messages.value.push({ id: `msg-${messageSeq}`, ...message })
 }
 
-/** 命令解析：/help 与未知命令不依赖登录与模型密钥，直接本地响应 */
-function handleSend() {
+/** 取命令名（不含参数），仅用于判断是否需要先登录 */
+function commandName(text) {
+  return text.slice(1).split(/\s+/)[0]?.toLowerCase() || ''
+}
+
+async function sendCommand(text) {
+  draft.value = ''
+  appendMessage({ role: 'user', text })
+  sending.value = true
+  try {
+    const result = await runAgentCommand(text)
+    // 纯 /help 用结构化 skills 渲染；带关键词时 answer 已含检索结果，直接用纯文本
+    const useSkills = result.skills.length > 0 && result.entries.length === 0
+    appendMessage({
+      role: 'assistant',
+      answer: useSkills ? '' : result.answer,
+      items: useSkills
+        ? result.skills.map((item) => ({
+            title: item.usage,
+            description: `${item.description}${item.requires_auth ? '（需登录）' : ''}`,
+          }))
+        : [],
+      footer: result.suggestions.length ? `推荐命令：${result.suggestions.join('、')}` : '',
+    })
+  } catch (err) {
+    appendMessage({ role: 'assistant', answer: describeAgentError(err) })
+  } finally {
+    sending.value = false
+  }
+}
+
+/** 命令入口：/gaps 需要登录；其余命令连同未知命令都交给后端判定（10010） */
+async function handleSend() {
   const text = draft.value.trim()
-  if (!text) return
-  const command = text.toLowerCase()
+  if (!text || sending.value) return
 
-  if (command === '/help') {
-    draft.value = ''
-    appendMessage({ role: 'user', text })
-    appendMessage({
-      role: 'assistant',
-      title: '我可以帮你做这些',
-      items: ASSISTANT_CAPABILITIES,
-      footer: `当前可用命令：${ASSISTANT_COMMANDS.map((item) => item.command).join('、')}。`,
+  if (!text.startsWith('/')) {
+    // 自由问答需要登录；后端 AI 会话接口未发布前不编造回复
+    requireAuth(() => {
+      draft.value = ''
+      appendMessage({ role: 'user', text })
+      appendMessage({
+        role: 'assistant',
+        answer: '自由问答需要后端 AI 助手接口，当前版本尚未发布；可先使用 /help 查看现有能力。',
+      })
     })
     return
   }
 
-  if (command.startsWith('/')) {
-    draft.value = ''
-    appendMessage({ role: 'user', text })
-    appendMessage({ role: 'assistant', text: '未知命令，输入 /help 查看可用命令与能力清单。' })
-    return
-  }
-
-  // 自由问答需要登录；后端 AI 会话接口未发布前不编造回复
-  requireAuth(() => {
-    draft.value = ''
-    appendMessage({ role: 'user', text })
-    appendMessage({
-      role: 'assistant',
-      text: '自由问答需要后端 AI 助手接口，当前版本尚未发布；可先使用 /help 查看现有能力。',
-    })
-  })
+  if (commandName(text) === 'gaps' && !requireAuth()) return
+  await sendCommand(text)
 }
 </script>
 
