@@ -45,6 +45,7 @@ from app.models.study_plan import (
     StudyPlan,
     StudyPlanTask,
 )
+from app.models.team import TEAM_APPLICATION_STATUSES, TeamApplication
 from app.models.tech_frontier import TechFrontierRepo
 from app.models.user import EntitlementType, User, UserRole, UserStatus
 from app.models.user_session import UserSession
@@ -65,6 +66,7 @@ __all__ = [
     "STUDY_PLAN_STATUSES",
     "STUDY_PRIORITIES",
     "STUDY_TASK_STATUSES",
+    "TEAM_APPLICATION_STATUSES",
     "AgentKnowledgeEntry",
     "Company",
     "CommunityComment",
@@ -94,6 +96,7 @@ __all__ = [
     "StudentProfile",
     "StudyPlan",
     "StudyPlanTask",
+    "TeamApplication",
     "TechFrontierRepo",
     "User",
     "UserAIConfig",

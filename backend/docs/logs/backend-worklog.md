@@ -207,3 +207,13 @@
   2. `ruff check`（新增/改动文件）→ **All checks passed**。
   3. 全新 SQLite `alembic upgrade head` 成功；种子脚本首次 `inserted=20`，重复执行 `skipped=20`（幂等、不覆盖后台编辑）。
 - **边界**：未改 `frontend/`（工作区中前端改动为并行会话产物，未纳入本次提交）；未改岗位采集与 AI 脚本；未 push。
+
+## 2026-11-06 — 公测收口（后端底座 + 真链路 + 邀请码/团队招募）
+
+- **产出者**：backend-ai
+- **指令来源**：公测收口按第 0/1 段执行；追加邀请码必填与团队招募申请。
+- **底座**：启动拒绝多 worker；SQLite WAL + busy_timeout；健康检查扩存储可写；轮转日志（`backend/logs/app.log`）；`scripts/backup_db.py`；注册开关 `REGISTRATION_OPEN`、名额 `BETA_SEAT_LIMIT=1000`、邀请码 `BETA_INVITE_CODES` / `BETA_INVITE_CODES_DISABLED`（错误码 `30010/30011/30012`）。
+- **真链路**：社区列表允许作者本人看到自己的 `PENDING` 帖；求职报告 `GET /reports/{id}/files/pdf` 复用简历 xelatex 链路并缓存；学习资源 20 篇导入 → 管理员逐条下架/发布 → 学生列表/详情/推荐 → `example.com` URL 导入成功。
+- **团队招募**：迁移 `0017_team_applications`；`POST /team/applications` 公开提交（IP 限流、24h 同联系方式去重、垃圾内容拦截）；`GET/PATCH` 仅 ADMIN；无公开查询；错误码 `11001/11002/11004`。
+- **验证**：全量 `pytest` 通过；改动范围 `ruff` 通过；全新 SQLite `alembic upgrade head` 成功；真实 xelatex 生成样例报告 PDF。
+- **边界**：未改 `frontend/`；未 push。
