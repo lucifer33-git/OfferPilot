@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -128,9 +128,23 @@ async def _open_session(db: AsyncSession, *, user_id: str, user_agent: str | Non
     return _tokens_for_session(session, user_id)
 
 
+async def _enforce_registration_gate(db: AsyncSession) -> None:
+    """公测闸门：总开关 + 名额上限；两条注册通道共用同一套拒绝语义。"""
+    if not settings.registration_open:
+        raise ApiError(30010, "公测注册暂未开放，请留意后续通知")
+    if settings.beta_seat_limit > 0:
+        total = (await db.scalar(select(func.count()).select_from(User))) or 0
+        if total >= settings.beta_seat_limit:
+            raise ApiError(
+                30011,
+                f"公测名额已满（上限 {settings.beta_seat_limit} 人），请留意后续开放通知",
+            )
+
+
 async def register(
     db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
 ) -> tuple[AuthUser, TokenPair]:
+    await _enforce_registration_gate(db)
     if payload.method == "student_id":
         return await _register_by_student_id(db, payload, user_agent=user_agent)
     if not settings.sms_registration_enabled:

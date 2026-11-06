@@ -13,6 +13,7 @@ from app.core.rate_limit import (
     FailureTracker,
     SlidingWindowLimiter,
     detect_process_count,
+    ensure_single_process,
     warn_if_multi_process,
 )
 
@@ -123,6 +124,21 @@ def test_no_warning_for_single_worker(monkeypatch, caplog):
         warn_if_multi_process()
 
     assert caplog.text == ""
+
+
+def test_startup_rejects_multiple_workers(monkeypatch):
+    _clear_worker_env(monkeypatch)
+    monkeypatch.setenv("WEB_CONCURRENCY", "4")
+
+    with pytest.raises(RuntimeError, match="只允许单进程"):
+        ensure_single_process()
+
+
+def test_startup_allows_single_worker(monkeypatch):
+    _clear_worker_env(monkeypatch)
+    monkeypatch.setenv("UVICORN_WORKERS", "1")
+
+    ensure_single_process()
 
 
 def test_limiter_uses_configured_bounds():

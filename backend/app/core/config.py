@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # 持久化：本地默认 SQLite；生产（CloudBase）必须改为云数据库 MySQL
     database_url: str = "sqlite+aiosqlite:///./app.db"
     db_echo: bool = False
+    # SQLite 并发写保护：WAL 模式 + busy_timeout，避免网关/探针请求下出现 database is locked
+    sqlite_busy_timeout_ms: int = 5000
     # 上线闸门：生产环境禁止 SQLite（CloudBase 无持久盘），除非显式允许
     allow_sqlite_in_production: bool = False
 
@@ -65,6 +67,10 @@ class Settings(BaseSettings):
     rate_limit_max_keys: int = 20000
     rate_limit_sweep_interval_seconds: int = 60
 
+    # 公测注册总开关：关闭后短信/学号通道一律拒绝，返回 30010
+    registration_open: bool = True
+    # 公测名额上限（累计注册账号数）；0 表示不限制，满额返回 30011
+    beta_seat_limit: int = 0
     # 公测注册通道：student_id（学号直注） | sms（手机验证码） | both
     # 默认只开放短信通道（fail-closed）；学号通道必须显式配置才会开启
     registration_mode: Literal["sms", "student_id", "both"] = "sms"
@@ -128,6 +134,14 @@ class Settings(BaseSettings):
     # 首个管理员绑定：逗号分隔学号；默认空，不写死任何账号
     admin_bootstrap_student_ids: str = ""
 
+    # 运行日志：落文件并轮转；request_id 统一注入日志格式
+    log_file_enabled: bool = True
+    log_dir: str = "logs"
+    log_file_name: str = "app.log"
+    log_level: str = "INFO"
+    log_max_bytes: int = 10_000_000
+    log_backup_count: int = 5
+
     # 私信（MVP 轮询，不做 WebSocket）
     messaging_max_body_length: int = 2000
     messaging_preview_length: int = 80
@@ -162,6 +176,11 @@ class Settings(BaseSettings):
     @property
     def is_local(self) -> bool:
         return self.app_env in {"local", "test"}
+
+    @property
+    def file_logging_enabled(self) -> bool:
+        """测试进程默认不落文件，避免在仓库里产生 logs/ 运行产物。"""
+        return self.log_file_enabled and self.app_env != "test"
 
     @property
     def sms_registration_enabled(self) -> bool:

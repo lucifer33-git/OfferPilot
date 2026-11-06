@@ -176,6 +176,12 @@
 | `30003` | 422 | 资料不完整，无法完成该操作 | 生成报告/简历前校验 |
 | `30004` | 422 | 密码不符合安全策略 | 长度、字符组合、弱口令 |
 | `30005` | 409 | 当前账号状态不允许该操作 | 已注销 |
+| `30006` | 403 | 当前注册方式未开放 | 短信/学号通道关闭 |
+| `30007` | 422 | 学号格式不正确 | 不符合 `STUDENT_ID_PATTERN` |
+| `30008` | 409 | 注册失败，请核对信息或直接登录 | 重复注册 / 白名单未命中（同码同文案） |
+| `30009` | 503 | 学号注册通道暂不可用 | 白名单文件读取失败 |
+| `30010` | 403 | 公测注册暂未开放 | `REGISTRATION_OPEN=false` |
+| `30011` | 409 | 公测名额已满 | 累计注册数达到 `BETA_SEAT_LIMIT` |
 
 ### 6.4 岗位域（4xxxx）
 
@@ -433,8 +439,38 @@
 ## 14 日志与追踪
 
 - 每个响应带 `request_id`；应用日志字段：时间、request_id、方法、路径、状态码、耗时、`user_id`/`admin_id`。
+- 日志格式统一为：`时间 级别 logger request_id=<id> 消息`；未捕获异常由全局处理器用
+  `logger.exception` 记录，与其他日志同一格式，堆栈只落服务端日志、不返回前端。
+- 日志落 `backend/logs/app.log` 并按 `LOG_MAX_BYTES` / `LOG_BACKUP_COUNT` 轮转；
+  控制台同时输出。测试进程默认不落文件。
 - 管理端写操作必须落审计日志：操作人、动作、对象、前后值摘要、IP、时间；保留 ≥ 180 天。
 - 日志禁写：密码、令牌、验证码、身份证号；手机号/邮箱脱敏为 `138****1234`、`a***@example.com`。
+
+## 14.1 健康检查与运维约束
+
+`GET /healthz`（同时暴露 `/api/v1/healthz`）无需鉴权，返回：
+
+```json
+{
+  "status": "ok",
+  "checks": {
+    "database": {"ok": true, "latency_ms": 1.2},
+    "storage": {"ok": true, "latency_ms": 0.4}
+  },
+  "env": "local",
+  "version": "0.1.0",
+  "server_time": "2026-11-06T12:00:00+08:00"
+}
+```
+
+- 数据库连通失败或存储目录不可写 → `503 / 90002`；响应不返回连接串、主机名或堆栈。
+- 存储检查通过「写入并删除探针文件」完成，可发现只读挂载与磁盘满。
+- **单进程约束**：公测阶段只允许 1 个 worker。启动时检测 `WEB_CONCURRENCY` /
+  `UVICORN_WORKERS` / `GUNICORN_WORKERS`，大于 1 直接拒绝启动并输出可读原因。
+- SQLite 连接自动设置 `journal_mode=WAL`、`busy_timeout`（`SQLITE_BUSY_TIMEOUT_MS`）、
+  `synchronous=NORMAL`、`foreign_keys=ON`。
+- 备份：`python scripts/backup_db.py`，把 `app.db`（SQLite backup API 一致性快照，含 WAL
+  增量）与 `storage/` 打包为 `backend/backups/offerpilot-backup-YYYYmmdd-HHMMSS.zip`。
 
 ## 15 变更记录
 

@@ -18,6 +18,8 @@ async def test_healthz_ok(client):
     assert data["status"] == "ok"
     assert data["checks"]["database"]["ok"] is True
     assert "latency_ms" in data["checks"]["database"]
+    assert data["checks"]["storage"]["ok"] is True
+    assert data["version"]
 
     prefixed = await client.get(f"{API}/healthz")
     assert prefixed.status_code == 200
@@ -40,6 +42,21 @@ async def test_healthz_db_down(client):
     assert response.status_code == 503
     assert response.json()["code"] == 90002
     assert "db down" not in response.text
+
+
+async def test_healthz_storage_unwritable(client, tmp_path, monkeypatch):
+    from app.routers import health as health_router
+
+    blocked = tmp_path / "blocked"
+    blocked.write_text("not a directory", encoding="utf-8")
+    monkeypatch.setattr(
+        health_router, "storage_root", lambda: blocked / "storage"
+    )
+
+    response = await client.get("/healthz")
+    assert response.status_code == 503
+    assert response.json()["code"] == 90002
+    assert "存储目录不可写" in response.json()["message"]
 
 
 def test_startup_rejects_sqlite_in_production(monkeypatch):

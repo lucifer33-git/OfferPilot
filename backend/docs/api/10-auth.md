@@ -180,6 +180,8 @@ POST /api/v1/auth/register
 | 422 | 30004 | 密码不符合安全策略 | 长度不足、缺字母或数字、与手机号相同、命中弱口令 |
 | 422 | 10001 | 参数校验失败 | 手机号格式、`agree_terms=false`、未知字段 |
 | 429 | 10004 | 请求过于频繁，请稍后重试 | 同 IP 注册频率超限（3 次/小时） |
+| 403 | 30010 | 公测注册暂未开放 | `REGISTRATION_OPEN=false`（验证码发送同样拒绝） |
+| 409 | 30011 | 公测名额已满 | 累计注册数达到 `BETA_SEAT_LIMIT` |
 
 ---
 
@@ -332,8 +334,8 @@ POST /api/v1/auth/logout
 **实现说明（2026-11-06）**：限流与锁定仍是**进程内**实现（默认，不引入额外运行时依赖）。
 为避免内存无界增长，键表设有数量上限（`RATE_LIMIT_MAX_KEYS`，默认 20000）并按
 `RATE_LIMIT_SWEEP_INTERVAL_SECONDS`（默认 60 秒）定期淘汰过期键。多 worker / 多副本部署时
-限额会按进程数放大，应用启动时会检测 `WEB_CONCURRENCY` / `UVICORN_WORKERS` / `GUNICORN_WORKERS`
-并打印明确告警；此场景应改用 Redis 共享计数或网关层限流。
+限额会按进程数放大，应用启动时会检测 `WEB_CONCURRENCY` / `UVICORN_WORKERS` / `GUNICORN_WORKERS`，
+**大于 1 直接拒绝启动**并输出可读原因；此场景应改用 Redis 共享计数或网关层限流。
 
 ## 9 安全要求（实现方必须满足）
 
@@ -459,6 +461,8 @@ POST /api/v1/auth/logout
 
 | 环境变量 | 默认 | 含义 |
 |---|---|---|
+| `REGISTRATION_OPEN` | `true` | 注册总开关；`false` 时验证码发送与注册一律 `403 / 30010` |
+| `BETA_SEAT_LIMIT` | `0` | 累计注册名额上限；`0` 表示不限，满额 `409 / 30011` |
 | `REGISTRATION_MODE` | `sms` | `sms` / `student_id` / `both`；默认只开短信 |
 | `STUDENT_ID_PATTERN` | `^20(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$` | 4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字；例 `2025111191` |
 | `STUDENT_ID_WHITELIST_FILE` | 空 | 可选白名单文件，每行一个学号；配置后仅白名单内可注册 |
@@ -504,6 +508,8 @@ POST /api/v1/auth/logout
 | 403 | 30006 | 当前注册方式未开放 |
 | 409 | 30008 | 注册失败，请核对信息或直接登录（重复注册与白名单未命中**同码同文案**） |
 | 503 | 30009 | 学号注册通道不可用（白名单文件读取失败等） |
+| 403 | 30010 | 公测注册暂未开放（`REGISTRATION_OPEN=false`） |
+| 409 | 30011 | 公测名额已满（累计注册数达到 `BETA_SEAT_LIMIT`） |
 | 429 | 10004 | 触发限流，带 `Retry-After` |
 
 ### 17.5 安全

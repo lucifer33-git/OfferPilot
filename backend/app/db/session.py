@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
@@ -15,6 +16,25 @@ engine = create_async_engine(
     echo=settings.db_echo,
     pool_pre_ping=True,
 )
+
+
+if settings.database_url.startswith("sqlite"):
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
+        """SQLite 连接级约束：WAL 提升读写并发，busy_timeout 避免瞬时锁冲突。
+
+        公测单进程部署下，健康检查、后台任务与请求可能同时写库；没有 busy_timeout
+        时 SQLite 会直接抛 `database is locked`。
+        """
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute(f"PRAGMA busy_timeout={settings.sqlite_busy_timeout_ms}")
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA foreign_keys=ON")
+        finally:
+            cursor.close()
 
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
 

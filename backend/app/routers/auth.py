@@ -66,6 +66,8 @@ async def send_verification_code(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
+    if not settings.registration_open:
+        raise ApiError(30010, "公测注册暂未开放，请留意后续通知")
     if not settings.sms_registration_enabled:
         raise ApiError(30006)
     _enforce(

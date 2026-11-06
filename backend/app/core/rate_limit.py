@@ -4,8 +4,9 @@
 - 键表有界（``RATE_LIMIT_MAX_KEYS``），并按 TTL 定期淘汰过期键，避免公网扫描
   产生大量唯一 IP/手机号导致内存无界增长；
 - 计数只在单进程内有效。``uvicorn --workers>1`` 或多副本部署时，每个进程各自
-  计数，实际限额会按进程数放大；启动期由 :func:`warn_if_multi_process` 明确告警。
-  多实例部署请改用 Redis 共享计数或网关限流（见 docs/api/10-auth.md §8）。
+  计数，实际限额会按进程数放大；启动期由 :func:`ensure_single_process` 直接拒绝，
+  避免公测阶段限额被静默放大。多实例部署请改用 Redis 共享计数或网关限流
+  （见 docs/api/10-auth.md §8）。
 """
 
 from __future__ import annotations
@@ -37,6 +38,22 @@ def detect_process_count() -> int | None:
         if count > 0:
             return count
     return None
+
+
+def ensure_single_process() -> None:
+    """启动期硬性约束：公测阶段只允许单 worker，检测到多 worker 直接拒绝启动。
+
+    限流、登录锁定、SQLite WAL 写锁都依赖单进程；多 worker 会放大限额并加剧
+    `database is locked`，因此这里 fail-closed，而不是仅告警。
+    """
+    workers = detect_process_count()
+    if workers is None or workers <= 1:
+        return
+    raise RuntimeError(
+        f"检测到 {workers} 个 worker（WEB_CONCURRENCY / UVICORN_WORKERS / "
+        "GUNICORN_WORKERS）：公测阶段只允许单进程运行。请将 worker 数设为 1 后重启；"
+        "需要多实例部署时，先改用 Redis 共享限流并切换到数据库服务（MySQL）。"
+    )
 
 
 def warn_if_multi_process() -> None:
