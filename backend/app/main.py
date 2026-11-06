@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,10 +18,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.rate_limit import warn_if_multi_process
-from app.db.session import dispose_db, init_db
+from app.db.session import SessionLocal, dispose_db, init_db
 from app.routers import (
+    agent,
     ai,
     auth,
+    community,
     dashboard,
     health,
     jobs,
@@ -32,8 +35,11 @@ from app.routers import (
     tech_frontier,
     users,
 )
+from app.services import agent_knowledge as agent_knowledge_service
 from app.services import resume as resume_service
 from app.utils.context import set_request_id
+
+logger = logging.getLogger("app.main")
 
 AUTH_PATH_PREFIX = f"{settings.api_v1_prefix}/auth"
 
@@ -47,6 +53,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # 生产库结构只由 Alembic 管理；本地/测试才允许自动建表
     if settings.app_env != "production":
         await init_db()
+    # 内置知识库幂等写入；表未就绪时只告警，命令入口仍可用（静态说明 + 按需重试）
+    try:
+        async with SessionLocal() as session:
+            await agent_knowledge_service.ensure_seeded(session)
+    except Exception:  # noqa: BLE001 初始化失败不阻断服务启动
+        logger.warning("Agent 知识库初始化失败，将在首次命令访问时重试", exc_info=True)
     # 进程重启后残留的简历任务不会被执行，启动时标记为可重试失败，避免前端无限轮询
     await resume_service.recover_interrupted_tasks()
     yield
@@ -103,6 +115,8 @@ app.include_router(reports.router, prefix=settings.api_v1_prefix)
 app.include_router(resume_templates.router, prefix=settings.api_v1_prefix)
 app.include_router(resumes.router, prefix=settings.api_v1_prefix)
 app.include_router(messages.router, prefix=settings.api_v1_prefix)
+app.include_router(agent.router, prefix=settings.api_v1_prefix)
+app.include_router(community.router, prefix=settings.api_v1_prefix)
 app.include_router(health.router, prefix=settings.api_v1_prefix)
 # 根路径探针：/healthz（云平台/容器默认探测路径）
 app.include_router(health.router)

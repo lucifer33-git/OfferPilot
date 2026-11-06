@@ -12,6 +12,8 @@
 | [02-admin-api.md](./02-admin-api.md) | 管理端 39 个接口 + 权限矩阵 + 8 个管理模型 | 做运营后台、写管理侧路由时 |
 | [10-auth.md](./10-auth.md) | **本轮实施**：登录注册 5 个接口的可开发版本 | 现在就要写代码时，只看这份 |
 | [30-tech-frontier.md](./30-tech-frontier.md) | 技术前沿动态只读接口与 GitHub 采集口径 | 做看板「技术前沿」模块时 |
+| [30-agent.md](./30-agent.md) | 智能体知识库、`/help` 等命令入口 | 做智能体命令面板 / 知识库时 |
+| [31-community.md](./31-community.md) | 交流社区读写接口与隐式内容审核、留痕 | 做社区页面、审核与申诉时 |
 | 本文件 | 全量接口清单、对接流程、待冻结决策、实现映射 | 排期与联调时 |
 
 ## 实施进度
@@ -24,6 +26,8 @@
 | 简历生成（异步） | 🟢 **已实现（2026-11-05）** | `POST /resumes` 202 排队 + 轮询 + PDF/.tex 文件流下载，见 `20-resume.md` |
 | 学号直注（公测） | 🟢 **已实现（2026-11-05）** | `REGISTRATION_MODE` 默认 `sms`（fail-closed），见 `10-auth.md` §17 |
 | 技术前沿动态（看板） | 🟢 **已实现（2026-11-06）** | GitHub 公开仓库快照 + 只读聚合接口，见 `30-tech-frontier.md`；离线导入与真实刷新脚本分离 |
+| 智能体知识库 + 命令入口 | 🟢 **已实现（2026-11-06）** | 24 条结构化知识条目 + `/help`、`/gaps`、`/metric`、`/resources`；未配置 BYOK 也可用，见 `30-agent.md` |
+| 社区读写 + 隐式审核 | 🟢 **已实现（2026-11-06）** | 帖子列表/详情、发帖、评论；写入前 `allow/flag/block` 审核并留痕，模型失败降级规则，见 `31-community.md` |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
 | 管理端 39 个接口 | ⚪ 草案 | 见 `02-admin-api.md`，未排期 |
 
@@ -49,6 +53,11 @@
 | `GET /dashboard/market` | 可选 Bearer；`dimension`=`city`/`industry`/`education`/`job_type`/`identity`/`major`/`skill`（默认 `city`）；`limit` 1–50（默认 20） | `data{dimension, total, items[{key, job_count, sample_size, ratio, avg_salary_min, avg_salary_max}], market_meta{...}}` | 未知维度 422/`10001`；`industry` 无数据时返回空 `items`，不报错 |
 | `GET /dashboard/tech-frontier` | 可选 Bearer；`page`≥1、`page_size` 1–**50**（默认 6）、`top_n` 1–30（默认 10） | `data{refreshed_at, window_days, new_repos_since, source, source_note, sample_size, top_n, aggregates{languages[], topics[], new_repos_30d}, items[{repo_name, language, stars, description}], page, page_size, total, has_next}` | 条目严格四字段，不返回 URL；无数据时 `refreshed_at=null`、`source=none`；来源/降级提示见 `30-tech-frontier.md` |
 | `GET /jobs` | `page`≥1、`page_size` 1–**100**（默认 20）、`q`≤64、`industry_code`/`city` 逗号分隔≤128、`education_required`（`ASSOCIATE`/`BACHELOR`/`MASTER`/`DOCTOR`/`UNLIMITED`）、`salary_min`/`salary_max` 0–1000000、`major`≤64、`skill` 可重复≤10、`gap_only`、`sort`（`-published_at`/`-salary_max`/`gap_count`/`competition_index`） | `data{items[], page, page_size, total, has_next, market_meta}`；`items` 字段：`id`、`title`、`company_id`、`company_name`、`industry_code`、`industry_name`、`city`、`salary_min`、`salary_max`、`education_required`、`majors[]`、`skills[{code, name, required_level}]`、`headcount`、`gap_count`、`competition_index`、`source`、`description`、`requirements`、`status`、`published_at`、`created_at`、`updated_at` | 访客可读；`page_size>100` 直接 422；`salary_min>salary_max` 422/`40002` |
+| `POST /agent/commands` | `{command}` 1–500 字符，以 `/` 开头；可选 Bearer | `data{command, intent, answer, entries[], data, requires_auth, authenticated, model_used:false, suggestions[]}`；`/help` 额外返回 `skills[]` | `/help` 未登录/未配置 BYOK 均可用；未知命令 422/`10010`；`/gaps` 未登录 401/`20001`；见 `30-agent.md` |
+| `GET /community/posts` | `page`≥1、`pageSize` 1–50（默认 5）；无需鉴权 | `data{list[], page, pageSize, total}`；帖子字段 `id/title/author{name,school,avatarText}/tags/createdAt/repliesCount/likes/summary/status` | 仅 `PUBLISHED`；兼容前端 camelCase 契约，见 `31-community.md` |
+| `GET /community/posts/{post_id}` | 无需鉴权 | `data` 直接是帖子对象，含 `body` 与 `replies[{id,author,createdAt,content}]` | 不存在或非 `PUBLISHED` → 404/`80001` |
+| `POST /community/posts` | Bearer；`{title 2–120, body 2–2000（兼容 content）, tags≤5}` | **201** `data{post, moderation{decision,reason_code,reason,source,model,latency_ms,error_kind,audit_content_id}}` | `allow`→PUBLISHED；`flag`→PENDING；`block`→422/`80003` 且不落库；模型失败降级规则 |
+| `POST /community/posts/{post_id}/comments` | Bearer；`{body 2–1000（兼容 content）}` | **201** `data{comment, moderation}` | 帖子不存在 404/`80001`；非 PUBLISHED 403/`80006`；只有 PUBLISHED 评论计入 `repliesCount` |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
 
@@ -284,3 +293,4 @@
 | v0.3.3 | 2026-11-06 | 岗位市场统计扩展为多维（城市/岗位类型/身份/学历/专业/技能，`0013`）；`/dashboard` 新增 `breakdowns` 与 `market_meta.dimensions/denominator/notes`；`/dashboard/market` 支持新维度；导入脚本改读 `jobs_samples.csv` |
 | v0.3.4 | 2026-11-06 | 学号规则收紧为 4 位年份（2018–2035）+ 6 位编号共 10 位；确认 `student_id` 数据库唯一索引；并发重复注册失败方返回 `409/30008` |
 | v0.3.5 | 2026-11-06 | 新增 `30-tech-frontier.md`：GitHub 公开仓库快照（`tech_frontier_repos`）+ `GET /dashboard/tech-frontier` 只读聚合接口；离线固定快照导入与真实刷新脚本分离，补限流/缓存/降级说明 |
+| v0.3.6 | 2026-11-06 | 新增 `30-agent.md`（知识库 + 命令入口，`/help` 无 BYOK 可用）与 `31-community.md`（社区读写 + 隐式审核 `allow/flag/block` 与留痕）；迁移 `0015` 新增 4 张表；通用错误码补 `10010` |
