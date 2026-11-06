@@ -120,6 +120,14 @@ class Settings(BaseSettings):
     # 是否扣额度：MVP 暂不扣（TODO：产品确认后改为 True）
     study_plan_consume_quota: bool = False
 
+    # 学习资源库：种子目录、抓取限制与缓存
+    learning_import_dir: str = "data/learning"
+    learning_fetch_timeout_seconds: float = 10.0
+    learning_fetch_max_bytes: int = 2_000_000
+    learning_fetch_cache_dir: str = "data/learning/.fetch_cache"
+    # 首个管理员绑定：逗号分隔学号；默认空，不写死任何账号
+    admin_bootstrap_student_ids: str = ""
+
     # 私信（MVP 轮询，不做 WebSocket）
     messaging_max_body_length: int = 2000
     messaging_preview_length: int = 80
@@ -165,6 +173,15 @@ class Settings(BaseSettings):
         if self.registration_mode not in {"student_id", "both"}:
             return False
         return self.app_env != "production" or self.student_id_public_beta
+
+    @property
+    def admin_bootstrap_student_id_set(self) -> frozenset[str]:
+        """启动/注册时提升为管理员的学号集合；默认空表示不绑定任何账号。"""
+        return frozenset(
+            item.strip()
+            for item in self.admin_bootstrap_student_ids.split(",")
+            if item.strip()
+        )
 
     @property
     def trusted_proxy_set(self) -> frozenset[str]:

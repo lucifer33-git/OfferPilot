@@ -11,9 +11,18 @@ from app.db.base import Base, TimestampMixin
 
 
 class UserStatus:
+    """账号生命周期状态（`users.account_status`）。"""
+
     ACTIVE = "ACTIVE"
     DISABLED = "DISABLED"
     DEACTIVATED = "DEACTIVATED"
+
+
+class UserRole:
+    """账号权限角色（`users.status`）：普通用户 / 管理员。"""
+
+    USER = "USER"
+    ADMIN = "ADMIN"
 
 
 class EntitlementType:
@@ -40,8 +49,13 @@ class User(TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     nickname: Mapped[str] = mapped_column(String(20), nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # 账号生命周期：ACTIVE / DISABLED / DEACTIVATED（语义不变）
     status: Mapped[str] = mapped_column(
         String(16), default=UserStatus.ACTIVE, index=True, nullable=False
+    )
+    # 权限角色：USER / ADMIN；后台资源管理等接口按此校验
+    role: Mapped[str] = mapped_column(
+        String(16), default=UserRole.USER, index=True, nullable=False
     )
     # 上财学生第一批用户，享有免费额度；演示账号为 UNLIMITED
     entitlement_type: Mapped[str] = mapped_column(

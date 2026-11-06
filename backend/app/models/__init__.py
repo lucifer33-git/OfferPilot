@@ -14,6 +14,15 @@ from app.models.ai_config import AI_CONFIG_STATUSES, AI_PROVIDERS, UserAIConfig
 from app.models.company import Company
 from app.models.dictionary import DimIndustry, DimMajor, DimSkill
 from app.models.job import Job, JobMajor, JobSkill
+from app.models.learning import (
+    CATEGORY_COMPUTER,
+    CATEGORY_FINANCE_ACCOUNTING,
+    LEARNING_CATEGORIES,
+    LEARNING_DIFFICULTIES,
+    LEARNING_STATUSES,
+    LearningResource,
+    LearningResourceAudit,
+)
 from app.models.market import JobMarketStat
 from app.models.message import Conversation, ConversationReadState, Message
 from app.models.profile import (
@@ -37,15 +46,20 @@ from app.models.study_plan import (
     StudyPlanTask,
 )
 from app.models.tech_frontier import TechFrontierRepo
-from app.models.user import EntitlementType, User, UserStatus
+from app.models.user import EntitlementType, User, UserRole, UserStatus
 from app.models.user_session import UserSession
 from app.models.verification_code import VerificationCode
 
 __all__ = [
     "AI_CONFIG_STATUSES",
     "AI_PROVIDERS",
+    "CATEGORY_COMPUTER",
+    "CATEGORY_FINANCE_ACCOUNTING",
     "KNOWLEDGE_CATEGORIES",
     "KNOWLEDGE_STATUSES",
+    "LEARNING_CATEGORIES",
+    "LEARNING_DIFFICULTIES",
+    "LEARNING_STATUSES",
     "MODERATION_CONTENT_TYPES",
     "MODERATION_DECISIONS",
     "STUDY_PLAN_STATUSES",
@@ -67,6 +81,8 @@ __all__ = [
     "JobMajor",
     "JobMarketStat",
     "JobSkill",
+    "LearningResource",
+    "LearningResourceAudit",
     "Message",
     "ModerationRecord",
     "ProjectExperience",
@@ -81,6 +97,7 @@ __all__ = [
     "TechFrontierRepo",
     "User",
     "UserAIConfig",
+    "UserRole",
     "UserSession",
     "UserSkill",
     "UserStatus",
