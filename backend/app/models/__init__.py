@@ -26,6 +26,7 @@ from app.models.study_plan import (
     StudyPlan,
     StudyPlanTask,
 )
+from app.models.tech_frontier import TechFrontierRepo
 from app.models.user import EntitlementType, User, UserStatus
 from app.models.user_session import UserSession
 from app.models.verification_code import VerificationCode
@@ -59,6 +60,7 @@ __all__ = [
     "StudentProfile",
     "StudyPlan",
     "StudyPlanTask",
+    "TechFrontierRepo",
     "User",
     "UserAIConfig",
     "UserSession",
