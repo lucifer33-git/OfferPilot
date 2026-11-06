@@ -18,16 +18,6 @@
       </RouterLink>
     </div>
 
-    <!-- 中间：全局搜索入口（语义未定，先做入口占位） -->
-    <div class="app-toolbar__search">
-      <!-- TODO(search): 全局搜索能力未确认，当前仅呈现入口，不发起请求 -->
-      <el-input model-value="" readonly placeholder="搜索岗位、技能、帖子" aria-label="全局搜索">
-        <template #prefix>
-          <Search :size="18" class="app-toolbar__search-icon" />
-        </template>
-      </el-input>
-    </div>
-
     <!-- 右侧：AI 助手、通知、账户 -->
     <div class="app-toolbar__actions">
       <el-tooltip content="AI 助手" placement="bottom">
@@ -50,9 +40,7 @@
           aria-label="通知（待接入）"
           @click="handleNotify"
         >
-          <el-badge is-dot class="app-toolbar__badge">
-            <Bell :size="20" />
-          </el-badge>
+          <Bell :size="20" />
         </button>
       </el-tooltip>
 
@@ -101,7 +89,8 @@
  * 只负责导航入口与开关，不持有业务状态：
  * - 侧边栏折叠/抽屉由 AppShell 决定，本组件只抛出事件；
  * - Inspector（AI 助手）开关同理；
- * - 搜索能力未确认，当前为只读入口占位（见模板 TODO）。
+ * - 全局搜索入口已移除：后端没有统一检索接口（社区列表不支持关键词、
+ *   学习资源仅在 mock 提供），保留一个只读输入框属于假控件。
  */
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
@@ -109,7 +98,6 @@ import {
   ChevronDown,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   Sparkles,
   User,
 } from 'lucide-vue-next'
@@ -174,6 +162,11 @@ function handleLogout() {
   gap: var(--space-2);
 }
 
+/* 右侧操作组贴右，左侧品牌保持靠左 */
+.app-toolbar__actions {
+  margin-left: auto;
+}
+
 .app-toolbar__brand {
   display: flex;
   align-items: center;
@@ -225,22 +218,6 @@ function handleLogout() {
   background-color: var(--color-fill-secondary);
 }
 
-.app-toolbar__search {
-  flex: 1 1 auto;
-  max-width: 420px;
-  min-width: 0;
-  margin: 0 auto;
-}
-
-.app-toolbar__search-icon {
-  color: var(--color-label-tertiary);
-}
-
-.app-toolbar__badge {
-  display: inline-flex;
-  align-items: center;
-}
-
 .app-toolbar__account {
   display: flex;
   align-items: center;
@@ -277,7 +254,7 @@ function handleLogout() {
   background-color: var(--color-accent);
 }
 
-/* 移动端：工具栏 56px，隐藏搜索与账户文字，保留核心入口 */
+/* 移动端：工具栏 56px，隐藏账户文字，保留核心图标入口 */
 @media (max-width: 767px) {
   .app-toolbar {
     flex: 0 0 var(--shell-toolbar-height-mobile);
@@ -285,15 +262,8 @@ function handleLogout() {
     padding: 0 var(--space-2);
   }
 
-  .app-toolbar__search,
   .app-toolbar__account-name {
     display: none;
-  }
-}
-
-@media (max-width: 1199px) {
-  .app-toolbar__search {
-    max-width: 320px;
   }
 }
 </style>
