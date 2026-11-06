@@ -36,6 +36,15 @@ async def put_ai_config(
     return success(await ai_service.upsert_config(db, current_user.id, payload))
 
 
+@router.post("/test", summary="连通性测试（前端契约路径，不落库）")
+async def test_ai_connection(
+    payload: AIConfigTest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return success(await ai_service.test_config(db, current_user.id, payload))
+
+
 @router.post("/config/test", summary="连通性测试（不落库，支持一次性密钥）")
 async def test_ai_config(
     payload: AIConfigTest,

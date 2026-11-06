@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 
 import httpx
@@ -135,6 +136,10 @@ async def _probe(provider: str, base_url: str, model_name: str, api_key: str | N
 
 
 def _to_payload(config: UserAIConfig | None) -> dict:
+    """序列化配置；同时提供前端 camelCase 与后端 snake_case 两套字段名。
+
+    密钥只回显后四位；若密文无法解密，显式标记 INVALID 与可读原因，不静默当成可用。
+    """
     available = crypto.is_available()
     if config is None:
         return {
@@ -145,9 +150,26 @@ def _to_payload(config: UserAIConfig | None) -> dict:
             "model_name": None,
             "key_hint": None,
             "status": None,
+            "message": None,
             "usage": None,
             "updated_at": None,
+            # 前端契约字段
+            "baseUrl": None,
+            "model": None,
+            "apiKeyTail": None,
+            "updatedAt": None,
         }
+
+    status = config.status
+    message: str | None = None
+    if config.api_key_cipher and available:
+        try:
+            crypto.decrypt_secret(config.api_key_cipher)
+        except ValueError:
+            status = "INVALID"
+            message = "已保存的密钥无法解密，请重新保存 AI 配置"
+
+    updated_at = iso_now(config.updated_at)
     return {
         "available": available,
         "configured": True,
@@ -155,7 +177,8 @@ def _to_payload(config: UserAIConfig | None) -> dict:
         "base_url": config.base_url,
         "model_name": config.model_name,
         "key_hint": config.key_hint,
-        "status": config.status,
+        "status": status,
+        "message": message,
         "usage": {
             "call_count": config.call_count,
             "token_count": config.token_count,
@@ -164,7 +187,12 @@ def _to_payload(config: UserAIConfig | None) -> dict:
             "daily_call_limit": settings.ai_daily_call_limit,
             "daily_token_limit": settings.ai_daily_token_limit,
         },
-        "updated_at": iso_now(config.updated_at),
+        "updated_at": updated_at,
+        # 前端契约字段
+        "baseUrl": config.base_url,
+        "model": config.model_name,
+        "apiKeyTail": config.key_hint,
+        "updatedAt": updated_at,
     }
 
 
@@ -197,8 +225,20 @@ async def test_config(
     if _preset(payload.provider)[2] and not api_key:
         raise ApiError(60001, "请提供 API Key")
 
+    start = time.perf_counter()
     await _probe(payload.provider, base_url, model_name, api_key)
-    return {"ok": True, "provider": payload.provider, "model_name": model_name}
+    latency_ms = int((time.perf_counter() - start) * 1000)
+    return {
+        "ok": True,
+        "provider": payload.provider,
+        "model_name": model_name,
+        "base_url": base_url,
+        # 前端契约字段：延迟与可用模型列表（当前只探测配置中的模型）
+        "baseUrl": base_url,
+        "model": model_name,
+        "latencyMs": latency_ms,
+        "models": [model_name],
+    }
 
 
 async def upsert_config(
@@ -269,18 +309,19 @@ async def resolve_runtime_config(db: AsyncSession, user_id: str) -> dict | None:
     """按当前用户配置返回运行时参数（含解密后的密钥）。
 
     仅供 `backend/ai/` 调用；不要在接口层序列化返回值。
+    密钥缺失 / 解密失败抛出可读 ApiError，由上层决定降级还是提示，避免静默当成可用。
     """
     row = await _get_row(db, user_id)
     if row is None or row.status != "ACTIVE":
         return None
     if not crypto.is_available():
-        return None
+        raise ApiError(60006, "服务端未配置 AI_CONFIG_ENCRYPTION_KEY，无法读取用户密钥")
     api_key = None
     if row.api_key_cipher:
         try:
             api_key = crypto.decrypt_secret(row.api_key_cipher)
-        except ValueError:
-            return None
+        except ValueError as exc:
+            raise ApiError(60001, "已保存的密钥无法解密，请重新保存 AI 配置") from exc
     return {
         "provider": row.provider,
         "base_url": row.base_url,
@@ -350,11 +391,37 @@ async def consume_ai_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> N
         raise ApiError(60005)
 
 
+async def record_ai_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> None:
+    """仅回写用量统计，不做限额拦截，也不自行提交（由调用方统一提交）。
+
+    用于报告 / 学习规划真实调用成功后的用量展示；限额仍由 `AIPipeline` 与
+    `consume_ai_usage` 负责，避免「生成已成功却因统计失败回滚」。
+    """
+    if tokens < 0:
+        tokens = 0
+    today = datetime.now(UTC).date()
+    same_day = UserAIConfig.daily_date == today
+    await db.execute(
+        update(UserAIConfig)
+        .where(UserAIConfig.user_id == user_id, UserAIConfig.status == "ACTIVE")
+        .values(
+            daily_date=today,
+            daily_calls=case((same_day, UserAIConfig.daily_calls + 1), else_=1),
+            daily_tokens=case(
+                (same_day, UserAIConfig.daily_tokens + tokens), else_=tokens
+            ),
+            call_count=UserAIConfig.call_count + 1,
+            token_count=UserAIConfig.token_count + tokens,
+        )
+    )
+
+
 __all__ = [
     "ai_config_write_limiter",
     "consume_ai_usage",
     "delete_config",
     "get_config",
+    "record_ai_usage",
     "resolve_runtime_config",
     "test_config",
     "upsert_config",
