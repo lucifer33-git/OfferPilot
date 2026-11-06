@@ -6,10 +6,12 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 
-# --- 虚拟环境（体积大，不入库） ---
+# --- 虚拟环境与构建产物（体积大，不入库） ---
 .venv/
 venv/
 env/
+node_modules/
+dist/
 
 # --- 本地环境与密钥（严禁入库） ---
 .env
@@ -20,8 +22,12 @@ env/
 *.pem
 *.key
 
-# --- 运行时日志 ---
+# --- 本地 SQLite 派生库与 E2E 临时产物 ---
+.e2e/
+
+# --- 运行时日志与本地生成物 ---
 *.log
+backend/storage/
 
 # --- 编辑器与系统 ---
 .idea/
@@ -32,6 +38,7 @@ Thumbs.db
 # --- 智能体/工具工作目录（仅本地过程产物，不入库） ---
 .workbuddy/
 .screenshots/
+.trae/
 
 # --- 技术前沿管线运行时产物（本地缓存/在线快照不入库） ---
 backend/data/tech_frontier/cache/
