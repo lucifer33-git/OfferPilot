@@ -6,7 +6,7 @@
  *
  * 口径要求：
  * - 样本来源必须来自 `market_meta`，不写死日期/数量；
- * - 薪资缺失（null）显示「来源未公开」，不估算、不补 0；
+ * - 分布项不再携带薪资字段：本页不做逐条薪资展示，缺失口径在页面统一说明一次；
  * - `market_meta` 缺失时返回 null，由页面显示「数据来源待更新」。
  */
 
@@ -74,7 +74,6 @@ export function normalizeMarketMeta(meta) {
       sourceNames: [],
       description: null,
       caveat: '',
-      salaryNote: '',
       sourceNote,
       dimensions,
       denominator,
@@ -103,7 +102,6 @@ export function normalizeMarketMeta(meta) {
       sourceNames,
       description: null,
       caveat: '',
-      salaryNote: '',
       sourceNote,
       dimensions,
       denominator,
@@ -122,7 +120,6 @@ export function normalizeMarketMeta(meta) {
     caveat: sourceNames.length
       ? `注意：样本仅覆盖${sourceNames.join('、')}两家公司的公开校招岗位，技术研发等高占比项是该样本的结构，不代表整个市场。`
       : '',
-    salaryNote: '薪资：来源未公开（岗位来源未提供薪资字段，未做估算）。',
     sourceNote,
     dimensions,
     denominator,
@@ -142,9 +139,6 @@ function normalizeBreakdownItem(item) {
     sampleSize: isFiniteNumber(item?.sample_size) ? item.sample_size : null,
     // ratio 直接读接口返回值，不按 job_count 反算（分母见 market_meta.denominator）
     ratio: isFiniteNumber(item?.ratio) ? item.ratio : null,
-    // 数据集未公开薪资时为 null，页面展示「来源未公开」，不补 0
-    salaryMin: isFiniteNumber(item?.avg_salary_min) ? item.avg_salary_min : null,
-    salaryMax: isFiniteNumber(item?.avg_salary_max) ? item.avg_salary_max : null,
   }
 }
 
@@ -166,7 +160,7 @@ export function normalizeBreakdowns(breakdowns) {
   return result
 }
 
-/** 归一化看板指标；缺失值保持 null，由页面显示「数据待更新 / 来源未公开」。 */
+/** 归一化看板指标；缺失值保持 null，由页面显示「数据待更新 / 未采集」。 */
 export function normalizeMetrics(metrics) {
   if (!metrics) return null
   return {

@@ -5,7 +5,7 @@
       description="只呈现岗位市场的聚合分布：岗位类型、技能需求与目标人群。不展示具体岗位、公司或投递入口。"
     />
 
-    <!-- 指标卡：数值缺失不显示 0，薪资缺失显示来源未公开 -->
+    <!-- 指标卡：数值缺失不显示 0，薪资未采集只在指标卡出现一次 -->
     <DashboardMetrics :metrics="metrics" :loading="loading" />
 
     <div v-if="error" class="dashboard__state surface-card">
@@ -28,7 +28,10 @@
       />
 
       <!-- 数据来源与口径：企业范围说明已收进来源条内联小字 -->
-      <DataSourceBar :source="marketMeta" />
+      <DataSourceBar
+        :source="marketMeta"
+        :salary-collected="metrics ? metrics.averageSalary != null : false"
+      />
     </template>
 
     <!-- 技术前沿：独立只读接口，自带 loading / error / 空态，不依赖岗位聚合结果 -->

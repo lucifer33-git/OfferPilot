@@ -7,7 +7,7 @@
     <dl v-else class="metrics__grid">
       <div v-for="item in items" :key="item.key" class="surface-card metrics__item">
         <dt class="metrics__label">{{ item.label }}</dt>
-        <dd class="metrics__value">
+        <dd class="metrics__value" :class="{ 'is-muted': item.muted }">
           {{ item.value }}<span v-if="item.suffix" class="metrics__suffix">{{ item.suffix }}</span>
         </dd>
       </div>
@@ -21,7 +21,7 @@
  * -------------------------------------------------
  * 指标全部来自 `GET /dashboard` 的 metrics，经归一化后传入：
  * - 数值缺失显示「数据待更新」，不显示 0；
- * - 平均薪资缺失显示「来源未公开」，不估算。
+ * - 平均薪资缺失只在这张卡显示「未采集」，分布项不重复薪资文案。
  */
 import { computed } from 'vue'
 
@@ -44,10 +44,12 @@ const items = computed(() => {
     {
       key: 'salary',
       label: '平均薪资',
+      // 后端未采集薪资时只保留这一张卡说明，不在分布模块逐条重复
       value: metrics.averageSalary === null || metrics.averageSalary === undefined
-        ? '来源未公开'
+        ? '未采集'
         : `约 ${Math.round(metrics.averageSalary / 1000)}K`,
       suffix: '',
+      muted: metrics.averageSalary === null || metrics.averageSalary === undefined,
     },
   ]
 })
@@ -87,6 +89,14 @@ const items = computed(() => {
   margin-left: 2px;
   font-size: 12px;
   font-weight: 400;
+  color: var(--color-label-tertiary);
+}
+
+/* 未采集等占位值弱化，避免看起来像真实指标 */
+.metrics__value.is-muted {
+  font-size: 15px;
+  line-height: 30px;
+  font-weight: 500;
   color: var(--color-label-tertiary);
 }
 

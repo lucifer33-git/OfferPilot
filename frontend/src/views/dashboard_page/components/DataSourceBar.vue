@@ -11,7 +11,9 @@
 
     <!-- source_note 也来自接口；未返回时不占位 -->
     <p v-if="source && source.sourceNote" class="source__note">{{ source.sourceNote }}</p>
-    <p v-if="source && source.salaryNote" class="source__salary">{{ source.salaryNote }}</p>
+
+    <!-- 薪资口径全页只说明一次；后端返回真实薪资后会自动消失 -->
+    <p v-if="!salaryCollected" class="source__salary">薪资字段未采集，本页不含薪资统计。</p>
 
     <!-- 口径说明由后端下发，原样展示，不改写 -->
     <p v-if="source && source.notes" class="source__notes">{{ source.notes }}</p>
@@ -25,11 +27,13 @@
  * 只展示接口返回的 market_meta（经 api/market.js 归一化）。
  * - 主行固定展示「样本来源：…（样本量，截至日期）」；
  * - 企业覆盖范围说明作为同一行的内联小字，不单独占区块；
- * - 薪资缺失时明确写「来源未公开」，不留空、不估算。
+ * - 薪资未采集时只在口径区说明一次，不再逐条渲染「来源未公开」；
  * 没有 market_meta 时显示「数据来源待更新」，不编造口径。
  */
 defineProps({
   source: { type: Object, default: null },
+  // 指标卡是否已有可展示的平均薪资；有则不显示未采集说明
+  salaryCollected: { type: Boolean, default: false },
 })
 </script>
 
