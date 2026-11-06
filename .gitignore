@@ -32,3 +32,7 @@ Thumbs.db
 # --- 智能体/工具工作目录（仅本地过程产物，不入库） ---
 .workbuddy/
 .screenshots/
+
+# --- 技术前沿管线运行时产物（本地缓存/在线快照不入库） ---
+backend/data/tech_frontier/cache/
+backend/data/tech_frontier/snapshots/
