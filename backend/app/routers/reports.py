@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Response
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import success
@@ -18,6 +20,7 @@ from app.dependencies.pagination import PageParams
 from app.models import User
 from app.schemas.report import ReportCreate
 from app.services import report as report_service
+from app.services import report_pdf
 
 ReportStatus = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "CANCELED"]
 
@@ -71,6 +74,21 @@ async def get_report(
     db: AsyncSession = Depends(get_db),
 ):
     return success({"report": await report_service.get_report(db, current_user.id, report_id)})
+
+
+@router.get("/{report_id}/files/pdf", summary="下载求职报告 PDF")
+async def download_report_pdf(
+    report_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    path = await report_pdf.ensure_report_pdf(db, current_user.id, report_id)
+    return FileResponse(
+        path=Path(path),
+        media_type="application/pdf",
+        filename=report_pdf.PDF_FILENAME,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.delete("/{report_id}", status_code=204, summary="删除报告")

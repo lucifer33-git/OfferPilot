@@ -2,10 +2,11 @@
 
 写入前统一调用 `moderation_service.moderate_text`：
 - allow → 直接发布（PUBLISHED）；
-- flag → 写入但进入待审核（PENDING），列表中不可见；
+- flag → 写入但进入待审核（PENDING），仅作者本人可见，列表中带 `status`；
 - block → 抛 80003，内容不落库；审核记录已独立提交，仍可追溯。
 
-只返回 PUBLISHED 的帖子与评论；被 flag 的内容由后续人工复核处理（当前无管理端入口）。
+已发布内容对所有人生效；待审核帖子只对作者本人可见，评论仍只返回 PUBLISHED。
+被 flag 的内容由后续人工复核处理（当前无管理端入口）。
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from __future__ import annotations
 import re
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
@@ -91,10 +92,25 @@ def _post_payload(
 
 
 async def list_posts(
-    db: AsyncSession, *, page: int, page_size: int
+    db: AsyncSession, *, page: int, page_size: int, viewer_id: str | None = None
 ) -> dict:
-    """公开帖子分页；返回前端约定的 `list / page / pageSize / total`。"""
-    conditions = [CommunityPost.status == STATUS_PUBLISHED]
+    """公开帖子分页；返回前端约定的 `list / page / pageSize / total`。
+
+    登录用户额外能看到**自己**的待审核帖子（`PENDING`），列表项带 `status`，
+    刷新后徽标不会消失；他人待审内容仍然完全不可见。
+    """
+    if viewer_id:
+        conditions = [
+            or_(
+                CommunityPost.status == STATUS_PUBLISHED,
+                and_(
+                    CommunityPost.status == STATUS_PENDING,
+                    CommunityPost.user_id == viewer_id,
+                ),
+            )
+        ]
+    else:
+        conditions = [CommunityPost.status == STATUS_PUBLISHED]
     total = (
         await db.scalar(select(func.count()).select_from(CommunityPost).where(*conditions))
     ) or 0
@@ -120,12 +136,23 @@ async def list_posts(
     }
 
 
-async def get_post_detail(db: AsyncSession, post_id: str) -> dict:
-    post = await db.scalar(
-        select(CommunityPost).where(
-            CommunityPost.id == post_id, CommunityPost.status == STATUS_PUBLISHED
+async def get_post_detail(
+    db: AsyncSession, post_id: str, *, viewer_id: str | None = None
+) -> dict:
+    conditions = [CommunityPost.id == post_id]
+    if viewer_id:
+        conditions.append(
+            or_(
+                CommunityPost.status == STATUS_PUBLISHED,
+                and_(
+                    CommunityPost.status == STATUS_PENDING,
+                    CommunityPost.user_id == viewer_id,
+                ),
+            )
         )
-    )
+    else:
+        conditions.append(CommunityPost.status == STATUS_PUBLISHED)
+    post = await db.scalar(select(CommunityPost).where(*conditions))
     if post is None:
         raise ApiError(80001)
 

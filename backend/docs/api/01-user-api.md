@@ -758,6 +758,22 @@ GET /api/v1/reports/{report_id}
 
 - **错误**：`404/50001` 不存在或非本人；`401/20003`
 
+### 5.3.1 导出求职报告 PDF
+
+```
+GET /api/v1/reports/{report_id}/files/pdf
+```
+
+- **鉴权**：必需，仅报告所属用户可下载
+- **成功 `200`**：`application/pdf`，`Content-Disposition: attachment; filename="report.pdf"`；
+  响应不包统一信封（与简历 PDF 下载一致）
+- **生成方式**：复用简历的 xelatex 链路（同一编译器、CJK 字体、超时与错误码），
+  文件缓存在 `backend/storage/reports/{report_id}/report.pdf`，后续请求直接复用
+- **错误**：
+  - `404/50001` 不存在或非本人
+  - `409/50002` 报告仍在生成中
+  - `503/50003` 报告未成功生成、LaTeX 编译器缺失、编译失败或超时（返回可读文案）
+
 ### 5.4 删除报告
 
 ```

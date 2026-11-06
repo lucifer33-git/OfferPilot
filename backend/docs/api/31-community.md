@@ -18,7 +18,11 @@
 
 `GET /api/v1/community/posts`
 
-鉴权：无需。仅返回 `PUBLISHED` 帖子。
+鉴权：可选 Bearer。
+
+- 未登录：仅返回 `PUBLISHED` 帖子；
+- 已登录：返回 `PUBLISHED` 帖子 + **本人**的 `PENDING` 帖子（列表项带 `status`，刷新后待审徽标不丢失）；
+- 他人的 `PENDING` / `REMOVED` 帖子一律不返回，`total` 同样不计数。
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
@@ -66,7 +70,7 @@
 | `repliesCount` | int | 已发布评论数；待审核评论不计入 |
 | `likes` | int | 当前恒为 `0`（点赞未实现） |
 | `summary` | string | 正文压缩空白后截断 80 字 |
-| `status` | string | `PUBLISHED` / `PENDING` / `REMOVED`；列表与详情只返回 `PUBLISHED` |
+| `status` | string | `PUBLISHED` / `PENDING` / `REMOVED`；本人 `PENDING` 可见，其余待审内容不可见 |
 
 ## 3 帖子详情
 
@@ -179,7 +183,7 @@
 | decision | 业务处理 | HTTP |
 |---|---|---|
 | `allow` | 直接发布，`status=PUBLISHED` | `201` |
-| `flag` | 写入但置为待审核，`status=PENDING`，列表/详情不可见 | `201` |
+| `flag` | 写入但置为待审核，`status=PENDING`，仅作者本人列表/详情可见 | `201` |
 | `block` | 拒绝写入，返回 `422 / 80003`；内容不落库 | `422` |
 
 ### 6.2 审核链路

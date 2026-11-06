@@ -262,13 +262,14 @@ _FONT_ERROR_MARKERS = (
     "missing font",
     "! font",
 )
-_TEX_LINE_PATTERN = re.compile(r"resume\.tex:(\d+)")
 _LOG_LINE_PATTERN = re.compile(r"(?:^|\n)l\.(\d+)")
 
 
-def _analyse_log(workdir: Path) -> ResumeCompileError:
+def _analyse_log(
+    workdir: Path, *, stem: str = "resume", doc_label: str = "简历"
+) -> ResumeCompileError:
     """把编译日志翻译成可读错误；只保留错误码与行号，不保存日志原文。"""
-    log_path = workdir / "resume.log"
+    log_path = workdir / f"{stem}.log"
     text = ""
     if log_path.exists():
         try:
@@ -279,15 +280,18 @@ def _analyse_log(workdir: Path) -> ResumeCompileError:
         return ResumeCompileError(
             "LATEX_FONT_MISSING", "缺少所需字体，请联系管理员补齐字体后重试"
         )
-    match = _TEX_LINE_PATTERN.search(text) or _LOG_LINE_PATTERN.search(text)
+    tex_pattern = re.compile(rf"{re.escape(stem)}\.tex:(\d+)")
+    match = tex_pattern.search(text) or _LOG_LINE_PATTERN.search(text)
     if match:
         line = int(match.group(1))
         return ResumeCompileError(
             "LATEX_SYNTAX_ERROR",
-            f"简历内容存在 LaTeX 语法错误（第 {line} 行），请检查填写内容",
+            f"{doc_label}内容存在 LaTeX 语法错误（第 {line} 行），请检查填写内容",
             line=line,
         )
-    return ResumeCompileError("LATEX_COMPILE_FAILED", "简历编译失败，请稍后重试", retryable=True)
+    return ResumeCompileError(
+        "LATEX_COMPILE_FAILED", f"{doc_label}编译失败，请稍后重试", retryable=True
+    )
 
 
 def _compiler_command() -> list[str] | None:
@@ -306,7 +310,8 @@ def _compiler_command() -> list[str] | None:
     return [found] if found else None
 
 
-def _run_latex(workdir: Path) -> None:
+def _run_latex(workdir: Path, *, stem: str = "resume", doc_label: str = "简历") -> None:
+    """编译 `<stem>.tex`；报告导出复用同一链路，只切换文件名与文案。"""
     command = _compiler_command()
     if command is None:
         raise ResumeCompileError(
@@ -314,7 +319,7 @@ def _run_latex(workdir: Path) -> None:
         )
     try:
         result = subprocess.run(  # noqa: S603 - 固定参数列表，无 shell，无用户输入
-            [*command, "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],
+            [*command, "-interaction=nonstopmode", "-halt-on-error", f"{stem}.tex"],
             cwd=workdir,
             capture_output=True,
             timeout=settings.latex_compile_timeout_seconds,
@@ -322,10 +327,10 @@ def _run_latex(workdir: Path) -> None:
         )
     except subprocess.TimeoutExpired as exc:
         raise ResumeCompileTimeout(settings.latex_compile_timeout_seconds) from exc
-    if result.returncode != 0 or not (workdir / "resume.pdf").exists():
-        raise _analyse_log(workdir)
+    if result.returncode != 0 or not (workdir / f"{stem}.pdf").exists():
+        raise _analyse_log(workdir, stem=stem, doc_label=doc_label)
     for suffix in (".aux", ".log", ".out", ".toc"):
-        (workdir / f"resume{suffix}").unlink(missing_ok=True)
+        (workdir / f"{stem}{suffix}").unlink(missing_ok=True)
 
 
 def _artifact_meta(path: Path) -> tuple[int, str]:

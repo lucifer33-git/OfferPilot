@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import success
 from app.db.session import get_db
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user, get_current_user_optional
 from app.models import User
 from app.schemas.community import CommentCreate, PostCreate
 from app.services import community as community_service
@@ -26,16 +26,30 @@ async def list_posts(
     page_size: int = Query(
         5, ge=1, le=50, alias="pageSize", description="每页条数，默认 5"
     ),
+    current_user: User | None = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ):
     return success(
-        await community_service.list_posts(db, page=page, page_size=page_size)
+        await community_service.list_posts(
+            db,
+            page=page,
+            page_size=page_size,
+            viewer_id=current_user.id if current_user else None,
+        )
     )
 
 
 @router.get("/posts/{post_id}", summary="帖子详情（含已发布评论）")
-async def get_post_detail(post_id: str, db: AsyncSession = Depends(get_db)):
-    return success(await community_service.get_post_detail(db, post_id))
+async def get_post_detail(
+    post_id: str,
+    current_user: User | None = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db),
+):
+    return success(
+        await community_service.get_post_detail(
+            db, post_id, viewer_id=current_user.id if current_user else None
+        )
+    )
 
 
 @router.post("/posts", status_code=201, summary="发帖（写入前隐式审核）")

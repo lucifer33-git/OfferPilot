@@ -94,6 +94,8 @@ async def register(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
+    # 公测总开关优先于通道开关：关闭时两条通道统一 30010，不因通道关闭而变成 30006
+    await auth_service.enforce_registration_gate(db)
     _enforce(
         register_ip_limiter,
         f"ip:{_client_ip(request)}",

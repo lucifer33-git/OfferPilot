@@ -109,8 +109,30 @@ async def test_rule_flag_without_model_stores_pending(client, user_factory, sess
     assert data["moderation"]["reason_code"] == "RULE_PII"
     assert data["post"]["status"] == "PENDING"
 
+    # 访客看不到待审帖
     listing = await client.get(POSTS)
     assert listing.json()["data"]["total"] == 0
+
+    # 作者本人刷新后仍能看到自己的待审帖，并带审核状态
+    own_listing = await client.get(POSTS, headers=me["headers"])
+    own_body = own_listing.json()["data"]
+    assert own_body["total"] == 1
+    assert own_body["list"][0]["id"] == data["post"]["id"]
+    assert own_body["list"][0]["status"] == "PENDING"
+
+    # 他人看不到
+    other = await user_factory(phone="13900000109", nickname="路人")
+    other_listing = await client.get(POSTS, headers=other["headers"])
+    assert other_listing.json()["data"]["total"] == 0
+
+    # 详情同样只对作者本人可见
+    own_detail = await client.get(f"{POSTS}/{data['post']['id']}", headers=me["headers"])
+    assert own_detail.status_code == 200
+    assert own_detail.json()["data"]["status"] == "PENDING"
+    other_detail = await client.get(
+        f"{POSTS}/{data['post']['id']}", headers=other["headers"]
+    )
+    assert other_detail.status_code == 404
 
     records = await _moderation_records(session_factory)
     assert len(records) == 1
