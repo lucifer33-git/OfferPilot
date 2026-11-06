@@ -244,7 +244,10 @@ def validate_reference_url(url: str, *, resolver: Resolver | None = None) -> str
     else:
         if "." not in host:
             raise ApiError(70014, "不允许抓取内网主机名")
-        addresses = (resolver or _default_resolver)(host)
+        try:
+            addresses = (resolver or _default_resolver)(host)
+        except OSError as exc:
+            raise ApiError(70019, "域名解析失败") from exc
         if not addresses:
             raise ApiError(70019, "域名解析失败")
         for address in addresses:
@@ -458,7 +461,7 @@ def fetch_reference(
         result = FetchResult(
             url=current,
             title=title,
-            markdown=markdown,
+            markdown=markdown[:200_000],
             content_type=content_type,
             fetched_at=datetime.now(UTC),
         )
