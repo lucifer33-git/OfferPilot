@@ -21,11 +21,22 @@ import techFrontierFixture from './fixtures/tech-frontier.json'
 import userCenterFixture from './fixtures/user-center.json'
 import { handleAgentCommandRoute } from './agentStore'
 import { handleCommunityStoreRoute } from './communityStore'
+import { handleLearningStoreRoute } from './learningStore'
 import { handleProfileStoreRoute, mockSkills } from './profileStore'
 import { STUDENT_ID_REGEX } from '@/constants/register'
 import { getScenario } from './scenario'
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** multipart 上传（批量导入 md）：转成 { documents: [{ filename, content }] } */
+async function parseFormDataBody(form) {
+  const documents = []
+  for (const [key, value] of form.entries()) {
+    if (typeof value === 'string' || !value) continue
+    documents.push({ filename: value.name || `${key}.md`, content: await value.text() })
+  }
+  return { documents }
+}
 
 /** 私信内存副本：发送消息会追加，便于同一页面内轮询刷新 */
 const messageStore = JSON.parse(JSON.stringify(messagesFixture))
@@ -112,6 +123,8 @@ function getUsersMe() {
     target_industries: ['券商', '互联网'],
     target_job_titles: ['券商研究所', '数据分析实习生'],
     skills: mockSkills(),
+    // role 决定管理员入口；status 仅表示账号生命周期
+    role: getScenario() === 'admin' ? 'ADMIN' : 'USER',
     status: 'ACTIVE',
     entitlement_type: 'SUFE_FREE',
     quota_remaining: userCenterFixture.quota?.remaining ?? 12,
@@ -313,6 +326,7 @@ function registerByStudentId(body) {
         student_id: maskStudentId(studentId),
         nickname,
         avatar_url: null,
+        role: 'USER',
         status: 'ACTIVE',
         entitlement_type: 'SUFE_FREE',
         quota_remaining: 20,
@@ -347,16 +361,6 @@ function paginate(list, url) {
 /** 空态：列表清空 */
 function emptyPage() {
   return { list: [], page: 1, pageSize: 5, total: 0 }
-}
-
-function filterResources(url) {
-  const type = url.searchParams.get('type') || '全部'
-  const keyword = (url.searchParams.get('keyword') || '').trim().toLowerCase()
-  return studyFixture.resources.filter((item) => {
-    if (type !== '全部' && item.type !== type) return false
-    if (!keyword) return true
-    return [item.title, item.provider, item.summary, ...item.tags].join(' ').toLowerCase().includes(keyword)
-  })
 }
 
 function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
@@ -432,10 +436,9 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
   }
 
-  if (path === '/api/v1/study-plan/resources') {
-    const list = empty ? [] : filterResources(url)
-    return { code: 0, message: 'ok', data: empty ? emptyPage() : paginate(list, url) }
-  }
+  // 学习资源：列表/详情/推荐/URL 导入 + 管理员管理（内存态）
+  const learningResult = handleLearningStoreRoute(path, method, body, url, empty)
+  if (learningResult) return learningResult
 
   // 社区：camelCase + list/page/pageSize/total，发帖/评论带 moderation 三态
   const communityResult = handleCommunityStoreRoute(path, method, body, url, empty)
@@ -608,6 +611,8 @@ export function installMockFetch() {
       } catch {
         body = null
       }
+    } else if (typeof FormData !== 'undefined' && init?.body instanceof FormData) {
+      body = await parseFormDataBody(init.body)
     }
 
     const scenario = getScenario()

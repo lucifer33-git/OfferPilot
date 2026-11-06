@@ -1,7 +1,7 @@
 <template>
   <nav class="app-sidebar" :class="{ 'is-collapsed': collapsed }" aria-label="主导航">
     <ul class="app-sidebar__groups">
-      <li v-for="group in NAV_GROUPS" :key="group.key" class="app-sidebar__group">
+      <li v-for="group in visibleGroups" :key="group.key" class="app-sidebar__group">
         <p v-if="!collapsed" class="app-sidebar__group-title">{{ group.title }}</p>
         <ul>
           <li v-for="item in group.items" :key="item.routeName">
@@ -43,8 +43,10 @@
  * - 抽屉模式：宽度 100%，不显示折叠态。
  * - 导航数据来自 constants/nav.js，组件不硬编码页面清单。
  */
+import { computed, onMounted } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import { useAdminAccess } from '@/composables/useAdminAccess'
 import { NAV_GROUPS } from '@/constants/nav'
 
 defineProps({
@@ -56,6 +58,20 @@ const emit = defineEmits(['navigate'])
 
 const route = useRoute()
 const router = useRouter()
+
+const { isAdmin, checkAdminAccess } = useAdminAccess()
+
+// 管理员项按 /users/me 的 role 过滤；未确认前不显示，避免普通用户看到入口
+const visibleGroups = computed(() =>
+  NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.requiresAdmin || isAdmin.value),
+  })).filter((group) => group.items.length),
+)
+
+onMounted(() => {
+  checkAdminAccess()
+})
 
 /**
  * 判断导航项是否处于激活态：

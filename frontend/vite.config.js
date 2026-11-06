@@ -30,6 +30,10 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     server: {
+      // mock 需要读取仓库根目录 backend/data/learning 下的真实 markdown 种子
+      fs: {
+        allow: [fileURLToPath(new URL('..', import.meta.url))],
+      },
       proxy: {
         '/api/v1': {
           target: apiProxyTarget,

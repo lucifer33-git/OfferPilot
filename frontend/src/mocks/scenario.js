@@ -11,6 +11,8 @@ export const MOCK_SCENARIOS = [
   { value: 'loading', label: '加载中' },
   { value: 'error', label: '错误' },
   { value: 'restricted', label: '受限' },
+  // 仅用于本地验证管理员入口：/users/me 返回 role=ADMIN
+  { value: 'admin', label: '管理员' },
 ]
 
 const STORAGE_KEY = 'offerpilot_mock_scenario'

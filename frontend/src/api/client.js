@@ -37,7 +37,8 @@ export async function request(
   { params, method = 'GET', body, headers: extraHeaders, skipUnauthorized = false } = {},
 ) {
   const headers = { ...extraHeaders }
-  if (body) headers['Content-Type'] = 'application/json'
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+  if (body && !isFormData) headers['Content-Type'] = 'application/json'
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
 
@@ -45,8 +46,8 @@ export async function request(
     method,
     headers: Object.keys(headers).length ? headers : undefined,
   }
-  // GET 请求不允许携带 body
-  if (method !== 'GET' && body) init.body = JSON.stringify(body)
+  // GET 请求不允许携带 body；FormData 交给浏览器自动生成 boundary
+  if (method !== 'GET' && body) init.body = isFormData ? body : JSON.stringify(body)
 
   // 超时用 AbortController 兜底；浏览器原生不支持时降级为不超时
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null

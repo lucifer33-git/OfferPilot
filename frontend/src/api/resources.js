@@ -15,9 +15,6 @@ export async function getMarketOverview() {
   }
 }
 
-/** 学习资源检索仅 mock 提供；真实接口未发布，页面在真实模式不渲染该区块 */
-export const getStudyResources = (params) => request('/study-plan/resources', { params })
-
 /**
  * 简历预览样本：mock 模式用 fixtures；
  * 真实模式后端暂无「简历预览」接口，返回 null 由页面展示预览空态，

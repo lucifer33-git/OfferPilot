@@ -78,11 +78,8 @@
       </template>
     </section>
 
-    <!-- 学习资源：后端检索接口尚未发布，真实模式不展示资源样本 -->
-    <StudyResourceList v-if="mockMode" />
-    <p v-else class="studyplan-content__note">
-      学习资源检索接口尚未发布；真实模式暂不展示资源列表，计划与任务已走真实接口。
-    </p>
+    <!-- 学习资源：列表/详情/链接导入均走真实接口 -->
+    <StudyResourceList />
   </div>
 </template>
 
@@ -92,21 +89,19 @@
  * -------------------------------------------------
  * - 计划列表：GET /api/v1/study-plans（分页 + 进度条）；
  * - 点击卡片原地展开任务（GET /study-plans/{id} + PATCH 任务状态）；
- * - 资源检索接口未发布，仅 mock 模式展示样本。
+ * - 资源区按学习资源接口渲染，含筛选、分页、详情与链接导入。
  */
 import { computed, onMounted, ref } from 'vue'
 import { ListChecks } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { isMockMode } from '@/api/market'
 import { getStudyPlans } from '@/api/studyPlans'
 import { useAsyncData } from '@/composables/useAsyncData'
 import StudyPlanDetailPanel from './StudyPlanDetailPanel.vue'
 import StudyResourceList from './StudyResourceList.vue'
 
 const PLAN_PAGE_SIZE = 5
-const mockMode = isMockMode()
 
 const planPage = ref(1)
 const selectedPlanId = ref('')

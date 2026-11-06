@@ -11,6 +11,7 @@ import {
   HeartHandshake,
   House,
   LayoutDashboard,
+  Library,
   MessagesSquare,
   User,
 } from 'lucide-vue-next'
@@ -38,6 +39,8 @@ export const NAV_GROUPS = [
     items: [
       { routeName: 'user-center', label: '个人中心', icon: User },
       { routeName: 'join-us', label: '加入我们', icon: HeartHandshake },
+      // 管理员专用：普通用户不渲染该入口
+      { routeName: 'admin-resources', label: '资源管理', icon: Library, requiresAdmin: true },
     ],
   },
 ]

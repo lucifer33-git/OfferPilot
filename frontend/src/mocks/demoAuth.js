@@ -26,6 +26,7 @@ export function buildDemoSession() {
       id: 'demo-user',
       nickname: DEMO_ACCOUNT.nickname,
       phone: DEMO_ACCOUNT.phone,
+      role: 'USER',
       avatarText: '演',
     },
   }

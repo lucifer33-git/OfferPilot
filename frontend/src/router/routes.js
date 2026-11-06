@@ -92,6 +92,13 @@ export const routes = [
         meta: { title: '个人中心', requiresAuth: true },
       },
       {
+        // 管理员专用：入口按 users.role=ADMIN 显示，路由再做一次 fail-closed 校验
+        path: 'admin/resources',
+        name: 'admin-resources',
+        component: () => import('@/views/admin_page/ResourceAdminView.vue'),
+        meta: { title: '资源管理', requiresAuth: true, requiresAdmin: true },
+      },
+      {
         path: 'join-us',
         name: 'join-us',
         component: () => import('@/views/joinus_page/JoinUsView.vue'),
