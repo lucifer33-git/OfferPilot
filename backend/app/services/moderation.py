@@ -115,12 +115,18 @@ async def moderate_text(
 ) -> ModerationOutcome:
     """审核一段待写入内容，并写入审核留痕（独立提交，保证 block 也可追溯）。"""
     rule = rule_moderate(content)
-    pipeline, _reason = await ai_generation.create_pipeline(db, user.id)
     verdict = rule
     source = "rule"
     model: str | None = None
     latency_ms = 0
     error_kind: str | None = None
+
+    try:
+        pipeline, _reason = await ai_generation.create_pipeline(db, user.id)
+    except Exception:  # noqa: BLE001 配置异常也必须降级到规则，不能卡住发帖
+        logger.exception("审核模型初始化异常 user_id=%s", user.id)
+        pipeline = None
+        error_kind = "llm_error"
 
     if pipeline is not None:
         try:

@@ -10,6 +10,7 @@ import ai.pipeline as ai_pipeline
 from ai.providers.fake import ScriptedChatModel
 from app.models import CommunityPost, ModerationRecord
 from app.services import ai_config as ai_service
+from app.services import ai_generation
 
 API = "/api/v1"
 POSTS = f"{API}/community/posts"
@@ -196,6 +197,31 @@ async def test_invalid_model_output_degrades_to_rule_and_still_publishes(
     assert len(records) == 1
     assert records[0].source == "rule"
     assert records[0].error_kind == "output_validation_failed"
+
+
+async def test_pipeline_init_failure_degrades_to_rule(client, user_factory, monkeypatch):
+    me = await user_factory(phone="13900000107", nickname="配置异常用户")
+
+    async def _boom(*_args, **_kwargs):
+        raise RuntimeError("broken config")
+
+    monkeypatch.setattr(ai_generation, "create_pipeline", _boom)
+
+    response = await client.post(
+        POSTS,
+        json={
+            "title": "模型配置异常测试",
+            "body": "配置异常时仍应允许正常的技术分享发布。",
+            "tags": [],
+        },
+        headers=me["headers"],
+    )
+    assert response.status_code == 201, response.text
+    data = response.json()["data"]
+    assert data["moderation"]["decision"] == "allow"
+    assert data["moderation"]["source"] == "rule"
+    assert data["moderation"]["error_kind"] == "llm_error"
+    assert data["post"]["status"] == "PUBLISHED"
 
 
 async def test_comment_moderation_updates_reply_count_only_for_published(
