@@ -296,8 +296,8 @@ function buildMockPdf(task) {
 
 /**
  * 学号注册（mock）：返回与真实接口相同的 { user, tokens } 结构。
- * 便于演示错误分支：学号以 0000 结尾 → 30008（已注册/不在名单）；
- * 密码不合策略 → 30004；空学号由前端先拦。
+ * 便于演示错误分支：邀请码为空 → 10001；学号以 0000 结尾 → 30008（已注册/不在名单）；
+ * 学号以 9999 结尾 → 30011（名额已满）；密码不合策略 → 30004；空学号由前端先拦。
  */
 function registerByStudentId(body) {
   const studentId = String(body?.student_id || '').trim()
@@ -305,11 +305,18 @@ function registerByStudentId(body) {
   if (body?.method !== 'student_id') {
     return { code: 30006, message: '当前注册方式未开放', data: null }
   }
+  if (!String(body?.invite_code || '').trim()) {
+    return { code: 10001, message: '本次公测必须填写邀请码', data: null, status: 422 }
+  }
   if (!STUDENT_ID_REGEX.test(studentId)) {
     return { code: 30007, message: '学号格式不正确', data: null }
   }
   if (studentId.endsWith('0000')) {
     return { code: 30008, message: '注册失败，请核对信息或直接登录', data: null }
+  }
+  // 便于本地验证「名额已满」独立提示：学号以 9999 结尾时模拟满额拒绝
+  if (studentId.endsWith('9999')) {
+    return { code: 30011, message: '公测名额已满', data: null, status: 409 }
   }
   if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
     return { code: 30004, message: '密码不符合安全策略', data: null }
@@ -342,6 +349,59 @@ function registerByStudentId(body) {
   }
 }
 
+/** 团队申请：字段校验对齐后端 34-team，成功返回回执编号 */
+const submittedContacts = new Set()
+function submitJoinApplicationRoute(body = {}) {
+  const name = String(body?.name || '').trim()
+  if (name.length < 2 || name.length > 20) {
+    return { code: 10001, message: '姓名需为 2–20 个字符', data: null, status: 422 }
+  }
+  const identity = String(body?.student_id_or_department || '').trim()
+  if (identity.length < 2 || identity.length > 120) {
+    return { code: 10001, message: '请填写学号或院系（不超过 120 个字符）', data: null, status: 422 }
+  }
+  const roles = Array.isArray(body?.roles) ? body.roles.filter(Boolean) : []
+  if (!roles.length) {
+    return { code: 10001, message: '请选择至少一个意向角色', data: null, status: 422 }
+  }
+  const skills = String(body?.skills_experience || '').trim()
+  if (skills.length < 10 || skills.length > 200) {
+    return { code: 10001, message: '技能与经历需为 10–200 个字符', data: null, status: 422 }
+  }
+  const weeklyHours = String(body?.weekly_hours || '').trim()
+  if (!['5 小时以内', '5–10 小时', '10 小时以上'].includes(weeklyHours)) {
+    return { code: 10001, message: '请选择每周可投入时间', data: null, status: 422 }
+  }
+  const contact = String(body?.contact || '').trim()
+  if (contact.length < 3 || contact.length > 120) {
+    return { code: 10001, message: '请填写有效的微信或邮箱', data: null, status: 422 }
+  }
+  if (submittedContacts.has(contact)) {
+    return {
+      code: 11002,
+      message: '该联系方式已提交过申请，我们会在 3 个工作日内回复',
+      data: null,
+      status: 409,
+    }
+  }
+  const note = String(body?.extra_notes || '').trim()
+  if (note.length > 300) {
+    return { code: 10001, message: '补充说明需在 300 字以内', data: null, status: 422 }
+  }
+
+  submittedContacts.add(contact)
+  return {
+    code: 0,
+    message: 'created',
+    data: {
+      id: `join-${Date.now().toString(36)}`,
+      status: 'PENDING',
+      status_label: '待处理',
+      created_at: new Date().toISOString(),
+    },
+  }
+}
+
 /** 组装统一响应 */
 function respond(code, message, data, status = 200) {
   return new Response(JSON.stringify({ code, message, data }), {
@@ -369,6 +429,23 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
 
   if (path === '/api/v1/auth/register' && method === 'POST') {
     return registerByStudentId(body)
+  }
+
+  // 公测配置：名额进度；本轮上限 1000；空态返回 quota=null，前端不编造数字
+  if (path === '/api/v1/auth/public-beta' && method === 'GET') {
+    return {
+      code: 0,
+      message: 'ok',
+      data: {
+        invite_required: true,
+        quota: empty ? null : { total: 1000, used: 812, remaining: 188 },
+      },
+    }
+  }
+
+  // 团队申请（对齐 backend/docs/api/34-team.md；与 api/joinUs.js 同一契约）
+  if (path === '/api/v1/team/applications' && method === 'POST') {
+    return submitJoinApplicationRoute(body)
   }
 
   if (path === '/api/v1/dashboard') {
@@ -642,6 +719,22 @@ export function installMockFetch() {
         headers: {
           'Content-Type': blob.type,
           'Content-Disposition': `attachment; filename="resume.${resumeFileMatch[2]}"`,
+        },
+      })
+    }
+
+    // 求职报告 PDF 导出：文件流，不能走 JSON 响应封装（真实路径由后端最终确定）
+    const reportExportMatch = /^\/api\/v1\/job-reports\/([^/]+)\/export$/.exec(url.pathname)
+    if (method === 'GET' && reportExportMatch) {
+      const blob = buildMockPdf({
+        template: 'job-report',
+        task_id: reportExportMatch[1],
+      })
+      return new Response(blob, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': 'attachment; filename="job-report.pdf"',
         },
       })
     }

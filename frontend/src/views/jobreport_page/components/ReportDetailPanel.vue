@@ -6,13 +6,10 @@
         :description="headerDescription"
       >
         <template #actions>
-          <!-- TODO: PDF 导出接口未接入；导出动作需要登录 -->
-          <el-tooltip content="导出能力待接入（需登录）" placement="top">
-            <el-button @click="handleExport">
-              <FileDown :size="16" />
-              导出 PDF
-            </el-button>
-          </el-tooltip>
+          <el-button :loading="exporting" :disabled="!report" @click="handleExport">
+            <FileDown :size="16" />
+            导出 PDF
+          </el-button>
         </template>
       </SectionHeader>
 
@@ -72,11 +69,12 @@
  * 阅读列最大 760px：概览卡 + 分节内容 + 导出入口。
  * 报告数据来自 /api/job-reports/:id；覆盖 loading / error / empty / normal。
  */
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { FileDown, FileText } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
+import { describeExportError, exportReportPdf } from '@/api/reportExport'
 import { getReportDetail } from '@/api/reports'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useAuthGuard } from '@/composables/useAuthGuard'
@@ -93,10 +91,22 @@ const headerDescription = computed(() => {
 })
 
 const { requireAuth } = useAuthGuard()
+const exporting = ref(false)
 
-/** 导出 PDF：需要登录；已登录时提示导出接口待接入 */
+/** 导出 PDF：需要登录；接口路径集中在 api/reportExport.js */
 function handleExport() {
-  requireAuth(() => ElMessage.info('导出 PDF 接口待接入'))
+  if (!report.value || exporting.value) return
+  requireAuth(async () => {
+    exporting.value = true
+    try {
+      await exportReportPdf(report.value.id || props.reportId, { title: report.value.jobTitle })
+      ElMessage.success('PDF 已开始下载')
+    } catch (error) {
+      ElMessage.error(describeExportError(error))
+    } finally {
+      exporting.value = false
+    }
+  })
 }
 
 onMounted(() => load(props.reportId))

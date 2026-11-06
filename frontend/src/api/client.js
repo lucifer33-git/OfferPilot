@@ -109,7 +109,7 @@ function resolveFilename(disposition, fallback) {
  * 因此单独用 fetch 读 blob，再通过 object URL 触发浏览器保存。
  * 鉴权、超时与 401 处理保持一致。
  */
-export async function downloadFile(path, fallbackName = 'download') {
+export async function downloadFile(path, fallbackName = 'download', { method = 'GET' } = {}) {
   const headers = {}
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
@@ -123,7 +123,7 @@ export async function downloadFile(path, fallbackName = 'download') {
   let response
   try {
     response = await fetch(`${API_PREFIX}${path}`, {
-      method: 'GET',
+      method,
       headers,
       signal: controller?.signal,
     })

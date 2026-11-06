@@ -8,6 +8,15 @@
         <p class="register__description">
           公测期间凭上海财经大学学号直接注册，无需短信验证码。注册成功后将自动登录。
         </p>
+        <div class="register__quota" aria-live="polite">
+          <p v-if="quota">
+            剩余名额 {{ quota.remaining }} / {{ quota.total }}（已报名 {{ quota.used }} 人）
+          </p>
+          <p v-else>本轮名额上限 {{ DEFAULT_QUOTA_TOTAL }}（实时剩余名额暂不可用）</p>
+          <p v-if="quotaFull" class="register__quota-full" role="alert">
+            名额已满：本轮 {{ quota.total }} 个名额已全部用完，请留意后续开放通知。
+          </p>
+        </div>
       </header>
 
       <el-form
@@ -50,6 +59,15 @@
             placeholder="请再次输入密码"
             autocomplete="new-password"
           />
+        </el-form-item>
+
+        <el-form-item label="邀请码" prop="inviteCode" required>
+          <el-input
+            v-model="form.inviteCode"
+            placeholder="本次公测必须填写邀请码"
+            autocomplete="off"
+          />
+          <p class="register__field-hint">邀请码由公测邀请人提供，没有邀请码无法完成注册。</p>
         </el-form-item>
 
         <el-form-item label="昵称（可选）" prop="nickname">
@@ -96,10 +114,11 @@
  * - 错误按后端错误码逐类提示：密码策略 / 学号格式 / 已注册或不在名单 / 通道未开放；
  * - 注册接口返回 tokens 时直接写入会话并回跳，否则跳登录页带提示。
  */
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { registerWithStudentId } from '@/api/auth'
+import { DEFAULT_QUOTA_TOTAL, getPublicBetaInfo } from '@/api/publicBeta'
 import { setSession } from '@/composables/useAuth'
 import {
   NICKNAME_MAX_LENGTH,
@@ -123,9 +142,26 @@ const form = reactive({
   studentId: '',
   password: '',
   confirmPassword: '',
+  inviteCode: '',
   nickname: '',
   agreeTerms: false,
 })
+
+/** 公测名额来自 `/auth/public-beta`；邀请码本次公测固定必填 */
+const quota = ref(null)
+const quotaFull = computed(() => Boolean(quota.value && quota.value.remaining <= 0))
+
+async function loadBetaInfo() {
+  try {
+    const info = await getPublicBetaInfo()
+    quota.value = info.quota
+  } catch {
+    // 配置接口失败不阻塞注册，名额区块展示上限与「暂不可用」
+    quota.value = null
+  }
+}
+
+onMounted(loadBetaInfo)
 
 /** 学号：4 位年份 + 6 位编号，共 10 位；即时校验，不在输入过程中报红 */
 const studentIdTouched = ref(false)
@@ -174,6 +210,7 @@ const rules = {
       trigger: 'blur',
     },
   ],
+  inviteCode: [{ required: true, message: '请输入邀请码', trigger: 'blur' }],
   nickname: [
     {
       validator: (_rule, value, callback) => {
@@ -228,6 +265,7 @@ async function handleSubmit() {
       studentId: form.studentId,
       password: form.password,
       nickname: form.nickname,
+      inviteCode: form.inviteCode,
     })
 
     if (result.code !== 0 || !result.data) {
@@ -299,6 +337,28 @@ async function handleSubmit() {
   font-size: 14px;
   line-height: 20px;
   color: var(--color-label-secondary);
+}
+
+.register__field-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-label-tertiary);
+}
+
+.register__quota {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--space-2);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-accent);
+}
+
+.register__quota-full {
+  color: var(--color-danger);
+  font-weight: 600;
 }
 
 .register__submit {

@@ -2,7 +2,8 @@
  * 社区 mock 数据源（DEV ONLY）
  * -------------------------------------------------
  * 对齐 `backend/docs/api/31-community.md`：camelCase 字段、`list/page/pageSize/total` 分页、
- * 发帖/评论返回 `moderation` 三态。真实接口列表只返回 PUBLISHED，待审核内容由页面本地前置。
+ * 发帖/评论返回 `moderation` 三态。列表按后端新逻辑：已发布内容 + 当前登录用户自己的
+ * 待审核帖子；不会把别人的待审内容放进列表。
  * 便于演示审核分支：正文含 `#flag` → flag；含 `#block` → block；含手机号/邮箱/学号 → flag。
  */
 import communityFixture from './fixtures/community.json'
@@ -10,8 +11,15 @@ import userCenterFixture from './fixtures/user-center.json'
 import { currentUser } from '@/composables/useAuth'
 
 const posts = JSON.parse(JSON.stringify(communityFixture.posts))
-/** 待审核内容不进帖子列表，仅在发帖响应中返回 */
+/** 待审核内容只对作者本人可见，随列表返回但单独存储 */
 const pendingPosts = []
+
+/** 同一毫秒内连续发帖/评论时避免 id 冲突 */
+let idSeed = 0
+function nextId(prefix) {
+  idSeed += 1
+  return `${prefix}-${Date.now().toString(36)}-${idSeed}`
+}
 
 // 与后端 moderation.py 的规则分层保持一致：明确违规 block，广告/隐私/外链 flag
 const BLOCK_PATTERN = /#block|刷单|返利|博彩|赌博|代考|代写论文|跑分|洗钱/
@@ -103,7 +111,7 @@ function createPostRoute(body) {
 
   const isPending = moderation.decision === 'flag'
   const post = {
-    id: `post-${Date.now()}`,
+    id: nextId('post'),
     title,
     author: currentAuthor(),
     tags,
@@ -140,7 +148,7 @@ function createCommentRoute(postId, body) {
   }
 
   const comment = {
-    id: `reply-${Date.now()}`,
+    id: nextId('reply'),
     postId,
     author: currentAuthor(),
     createdAt: formatCst(),
@@ -160,9 +168,11 @@ function createCommentRoute(postId, body) {
  */
 export function handleCommunityStoreRoute(path, method, body, url, empty = false) {
   if (path === '/api/v1/community/posts' && method === 'GET') {
+    // 只有登录用户能看到自己的待审帖；未登录时列表只有已发布内容
+    const visible = currentUser.value ? [...pendingPosts, ...posts] : posts
     const list = empty
       ? []
-      : posts.map(({ body: _body, replies: _replies, ...summary }) => summary)
+      : visible.map(({ body: _body, replies: _replies, ...summary }) => summary)
     return {
       code: 0,
       message: 'ok',

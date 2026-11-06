@@ -76,7 +76,8 @@
  * 社区帖子列表
  * -------------------------------------------------
  * 列表来自 `GET /community/posts`（api/community.js 已适配 camelCase + data.list）；
- * 待审核的自己的帖子由父组件传入并前置展示，接口列表本身只返回 PUBLISHED。
+ * 按后端新逻辑，接口会在已发布内容中额外返回当前用户自己的待审帖（PENDING），
+ * 其他人的待审内容不会出现；本组件只负责渲染状态与禁用待审帖的详情入口。
  * loading / error / empty / normal 四态由本组件维护。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -87,26 +88,13 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { listPosts } from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
 
-const props = defineProps({
-  pendingPosts: { type: Array, default: () => [] },
-})
-
 const PAGE_SIZE = 5
 const page = ref(1)
 
 const { data, loading, error, load } = useAsyncData(listPosts, null)
 const posts = computed(() => data.value?.list || [])
 const total = computed(() => data.value?.total || 0)
-
-/** 待审帖本地前置；按 id 去重，避免与接口返回重复 */
-const allPosts = computed(() => {
-  const seen = new Set()
-  return [...props.pendingPosts, ...posts.value].filter((post) => {
-    if (seen.has(post.id)) return false
-    seen.add(post.id)
-    return true
-  })
-})
+const allPosts = computed(() => posts.value)
 
 function loadPage() {
   load({ page: page.value, pageSize: PAGE_SIZE })

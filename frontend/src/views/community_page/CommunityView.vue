@@ -18,13 +18,13 @@
       </div>
     </section>
 
-    <!-- 帖子列表；待审核状态由发帖结果本地前置展示 -->
+    <!-- 帖子列表：已发布内容 + 自己的待审帖（可见性由后端控制） -->
     <section class="community__list">
       <SectionHeader
         title="帖子"
-        description="列表展示已发布内容；自己刚提交且待审核的帖子会标记为「待审核」。"
+        description="列表展示已发布内容；你提交后进入审核的帖子会标记为「待审核」，其他同学看不到。"
       />
-      <PostList ref="listRef" :pending-posts="pendingPosts" />
+      <PostList ref="listRef" />
     </section>
 
     <el-dialog v-model="composerVisible" title="发布新帖" width="560px" append-to-body>
@@ -69,8 +69,8 @@
  * -------------------------------------------------
  * - 列表 / 详情来自 `GET /community/posts`（camelCase + data.list，适配层在 api/community.js）；
  * - 发帖走 `POST /community/posts`，按审核三态反馈：
- *   allow → 已发布并刷新列表；flag → 提示「已提交，待审核」并本地前置展示待审帖；
- *   block → 展示 422/80003 的可读原因，不显示成网络错误；
+ *   allow → 已发布并刷新列表；flag → 提示「已提交，待审核」并刷新列表（后端只把
+ *   当前用户自己的待审帖返回给本人）；block → 展示 422/80003 的可读原因；
  * - 发帖需要登录，沿用 requireAuth 流程。
  */
 import { reactive, ref } from 'vue'
@@ -87,8 +87,6 @@ const { requireAuth } = useAuthGuard()
 const composerVisible = ref(false)
 const publishing = ref(false)
 const listRef = ref(null)
-/** 被审核标记为待审的自己的帖子：接口列表不返回，本地前置展示 */
-const pendingPosts = ref([])
 const form = reactive({ title: '', body: '', tags: '' })
 
 function openComposer() {
@@ -123,15 +121,14 @@ async function handlePublish() {
 
   publishing.value = true
   try {
-    const { post, moderation } = await createPost({ title, body, tags: parseTags(form.tags) })
+    const { moderation } = await createPost({ title, body, tags: parseTags(form.tags) })
     if (moderation?.decision === 'flag') {
-      pendingPosts.value = [post, ...pendingPosts.value]
       ElMessage.warning('已提交，待审核')
     } else {
       ElMessage.success('已发布')
-      // 已发布内容由接口列表返回，重新拉取保证分页与排序一致
-      listRef.value?.refresh()
     }
+    // 列表由后端返回「已发布 + 自己的待审」，刷新一次保证分页与状态一致
+    listRef.value?.refresh()
     composerVisible.value = false
     resetForm()
   } catch (err) {

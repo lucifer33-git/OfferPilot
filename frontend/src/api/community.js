@@ -9,7 +9,7 @@
  */
 import { request } from './client'
 
-/** 列表：仅后端返回的 PUBLISHED 帖子；待审核内容由页面本地标记 */
+/** 列表：已发布帖子 + 当前登录用户自己的待审帖（PENDING）；他人待审内容由后端隔离 */
 export async function listPosts({ page = 1, pageSize = 5 } = {}) {
   const data = await request('/community/posts', { params: { page, pageSize } })
   return {

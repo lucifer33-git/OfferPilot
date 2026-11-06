@@ -139,4 +139,11 @@ async function handleSubmit() {
   line-height: 18px;
   color: var(--color-label-tertiary);
 }
+
+@media (max-width: 767px) {
+  /* 390px 下计划选择器不再固定 200px，避免与标题挤在同一行溢出 */
+  .studyplan__select {
+    width: 100%;
+  }
+}
 </style>

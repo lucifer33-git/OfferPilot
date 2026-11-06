@@ -75,9 +75,10 @@ export async function loginWithPassword({ account, password }) {
  * mock 模式下由 `mocks/index.js` 的同路径拦截返回同结构，保证演示链路可跑。
  * 失败时保留错误码，由页面按码映射可读文案（不统一「注册失败」）。
  */
-export async function registerWithStudentId({ studentId, password, nickname }) {
+export async function registerWithStudentId({ studentId, password, nickname, inviteCode }) {
   try {
     const identity = studentId.trim()
+    const invite = String(inviteCode || '').trim()
     const payload = await request('/auth/register', {
       method: 'POST',
       body: {
@@ -85,6 +86,8 @@ export async function registerWithStudentId({ studentId, password, nickname }) {
         student_id: identity,
         password,
         ...(nickname?.trim() ? { nickname: nickname.trim() } : {}),
+        // 邀请码仅在后台要求且用户填写时提交，避免给未上线该字段的后端传未知字段
+        ...(invite ? { invite_code: invite } : {}),
         // 后端 RegisterRequest 必填且须为 true；页面已要求用户勾选同意
         agree_terms: true,
       },
