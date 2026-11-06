@@ -30,8 +30,13 @@ async def dashboard(
 
 @router.get("/market", summary="市场聚合明细（访客可读）")
 async def market_breakdown(
-    dimension: Literal["city", "industry", "education"] = Query(
-        "city", description="聚合维度：city / industry / education"
+    dimension: Literal[
+        "city", "industry", "education", "job_type", "identity", "major", "skill"
+    ] = Query(
+        "city",
+        description=(
+            "聚合维度：city / industry / education / job_type / identity / major / skill"
+        ),
     ),
     limit: int = Query(20, ge=1, le=50, description="最多返回的分组数"),
     _: User | None = Depends(get_current_user_optional),

@@ -43,18 +43,56 @@
 | `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`entitlement_type`、`quota_remaining`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56` |
 | `PATCH /users/me` | Bearer；字段：`nickname`、`avatar_object_key`、`real_name`、`gender`、`school`、`school_code`、`major`、`degree`、`graduation_year`、`city`、`target_industries`(≤3)、`target_job_titles`(≤3) | `data.user` | 完整度权重：学校 10 / 专业 10 / 学历 10 / 毕业年份 5 / 城市 10 / 目标行业 5 / 目标岗位 5 / 有教育经历 20 / 有项目 15 / 有技能 10，封顶 100 |
 | `PUT /users/me/skills` | `{skills:[{name, level:"BEGINNER"\|"INTERMEDIATE"\|"ADVANCED"}]}`，≤50 | `data.skills[]` | 覆盖式更新；名称重复 422/`10001` |
-| `GET /dashboard` | 可选 Bearer；无参数 | `data{metrics{published_jobs, companies, cities, industries, skills, average_salary, total_gap, sample_size}, market_meta{sample_size, collected_at, source, source_note, stat_date}, recommended_jobs[], recommend_reasons{}}` | `average_salary` 无薪资时 **`null`**（不会返回 0）；`source` 是自由字符串，不是固定枚举 |
+| `GET /dashboard` | 可选 Bearer；无参数 | `data{metrics{published_jobs, companies, cities, industries, skills, average_salary, total_gap, sample_size}, market_meta{sample_size, collected_at, source, source_note, stat_date, dimensions[], denominator, notes}, breakdowns{city[], job_type[], identity[], education[], major[], skill[]}, recommended_jobs[], recommend_reasons{}}` | `average_salary` 无薪资时 **`null`**（不会返回 0）；`source` 是自由字符串，不是固定枚举；`breakdowns` 每维最多 10 项 |
+| `GET /dashboard/market` | 可选 Bearer；`dimension`=`city`/`industry`/`education`/`job_type`/`identity`/`major`/`skill`（默认 `city`）；`limit` 1–50（默认 20） | `data{dimension, total, items[{key, job_count, sample_size, ratio, avg_salary_min, avg_salary_max}], market_meta{...}}` | 未知维度 422/`10001`；`industry` 无数据时返回空 `items`，不报错 |
 | `GET /jobs` | `page`≥1、`page_size` 1–**100**（默认 20）、`q`≤64、`industry_code`/`city` 逗号分隔≤128、`education_required`（`ASSOCIATE`/`BACHELOR`/`MASTER`/`DOCTOR`/`UNLIMITED`）、`salary_min`/`salary_max` 0–1000000、`major`≤64、`skill` 可重复≤10、`gap_only`、`sort`（`-published_at`/`-salary_max`/`gap_count`/`competition_index`） | `data{items[], page, page_size, total, has_next, market_meta}`；`items` 字段：`id`、`title`、`company_id`、`company_name`、`industry_code`、`industry_name`、`city`、`salary_min`、`salary_max`、`education_required`、`majors[]`、`skills[{code, name, required_level}]`、`headcount`、`gap_count`、`competition_index`、`source`、`description`、`requirements`、`status`、`published_at`、`created_at`、`updated_at` | 访客可读；`page_size>100` 直接 422；`salary_min>salary_max` 422/`40002` |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
 
 ### `market_meta` 实际值说明（第 6 条）
 
-- 代码口径：聚合表 `job_market_stats` 有数据时，`sample_size=Σsample_size`、`collected_at=max(collected_at)`、`source=`该批行的 `source` 去重后逗号拼接；为空串时 `source="dataset"`；聚合表无数据时回退 `jobs` 表（`source="jobs"`、`sample_size`=已发布岗位数、`collected_at`=`null`）。
-- 仓库内数据集（`backend/data/jobs/job_market.sqlite3`）：`sample_size=1245`、`data_as_of/collected_at=2026-11-04T17:23:35+08:00`、来源 id 为 **`tencent_campus` / `jd_campus`**（英文 id，不是 `tencent`/`jd`，也不返回中文名；中文名仅存在于数据集的 `market_source.source_name`）。
-- **导入方式**：在 `backend` 目录执行 `python scripts/import_market_stats.py`。脚本只读 `data/jobs/aggregates/job_market_stats.json`，按 `stat_date` 先删后插（幂等），写入应用库 `job_market_stats`。已实测接口返回：`{"sample_size":1245,"collected_at":"2026-11-04T17:23:35+08:00","source":"tencent_campus,jd_campus","stat_date":"2026-11-04"}`。
+- 代码口径：聚合表 `job_market_stats` 有数据时，`sample_size=Σ city 维度 job_count`（等于样本总量）、`collected_at=max(collected_at)`、`source=`该批行的 `source` 去重后逗号拼接；为空串时 `source="dataset"`；聚合表无数据时回退 `jobs` 表（`source="jobs"`、`sample_size`=已发布岗位数、`collected_at`=`null`）。
+- 仓库内数据集（`backend/data/jobs/normalized/jobs_samples.csv`，`is_active=1` 共 1245 条）：`sample_size=1245`、`collected_at=2026-11-04T17:23:35+08:00`、`stat_date=2026-11-04`、来源 id 为 **`jd_campus` / `tencent_campus`**（英文 id；中文名仅存在于数据集元数据）。
+- **导入方式**：在 `backend` 目录执行 `python scripts/import_market_stats.py`。脚本只读 `normalized/jobs_samples.csv`，按 `stat_date` 先删后插（幂等），写入应用库 `job_market_stats`。实测返回：`{"stat_date":"2026-11-04","deleted":88,"inserted":88,"sample_size":1245,"source":"jd_campus,tencent_campus","dimensions":{"CITY":27,"JOB_TYPE":9,"IDENTITY":3,"EDUCATION":6,"MAJOR":13,"SKILL":30}}`。
 - **未导入时的回退口径**：`GET /dashboard` 与 `GET /jobs` 的 `market_meta` 都会回退为 `source="jobs"`、`sample_size`=已发布岗位数、`collected_at=null`、`stat_date=null`。**不要以为「看板显示 1245 条」永远成立**，它以 `job_market_stats` 存在当日数据为前提。
 - **岗位列表**：`GET /jobs` 的列表项读 `jobs` 表，需执行 `python scripts/import_jobs_samples.py` 导入 `data/jobs/normalized/jobs_samples.csv`（幂等，实测 `total=1245`）。CSV 无薪资列，`salary_min` / `salary_max` 返回 `null`；无描述/要求原文，`description` / `requirements` 为空串；腾讯 888 条 `published_at` 回退为 `collected_at`。
+
+### 多维岗位统计字段与口径（v0.3.3）
+
+`GET /dashboard` 新增 `data.breakdowns`；`market_meta` 新增 `dimensions` / `denominator` / `notes`。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `breakdowns.city` | array | 城市分布，最多 10 项 |
+| `breakdowns.job_type` | array | 岗位类型（`job_family`）分布 |
+| `breakdowns.identity` | array | 实习 / 应届 / 社招，固定 3 项（`社招` 可为 0） |
+| `breakdowns.education` | array | 学历要求原始值分布（含 `未提及`） |
+| `breakdowns.major` | array | 专业要求分布（一岗多值） |
+| `breakdowns.skill` | array | 技能要求 Top N（一岗多值，落库 Top 30） |
+| `breakdowns.*[].key` | string | 维度取值 |
+| `breakdowns.*[].job_count` | int | 命中岗位数（技能/专业为“含该值的岗位数”） |
+| `breakdowns.*[].sample_size` | int | 该分组样本量，等于 `job_count` |
+| `breakdowns.*[].ratio` | float \| null | `job_count / denominator`，保留 4 位小数 |
+| `breakdowns.*[].avg_salary_min` / `avg_salary_max` | int \| null | 数据集无薪资时为 `null` |
+| `market_meta.dimensions` | string[] | 当前快照可用维度（小写：`city`/`job_type`/`identity`/`education`/`major`/`skill`） |
+| `market_meta.denominator` | int | 占比分母 = 城市维度 `job_count` 之和 = 样本总量（1245） |
+| `market_meta.notes` | string | 口径文字说明，前端可直接展示 |
+
+`GET /dashboard/market` 支持上述全部维度，另保留 `industry`（数据集无行业字段，返回空 `items`）。
+
+统计口径：
+
+- **数据源**：`normalized/jobs_samples.csv` 中 `is_active=1` 的在招样本；导入顺序为 `import_jobs_samples.py` → `import_market_stats.py`，数据集更新后按同一顺序重跑。
+- **城市**：取 `primary_city`（每个岗位只计 1 个主城市），各行之和等于样本总量。
+- **岗位类型**：取 `job_family`。
+- **身份**：按 `audience` / `recruitment_type` 判定 `实习` / `应届` / `社招`；本数据集只有校招，`社招` 真实计数为 0，仍显式写入 0。
+- **学历**：取 `education_required` 原始值；缺失写 `未提及`，不推断。
+- **专业 / 技能**：一岗多值（`|` 分隔），缺失写 `不限`；因此占比之和可能超过 100%。
+- **技能 Top N**：落库按命中岗位数保留 Top 30；接口默认返回 20 项，`limit` 最大 50。
+- **薪资**：CSV 无薪资字段 → `avg_salary_*` / `median_salary` 均为 `NULL`，`average_salary` 返回 `null`，**不估算、不填 0**。
+- **companies**：`companies` 表真实行数（实测 2：腾讯、京东），不是估算值。
+- **industries**：CSV 无行业字段、`jobs.industry_code` 为空 → `industries=0`。**这是数据缺失，不是 bug**；拿到带行业字段的数据源后重跑导入即可恢复。
+- **幂等**：`import_market_stats.py` 按 `stat_date` 先删后插；实测重复执行 `deleted=88, inserted=88, rows_after_commit=88`，其他日期快照不受影响。
 
 ### 公测学号直注（第 3 条补充）
 
@@ -240,3 +278,4 @@
 | v0.3-beta | 2026-11-05 | 简历生成改异步（`20-resume.md`）、新增 `GET /resume-templates`、新增公测学号直注通道（`10-auth.md` §17）；接口清单实际落地 59 个 |
 | v0.3.1 | 2026-11-05 | 新增 `scripts/import_market_stats.py`，看板 `market_meta` 可返回真实数据集口径；补充未导入时的回退说明；修正 0010 迁移在 SQLite 下的兼容性 |
 | v0.3.2 | 2026-11-05 | 新增 `scripts/import_jobs_samples.py`，`jobs` 表可导入 1245 条样本；薪资改为可空（`0011`）；简历任务启动兜底 `RESUME_TASK_INTERRUPTED` |
+| v0.3.3 | 2026-11-06 | 岗位市场统计扩展为多维（城市/岗位类型/身份/学历/专业/技能，`0013`）；`/dashboard` 新增 `breakdowns` 与 `market_meta.dimensions/denominator/notes`；`/dashboard/market` 支持新维度；导入脚本改读 `jobs_samples.csv` |

@@ -373,6 +373,7 @@ async def recommended_jobs(
 
 async def dashboard_summary(db: AsyncSession, user: User | None) -> dict:
     market_metrics, market_meta = await market_service.dashboard_metrics(db)
+    breakdowns = await market_service.dashboard_breakdowns(db, limit=10)
     company_count = (
         await db.scalar(select(func.count()).select_from(Company))
     ) or 0
@@ -394,6 +395,7 @@ async def dashboard_summary(db: AsyncSession, user: User | None) -> dict:
             "sample_size": market_metrics["sample_size"],
         },
         "market_meta": market_meta,
+        "breakdowns": breakdowns,
         "recommended_jobs": [],
         "recommend_reasons": {},
     }

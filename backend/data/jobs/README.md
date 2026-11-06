@@ -143,10 +143,19 @@ cd backend
 python scripts/import_market_stats.py
 ```
 
-- **输入**：只读 `aggregates/job_market_stats.json`，不重新采集、不改数据内容。
-- **幂等**：按 `stat_date` 先删除旧行再写入；同一份数据重复执行不会产生重复行，其他日期快照保留。
-- **粒度**：取 `metrics.primary_city`（27 个主城市，Σ=1245）；`industry_code` / `education_required` 写空串（数据集无该交叉维度），薪资写 `NULL`；技能频次为全局口径，仅用于看板计数。
-- **导入后实测**：`source="tencent_campus,jd_campus"`、`sample_size=1245`、`collected_at=2026-11-04T17:23:35+08:00`、`stat_date=2026-11-04`。
+- **输入**：只读 `normalized/jobs_samples.csv` 中 `is_active=1` 的在招样本，不重新采集、不改数据内容。
+- **幂等**：按 `stat_date` 先删除该日期全部旧行再写入；同一份数据重复执行不会产生重复行，其他日期快照保留（实测第二次 `deleted=88, inserted=88, rows_after_commit=88`）。
+- **粒度**：`job_market_stats` 每行是「维度 + 维度取值」，六个维度：
+  - `CITY`：`primary_city`（27 个主城市，Σ=1245）；
+  - `JOB_TYPE`：`job_family`（9 类）；
+  - `IDENTITY`：`audience` / `recruitment_type` → 实习 / 应届 / 社招（社招真实计数 0，仍显式写入）；
+  - `EDUCATION`：`education_required` 原始值，缺失写「未提及」（6 类）；
+  - `MAJOR`：专业要求，一岗多值、`|` 分隔（13 类）；
+  - `SKILL`：技能要求，一岗多值，按命中岗位数保留 Top 30。
+- **分母与占比**：占比分母 = 城市维度 `job_count` 之和 = 样本总量 1245；专业 / 技能为一岗多值，占比之和可能超过 100%；不同维度之间不可相加。
+- **薪资**：CSV 无薪资字段 → `avg_salary_min` / `avg_salary_max` / `median_salary` 写 `NULL`；接口 `average_salary=null`，**不估算、不填 0**。
+- **导入后实测**：`rows_after_commit=88`、`source="jd_campus,tencent_campus"`、`sample_size=1245`、`collected_at=2026-11-04T17:23:35+08:00`、`stat_date=2026-11-04`；维度行数 `CITY=27 / JOB_TYPE=9 / IDENTITY=3 / EDUCATION=6 / MAJOR=13 / SKILL=30`。
+- **companies / industries**：看板 `companies` 取 `companies` 表真实行数（实测 2）；数据集无行业字段，`industries=0` 属**数据缺失，不是 bug**。
 - **未导入时回退**：`source="jobs"`、`sample_size`=已发布岗位数、`collected_at=null`、`stat_date=null`。页面不得写死「1245 条」。
 - **注意**：本脚本只写聚合表，不写业务 `jobs` 表；`GET /jobs` 的列表项来自 `jobs` 表，导入聚合后列表仍为空，需另行导入岗位样本。
 

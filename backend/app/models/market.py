@@ -32,18 +32,26 @@ class JobMarketStat(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint(
             "stat_date",
-            "city",
-            "industry_code",
-            "education_required",
+            "dimension",
+            "dimension_value",
             name="uq_market_stats_dimension",
         ),
         Index("ix_market_stats_date_city", "stat_date", "city"),
+        Index("ix_market_stats_date_dimension", "stat_date", "dimension"),
     )
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
     stat_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # 维度：CITY / JOB_TYPE / IDENTITY / MAJOR / EDUCATION / SKILL
+    dimension: Mapped[str] = mapped_column(
+        String(16), default="CITY", nullable=False
+    )
+    # 维度取值；CITY 行同时保留 city 列，兼容旧数据与索引
+    dimension_value: Mapped[str] = mapped_column(
+        String(64), default="", nullable=False
+    )
     # 空串 = 全国 / 不限，避免 NULL 在唯一键中的差异
     city: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     industry_code: Mapped[str] = mapped_column(String(32), default="", nullable=False)
