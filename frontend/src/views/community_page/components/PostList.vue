@@ -12,20 +12,21 @@
       </el-result>
     </div>
 
-    <div v-else-if="!posts.length" class="surface-card post-list__state">
+    <div v-else-if="!allPosts.length" class="surface-card post-list__state">
       <EmptyState
         title="还没有帖子"
-        description="当前为空态场景，可稍后重试查看样本帖子。"
+        description="当前还没有已发布内容，可以发布第一篇帖子。"
         :icon="MessagesSquare"
       />
     </div>
 
     <template v-else>
       <ul class="post-list__items">
-        <li v-for="post in posts" :key="post.id">
-          <RouterLink
+        <li v-for="post in allPosts" :key="post.id">
+          <component
+            :is="post.status === 'PENDING' ? 'article' : RouterLink"
             class="surface-card post-list__item"
-            :to="{ name: 'community-post-detail', params: { id: post.id } }"
+            :to="post.status === 'PENDING' ? undefined : { name: 'community-post-detail', params: { id: post.id } }"
           >
             <div class="post-list__author">
               <span class="post-list__avatar">{{ post.author.avatarText }}</span>
@@ -33,6 +34,8 @@
                 <span class="post-list__name">{{ post.author.name }}</span>
                 <span class="post-list__school">{{ post.author.school }}</span>
               </div>
+              <!-- 自己刚提交、审核结论为 flag 的帖子：列表可见但标记待审核 -->
+              <span v-if="post.status === 'PENDING'" class="post-list__badge">待审核</span>
               <span class="post-list__time">{{ post.createdAt }}</span>
             </div>
 
@@ -48,7 +51,7 @@
                 <span>{{ post.likes }} 赞</span>
               </span>
             </div>
-          </RouterLink>
+          </component>
         </li>
       </ul>
 
@@ -72,7 +75,8 @@
 /**
  * 社区帖子列表
  * -------------------------------------------------
- * 数据来自 /api/community/posts，分页展示摘要；
+ * 列表来自 `GET /community/posts`（api/community.js 已适配 camelCase + data.list）；
+ * 待审核的自己的帖子由父组件传入并前置展示，接口列表本身只返回 PUBLISHED。
  * loading / error / empty / normal 四态由本组件维护。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -80,15 +84,29 @@ import { RouterLink } from 'vue-router'
 import { MessagesSquare } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
-import { getPosts } from '@/api/resources'
+import { listPosts } from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
+
+const props = defineProps({
+  pendingPosts: { type: Array, default: () => [] },
+})
 
 const PAGE_SIZE = 5
 const page = ref(1)
 
-const { data, loading, error, load } = useAsyncData(getPosts, null)
+const { data, loading, error, load } = useAsyncData(listPosts, null)
 const posts = computed(() => data.value?.list || [])
 const total = computed(() => data.value?.total || 0)
+
+/** 待审帖本地前置；按 id 去重，避免与接口返回重复 */
+const allPosts = computed(() => {
+  const seen = new Set()
+  return [...props.pendingPosts, ...posts.value].filter((post) => {
+    if (seen.has(post.id)) return false
+    seen.add(post.id)
+    return true
+  })
+})
 
 function loadPage() {
   load({ page: page.value, pageSize: PAGE_SIZE })
@@ -100,6 +118,8 @@ function handlePageChange(nextPage) {
 }
 
 onMounted(loadPage)
+
+defineExpose({ refresh: loadPage })
 </script>
 
 <style scoped>
@@ -168,6 +188,20 @@ onMounted(loadPage)
   margin-left: auto;
   font-size: 11px;
   color: var(--color-label-tertiary);
+}
+
+/* 待审核状态：弱化但不隐藏，让作者知道自己帖子的处理进度 */
+.post-list__badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  color: var(--color-warning, #b25e00);
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.post-list__badge + .post-list__time {
+  margin-left: var(--space-2);
 }
 
 .post-list__title {

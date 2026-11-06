@@ -63,19 +63,22 @@
       </section>
     </template>
 
-    <!-- 回复编辑框：可输入，发送动作需要登录 -->
+    <!-- 回复编辑框：发送走真实评论接口，并按审核三态反馈 -->
     <section class="post__composer">
-      <!-- TODO(api): 发送回复接口未接入 -->
       <el-input
         v-model="replyDraft"
         type="textarea"
         :rows="3"
         resize="none"
+        maxlength="1000"
+        show-word-limit
         placeholder="写下你的回复…"
         aria-label="回复内容"
       />
       <div class="post__composer-actions">
-        <el-button type="primary" @click="handleReply">发送回复</el-button>
+        <el-button type="primary" :loading="sending" :disabled="sending" @click="handleReply">
+          发送回复
+        </el-button>
       </div>
     </section>
   </div>
@@ -86,7 +89,9 @@
  * 帖子详情（规划文档 §4.6 P-08，模板 T3）
  * -------------------------------------------------
  * 阅读列（最大 760px）+ 回复列表 + 回复编辑框。
- * 帖子数据来自 DEV mock，覆盖 loading / error / empty / normal 四态。
+ * 帖子与回复来自 `GET /community/posts/{id}`（api/community.js 适配）；
+ * 评论提交走 `POST /community/posts/{id}/comments`：
+ * allow 直接出现在回复列表；flag 提示「已提交，待审核」；block 展示可读原因。
  */
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -95,7 +100,7 @@ import { ArrowLeft, MessageCircle } from 'lucide-vue-next'
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { getPostDetail } from '@/api/resources'
+import { createComment, describeCommunityError, getPostDetail } from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 
@@ -112,11 +117,33 @@ const meta = computed(() => {
 })
 
 const replyDraft = ref('')
+const sending = ref(false)
 const { requireAuth } = useAuthGuard()
 
-/** 发送回复：需要登录；已登录时提示回复接口待接入 */
-function handleReply() {
-  requireAuth(() => ElMessage.info('回复接口待接入'))
+async function handleReply() {
+  if (!requireAuth()) return
+  const body = replyDraft.value.trim()
+  if (body.length < 2) {
+    ElMessage.warning('回复至少 2 个字符')
+    return
+  }
+
+  sending.value = true
+  try {
+    const { moderation } = await createComment(postId.value, body)
+    if (moderation?.decision === 'flag') {
+      // 待审核评论不会出现在详情 replies 中，明确告知用户处理状态
+      ElMessage.warning('已提交，待审核')
+    } else {
+      ElMessage.success('回复已发布')
+      await load(postId.value)
+    }
+    replyDraft.value = ''
+  } catch (err) {
+    ElMessage.error(describeCommunityError(err))
+  } finally {
+    sending.value = false
+  }
 }
 
 onMounted(() => load(postId.value))
