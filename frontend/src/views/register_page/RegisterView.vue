@@ -17,13 +17,19 @@
         label-position="top"
         @submit.prevent="handleSubmit"
       >
-        <el-form-item label="学号" prop="studentId">
+        <el-form-item label="学号" prop="studentId" :error="studentIdError">
           <el-input
             v-model="form.studentId"
-            placeholder="请输入学号"
+            placeholder="4 位年份 + 6 位编号，如 2025111191"
             autocomplete="username"
-            :maxlength="32"
+            inputmode="numeric"
+            :maxlength="STUDENT_ID_LENGTH"
+            @input="studentIdTouched = true"
           />
+          <!-- 即时校验提示：未输完只提示位数，格式错误由 el-form-item 展示 -->
+          <p v-if="!studentIdError" class="register__hint">
+            {{ studentIdFeedback?.message || `格式：4 位年份 + 6 位编号，共 10 位（如 2025111191）` }}
+          </p>
         </el-form-item>
 
         <el-form-item label="密码" prop="password">
@@ -90,7 +96,7 @@
  * - 错误按后端错误码逐类提示：密码策略 / 学号格式 / 已注册或不在名单 / 通道未开放；
  * - 注册接口返回 tokens 时直接写入会话并回跳，否则跳登录页带提示。
  */
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { registerWithStudentId } from '@/api/auth'
@@ -99,6 +105,7 @@ import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_MIN_LENGTH,
   STUDENT_ID_HINT,
+  STUDENT_ID_LENGTH,
   STUDENT_ID_REGEX,
   describeRegisterError,
   isValidPassword,
@@ -120,21 +127,27 @@ const form = reactive({
   agreeTerms: false,
 })
 
+/** 学号：4 位年份 + 6 位编号，共 10 位；即时校验，不在输入过程中报红 */
+const studentIdTouched = ref(false)
+const studentIdFeedback = computed(() => {
+  const value = String(form.studentId || '').trim()
+  if (!value) return { error: false, message: '' }
+  if (!/^\d+$/.test(value)) return { error: true, message: '学号只能包含数字' }
+  if (value.length < STUDENT_ID_LENGTH) {
+    return { error: false, message: `还差 ${STUDENT_ID_LENGTH - value.length} 位数字` }
+  }
+  if (!STUDENT_ID_REGEX.test(value)) return { error: true, message: STUDENT_ID_HINT }
+  return { error: false, message: '' }
+})
+const studentIdError = computed(() => {
+  if (!studentIdTouched.value) return ''
+  const value = String(form.studentId || '').trim()
+  if (!value) return '请输入学号'
+  return studentIdFeedback.value.error ? studentIdFeedback.value.message : ''
+})
+
 /** 失败时保留用户输入，仅展示可读原因 */
 const rules = {
-  studentId: [
-    { required: true, message: '请输入学号', trigger: 'blur' },
-    {
-      validator: (_rule, value, callback) => {
-        if (!String(value || '').trim() || !STUDENT_ID_REGEX.test(String(value).trim())) {
-          callback(new Error(STUDENT_ID_HINT))
-          return
-        }
-        callback()
-      },
-      trigger: 'blur',
-    },
-  ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     {
@@ -201,6 +214,10 @@ const loginTarget = {
 async function handleSubmit() {
   if (submitting.value) return
   errorMessage.value = ''
+
+  // 学号采用即时校验：未填 / 格式不对时由字段本身提示，不再叠加顶部错误
+  studentIdTouched.value = true
+  if (studentIdError.value) return
 
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
@@ -294,6 +311,13 @@ async function handleSubmit() {
   font-size: 13px;
   line-height: 18px;
   color: var(--color-danger);
+}
+
+.register__hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-label-tertiary);
 }
 
 .register__footer {

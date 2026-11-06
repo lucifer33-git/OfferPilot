@@ -1,12 +1,12 @@
 /**
  * 注册校验常量（前端唯一来源）
  * -------------------------------------------------
- * 学号规则由学校/环境配置决定，不在这里写死位数：
+ * 学号规则：4 位年份 + 6 位编号，共 10 位（如 2025111191）。
  * - VITE_STUDENT_ID_PATTERN 可覆盖；
- * - 缺省值与后端 `app/core/config.py` 的 student_id_pattern 默认值保持一致。
+ * - 缺省值与后端 `app/core/config.py` 的 student_id_pattern 默认值保持一致（年份 2018–2035）。
  * 密码与昵称长度对齐后端 `RegisterRequest`（8–64 / 2–20）。
  */
-const DEFAULT_STUDENT_ID_PATTERN = '^\\d{8,12}$'
+const DEFAULT_STUDENT_ID_PATTERN = '^20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$'
 
 export const STUDENT_ID_PATTERN =
   import.meta.env.VITE_STUDENT_ID_PATTERN || DEFAULT_STUDENT_ID_PATTERN
@@ -14,7 +14,9 @@ export const STUDENT_ID_PATTERN =
 /** 全局复用同一个正则（无 g 标志，test 不依赖 lastIndex） */
 export const STUDENT_ID_REGEX = new RegExp(STUDENT_ID_PATTERN)
 
-export const STUDENT_ID_HINT = '学号格式不正确，请按学校规则填写（默认 8–12 位数字）'
+export const STUDENT_ID_LENGTH = 10
+
+export const STUDENT_ID_HINT = '学号格式不正确：应为 4 位年份 + 6 位编号，共 10 位（如 2025111191）'
 
 export const PASSWORD_MIN_LENGTH = 8
 export const PASSWORD_MAX_LENGTH = 64
