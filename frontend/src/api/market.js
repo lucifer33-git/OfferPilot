@@ -10,9 +10,14 @@
  * - `market_meta` 缺失时返回 null，由页面显示「数据来源待更新」。
  */
 
-/** DEV 且未显式关闭 mock 时，走 fixtures；真实模式请求后端接口。 */
+/**
+ * 是否使用 mock 数据。
+ * - 只有开发模式可能为 true；开发时可用 VITE_USE_MOCK=false 切到真实接口；
+ * - 生产构建固定返回 false，部署环节设置环境变量也无法打开。
+ */
 export function isMockMode() {
-  return Boolean(import.meta.env.DEV) && import.meta.env.VITE_USE_MOCK !== 'false'
+  if (import.meta.env.PROD) return false
+  return import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false'
 }
 
 /** 后端来源标识 → 展示名；只保留契约内来源，未知 code 不直接展示。 */

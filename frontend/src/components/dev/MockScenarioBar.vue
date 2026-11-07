@@ -27,6 +27,7 @@ const isDev = import.meta.env.DEV
 const scenario = ref(getScenario())
 
 function applyScenario(value) {
+  if (!isDev) return
   setScenario(value)
   window.location.reload()
 }

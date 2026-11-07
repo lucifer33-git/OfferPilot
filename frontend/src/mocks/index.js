@@ -681,6 +681,8 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
  * 返回卸载函数，便于测试环境清理。
  */
 export function installMockFetch() {
+  // 生产构建编译期固定关闭：即使该函数被误调用，也不会替换 window.fetch
+  if (!import.meta.env.DEV || import.meta.env.PROD) return () => {}
   if (typeof window === 'undefined' || window.__offerpilotMockFetch) return () => {}
 
   const nativeFetch = window.fetch.bind(window)

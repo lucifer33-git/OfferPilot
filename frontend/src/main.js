@@ -21,8 +21,9 @@ import '@/styles/theme-sync'
  * 再挂载应用，确保首屏请求也能命中 mock；生产构建不会执行该分支。
  */
 async function bootstrap() {
-  const useMock = import.meta.env.VITE_USE_MOCK !== 'false'
-  if (import.meta.env.DEV && useMock) {
+  // 编译期常量：DEV=true、PROD=false。生产构建会把下面整个分支（含动态 import 与 mock 模块）静态剔除，
+  // 因此部署阶段即便设置 VITE_USE_MOCK 也不会生效。
+  if (import.meta.env.DEV && !import.meta.env.PROD && import.meta.env.VITE_USE_MOCK !== 'false') {
     const { installMockFetch } = await import('./mocks')
     installMockFetch()
   }
