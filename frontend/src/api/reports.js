@@ -194,11 +194,13 @@ export async function getReportTasks({ page = 1, pageSize = 10 } = {}) {
 }
 
 /**
- * 创建报告（202）：返回 task_id / report_id 供轮询；mock 模式没有创建能力，
- * 明确抛错而不是伪造任务。
+ * 创建报告（202）：返回 task_id / report_id 供轮询。
+ * DEV 下 mock 没有创建能力，明确抛错而不是伪造任务；该分支与文案在生产构建中被剔除。
  */
 export async function createReport(payload) {
-  if (isMockMode()) throw new Error('mock 模式未提供报告创建接口，请切换真实模式')
+  if (import.meta.env.DEV) {
+    if (isMockMode()) throw new Error('mock 模式未提供报告创建接口，请切换真实模式')
+  }
   return request('/reports', {
     method: 'POST',
     body: payload,

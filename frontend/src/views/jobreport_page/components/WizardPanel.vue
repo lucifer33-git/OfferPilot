@@ -11,16 +11,7 @@
     <div class="surface-card wizard__section">
       <SectionHeader
         title="生成报告"
-        description="POST /api/v1/reports（202）→ 轮询 GET /reports/{id}；目标岗位为手动填写，岗位选择器待接入。"
-      />
-
-      <el-alert
-        v-if="mockMode"
-        class="wizard__alert"
-        type="info"
-        :closable="false"
-        title="当前为 mock 模式，未提供报告创建接口"
-        description="mock 下可在任务列表与报告详情查看样本；创建报告请使用真实模式（VITE_USE_MOCK=false）。"
+        description="填写目标岗位并选择关注维度，生成过程会显示实时进度。"
       />
 
       <el-form label-position="top" @submit.prevent>
@@ -59,7 +50,7 @@
         <el-button @click="$emit('open-report', activeReportId)" :disabled="!activeReportId">
           查看已生成报告
         </el-button>
-        <el-button type="primary" :loading="submitting" :disabled="mockMode" @click="handleSubmit">
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">
           生成报告
         </el-button>
       </div>
@@ -78,7 +69,6 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { isMockMode } from '@/api/market'
 import {
   REPORT_FOCUS_OPTIONS,
   createReport,
@@ -88,7 +78,6 @@ import {
 
 const emit = defineEmits(['open-report'])
 
-const mockMode = isMockMode()
 const targetTitle = ref('')
 const focus = ref(['SKILL_GAP'])
 const submitting = ref(false)
@@ -149,7 +138,7 @@ async function pollReport(reportId) {
 }
 
 async function handleSubmit() {
-  if (submitting.value || mockMode) return
+  if (submitting.value) return
   errorMessage.value = ''
   statusText.value = ''
   elapsed.value = 0
@@ -191,10 +180,6 @@ onBeforeUnmount(() => {
 
 .wizard__section {
   padding: var(--space-5);
-}
-
-.wizard__alert {
-  margin-bottom: var(--space-3);
 }
 
 .wizard__progress {

@@ -2,11 +2,7 @@
   <div class="page">
     <PageTitle
       title="学习规划"
-      :description="
-        mockMode
-          ? '计划与资源来自本地样本；真实模式将读取 /api/v1/study-plans 与学习资源接口。'
-          : '按技能差距生成周任务；资源列表、详情与链接导入均走真实接口。'
-      "
+      description="按技能差距生成周任务，并按目标岗位补充学习资源。"
     >
       <template #actions>
         <el-button type="primary" @click="handleCreate">
@@ -86,9 +82,12 @@ const form = reactive({ targetTitle: '', horizonWeeks: 4, focus: ['SKILL_GAP'] }
 
 function handleCreate() {
   requireAuth(() => {
-    if (mockMode) {
-      ElMessage.info('mock 模式未提供学习规划创建接口，请切换真实模式')
-      return
+    // DEV mock 下不提供创建能力；该分支与文案在生产构建中被剔除
+    if (import.meta.env.DEV) {
+      if (mockMode) {
+        ElMessage.info('mock 模式未提供学习规划创建接口，请切换真实模式')
+        return
+      }
     }
     Object.assign(form, { targetTitle: '', horizonWeeks: 4, focus: ['SKILL_GAP'] })
     errorMessage.value = ''

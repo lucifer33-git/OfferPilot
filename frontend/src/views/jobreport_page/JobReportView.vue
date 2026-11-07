@@ -2,7 +2,7 @@
   <div class="page">
     <PageTitle
       title="求职报告"
-      description="按目标岗位生成匹配报告；真实模式走 /api/v1/reports，mock 模式展示样本数据。"
+      description="按目标岗位生成匹配报告，生成进度与结果会在本页更新。"
     />
 
     <!-- 页内三视图：创建向导 / 任务列表 / 报告详情（§4.6 P-09） -->

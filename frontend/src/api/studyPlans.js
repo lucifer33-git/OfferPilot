@@ -97,7 +97,9 @@ export async function getStudyPlanDetail(id) {
 
 /** 任务状态更新：TODO / DOING / DONE（真实模式） */
 export async function updateStudyTask(planId, taskId, status) {
-  if (isMockMode()) throw new Error('mock 模式未提供任务更新接口，请切换真实模式')
+  if (import.meta.env.DEV) {
+    if (isMockMode()) throw new Error('mock 模式未提供任务更新接口，请切换真实模式')
+  }
   const data = await request(`/study-plans/${planId}/tasks/${taskId}`, {
     method: 'PATCH',
     body: { status },
@@ -107,7 +109,9 @@ export async function updateStudyTask(planId, taskId, status) {
 
 /** 创建学习规划（201）：真实模式按技能差距生成并消耗额度 */
 export async function createStudyPlan(payload) {
-  if (isMockMode()) throw new Error('mock 模式未提供学习规划创建接口，请切换真实模式')
+  if (import.meta.env.DEV) {
+    if (isMockMode()) throw new Error('mock 模式未提供学习规划创建接口，请切换真实模式')
+  }
   const data = await request('/study-plans', { method: 'POST', body: payload })
   return data?.plan || null
 }
