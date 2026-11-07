@@ -33,6 +33,7 @@ logger = logging.getLogger("app.learning.fetch")
 USER_AGENT = "OfferPilotLearningBot/1.0 (+https://offerpilot.local/bot)"
 MAX_REDIRECTS = 3
 CACHE_TTL = timedelta(hours=6)
+MAX_LINE_CHARS = 2000
 _ALLOWED_PORTS = {"http": 80, "https": 443}
 _ALLOWED_CONTENT_TYPES = {"text/html", "application/xhtml+xml"}
 
@@ -84,6 +85,25 @@ class _MarkdownParser(HTMLParser):
         "blockquote",
     }
     HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+    VOID_TAGS = {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+    HIDDEN_STYLE_RE = re.compile(
+        r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", re.IGNORECASE
+    )
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -96,15 +116,32 @@ class _MarkdownParser(HTMLParser):
         self._link_text: list[str] = []
         self._first_heading = ""
         self._heading_buffer: list[str] | None = None
+        self._hidden_stack: list[str] = []
+
+    def _is_hidden(self, attributes: dict[str, str | None]) -> bool:
+        if "hidden" in attributes:
+            return True
+        if str(attributes.get("aria-hidden") or "").strip().lower() == "true":
+            return True
+        style = str(attributes.get("style") or "")
+        return bool(self.HIDDEN_STYLE_RE.search(style))
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = tag.lower()
+        attributes = dict(attrs)
+        if self._hidden_stack:
+            if tag not in self.VOID_TAGS:
+                self._hidden_stack.append(tag)
+            return
+        if self._is_hidden(attributes):
+            if tag not in self.VOID_TAGS:
+                self._hidden_stack.append(tag)
+            return
         if tag in self.SKIP_TAGS:
             self._skip_depth += 1
             return
         if self._skip_depth:
             return
-        attributes = dict(attrs)
         if tag == "title":
             self._in_title = True
             return
@@ -133,6 +170,11 @@ class _MarkdownParser(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
+        if self._hidden_stack:
+            if tag in self._hidden_stack:
+                index = len(self._hidden_stack) - self._hidden_stack[::-1].index(tag) - 1
+                del self._hidden_stack[index:]
+            return
         if tag in self.SKIP_TAGS:
             if self._skip_depth:
                 self._skip_depth -= 1
@@ -167,7 +209,7 @@ class _MarkdownParser(HTMLParser):
             return
 
     def handle_data(self, data: str) -> None:
-        if self._skip_depth:
+        if self._hidden_stack or self._skip_depth:
             return
         if self._in_title:
             self._title_buffer.append(data)
@@ -186,7 +228,16 @@ class _MarkdownParser(HTMLParser):
         raw = "".join(self.parts)
         raw = re.sub(r"[ \t]+\n", "\n", raw)
         raw = re.sub(r"\n{3,}", "\n\n", raw)
-        return raw.strip()
+        lines: list[str] = []
+        for line in raw.split("\n"):
+            if len(line) <= MAX_LINE_CHARS:
+                lines.append(line)
+            else:
+                lines.extend(
+                    line[index : index + MAX_LINE_CHARS]
+                    for index in range(0, len(line), MAX_LINE_CHARS)
+                )
+        return "\n".join(lines).strip()
 
 
 def is_absolute_http_url(value: str) -> bool:

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 
@@ -24,6 +25,7 @@ from app.services import study_plan as study_service
 logger = logging.getLogger("app.agent_commands")
 
 _COMMAND_RE = re.compile(r"^/([A-Za-z][A-Za-z0-9_-]*)(?:\s+([\s\S]*))?$")
+MAX_ARGUMENT_CHARS = 100
 
 
 def command_specs() -> list[dict]:
@@ -61,7 +63,12 @@ def _parse(command: str) -> tuple[str, str]:
     match = _COMMAND_RE.fullmatch(text)
     if match is None:
         raise ApiError(10010, "命令必须以 / 开头，发送 /help 查看可用命令")
-    return match.group(1).lower(), (match.group(2) or "").strip()
+    argument = (match.group(2) or "").strip()
+    if len(argument) > MAX_ARGUMENT_CHARS:
+        raise ApiError(
+            10001, f"命令参数过长（最多 {MAX_ARGUMENT_CHARS} 字符），请缩短后重试"
+        )
+    return match.group(1).lower(), argument
 
 
 def _base_payload(
@@ -110,7 +117,13 @@ async def _search(
             db, query, categories=categories, limit=limit
         )
     except Exception:  # noqa: BLE001 检索失败返回空结果，不打断命令
-        logger.warning("知识库检索失败 query=%s", query, exc_info=True)
+        # 不记录原始 query：命令参数可能包含学号/手机号等个人信息
+        logger.warning(
+            "知识库检索失败 query_len=%s query_hash=%s",
+            len(query),
+            hashlib.sha256(query.encode("utf-8")).hexdigest()[:12],
+            exc_info=True,
+        )
         return []
 
 

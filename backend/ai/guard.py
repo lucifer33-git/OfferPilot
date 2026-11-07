@@ -38,6 +38,8 @@ _INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _ID_CARD_RE = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
+# 学号：与 app.core.config.student_id_pattern 同口径（2018–2035 年入学）
+_STUDENT_ID_RE = re.compile(r"(?<!\d)20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}(?!\d)")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
@@ -71,10 +73,25 @@ def mask_pii(text: str) -> tuple[str, bool]:
         hit = True
         return "******************"
 
+    def _mask_student_id(match: re.Match[str]) -> str:
+        nonlocal hit
+        hit = True
+        return "**********"
+
     text = _PHONE_RE.sub(_mask_phone, text)
     text = _EMAIL_RE.sub(_mask_email, text)
     text = _ID_CARD_RE.sub(_mask_id, text)
+    text = _STUDENT_ID_RE.sub(_mask_student_id, text)
     return text, hit
+
+
+def contains_injection(text: str | None) -> tuple[str, ...]:
+    """检测文本中命中的注入句式（只返回标记，不改写原文）。"""
+    if not text:
+        return ()
+    return tuple(
+        sorted({flag for flag, pattern in _INJECTION_RULES if pattern.search(text)})
+    )
 
 
 def neutralize_untrusted(text: str | None, *, max_chars: int = 300) -> SanitizedText:

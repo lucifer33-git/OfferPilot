@@ -26,7 +26,7 @@ from .facts import (
     build_report_facts,
 )
 from .fallback import template_learning_plan, template_report
-from .guard import neutralize_untrusted
+from .guard import contains_injection, neutralize_untrusted
 from .observability import METRICS, CallLog, CallLogger, Metrics, input_hash
 from .postprocess import normalize_learning, normalize_report
 from .precomputed import PrecomputedStore
@@ -461,6 +461,8 @@ class AIPipeline:
                 timeout=self.settings.request_timeout_seconds * (self.settings.max_retries + 1) + 2,
             )
             text = _message_text(reply)
+            if contains_injection(text):
+                raise ValueError("model_output_contains_injection")
             draft = REPORT_PARSER.parse(text)
             content = normalize_report(draft, facts)
             usage = getattr(reply, "usage_metadata", None) or {}
@@ -645,6 +647,8 @@ class AIPipeline:
                 timeout=self.settings.request_timeout_seconds * (self.settings.max_retries + 1) + 2,
             )
             text = _message_text(reply)
+            if contains_injection(text):
+                raise ValueError("model_output_contains_injection")
             draft = LEARNING_PARSER.parse(text)
             content = normalize_learning(draft, facts)
             usage = getattr(reply, "usage_metadata", None) or {}
@@ -803,6 +807,8 @@ class AIPipeline:
                 + 2,
             )
             text = _message_text(reply)
+            if contains_injection(text):
+                raise ValueError("model_output_contains_injection")
             verdict = MODERATION_PARSER.parse(text)
             content_verdict = ModerationVerdict(
                 decision=verdict.decision,
