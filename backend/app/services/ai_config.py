@@ -24,6 +24,7 @@ from app.core import crypto
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.core.rate_limit import SlidingWindowLimiter
+from app.core.ssrf import build_pinned_transport, resolve_public_target
 from app.models import UserAIConfig
 from app.schemas.ai import AIConfigTest, AIConfigUpsert
 from app.utils.context import iso_now
@@ -87,13 +88,30 @@ def _chat_completions_url(base_url: str) -> str:
     return f"{base}/chat/completions"
 
 
+def _allowed_http_hosts() -> set[str]:
+    return {
+        item.strip().lower()
+        for item in (settings.ai_http_allowed_hosts or "").split(",")
+        if item.strip()
+    }
+
+
 async def _probe(provider: str, base_url: str, model_name: str, api_key: str | None) -> None:
-    """低 token 连通性测试；失败只返回可读原因。"""
+    """低 token 连通性测试；失败只返回可读原因。
+
+    base_url 是用户可控输入，发请求前必须做 SSRF 校验并把连接固定到已校验 IP；
+    不跟随重定向，错误信息不暴露内网解析结果。
+    """
     _, _, key_required = _preset(provider)
     if key_required and not api_key:
         raise ApiError(60001, "请提供 API Key")
 
-    headers = {"Content-Type": "application/json"}
+    target = await resolve_public_target(
+        _chat_completions_url(base_url),
+        allow_http_hosts=_allowed_http_hosts(),
+    )
+
+    headers = {"Content-Type": "application/json", "Host": target.host_header}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     payload = {
@@ -105,15 +123,21 @@ async def _probe(provider: str, base_url: str, model_name: str, api_key: str | N
 
     try:
         async with httpx.AsyncClient(
-            timeout=settings.ai_probe_timeout_seconds, follow_redirects=True
+            timeout=settings.ai_probe_timeout_seconds,
+            follow_redirects=False,
+            trust_env=False,
+            transport=build_pinned_transport(target),
         ) as client:
             response = await client.post(
-                _chat_completions_url(base_url), json=payload, headers=headers
+                target.url, json=payload, headers=headers
             )
     except httpx.TimeoutException as exc:
         raise ApiError(60002, "AI 服务响应超时，请检查 base_url 或网络") from exc
     except httpx.RequestError as exc:
         raise ApiError(60002, "AI 服务网络不可达，请检查 base_url 或网络") from exc
+
+    if 300 <= response.status_code < 400:
+        raise ApiError(60008, "该地址不被允许")
 
     if response.status_code in {401, 403}:
         raise ApiError(60003, "AI 密钥无效或没有访问权限")

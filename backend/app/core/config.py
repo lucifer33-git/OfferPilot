@@ -159,6 +159,8 @@ class Settings(BaseSettings):
     ai_config_encryption_key: str = ""
     ai_probe_timeout_seconds: float = 10.0
     ai_config_write_limit_per_hour: int = 20
+    # 仅 https；如需允许 http，把域名加入此逗号分隔白名单（仍会拦截私网/回环 IP）
+    ai_http_allowed_hosts: str = ""
     # 每用户每日 AI 调用 / token 上限（0 表示不限制）
     ai_daily_call_limit: int = 100
     ai_daily_token_limit: int = 100000

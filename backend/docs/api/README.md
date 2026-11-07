@@ -15,6 +15,7 @@
 | [30-agent.md](./30-agent.md) | 智能体知识库、`/help` 等命令入口 | 做智能体命令面板 / 知识库时 |
 | [31-community.md](./31-community.md) | 交流社区读写接口与隐式内容审核、留痕 | 做社区页面、审核与申诉时 |
 | [32-learning.md](./32-learning.md) | 学习资源库：公开列表/详情/推荐、URL 参考导入、管理员运营与审计 | 做学习规划页、后台资源管理时 |
+| [33-ai-config.md](./33-ai-config.md) | BYOK 配置读写/清除/连通性测试；`base_url` 的 SSRF 防护限制与错误码 | 做「模型设置」页、部署与安全评审时 |
 | [34-team.md](./34-team.md) | 团队招募申请：公开提交（限流/防刷）+ 管理员读取与状态流转 | 做「加入我们」页、运营后台时 |
 | 本文件 | 全量接口清单、对接流程、待冻结决策、实现映射 | 排期与联调时 |
 
@@ -30,9 +31,10 @@
 | 技术前沿动态（看板） | 🟢 **已实现（2026-11-06）** | GitHub 公开仓库快照 + 只读聚合接口，见 `30-tech-frontier.md`；离线导入与真实刷新脚本分离 |
 | 智能体知识库 + 命令入口 | 🟢 **已实现（2026-11-06）** | 24 条结构化知识条目 + `/help`、`/gaps`、`/metric`、`/resources`；未配置 BYOK 也可用，见 `30-agent.md` |
 | 社区读写 + 隐式审核 | 🟢 **已实现（2026-11-06）** | 帖子列表/详情、发帖、评论；写入前 `allow/flag/block` 审核并留痕，模型失败降级规则，见 `31-community.md` |
-| 学习资源库 + URL 参考导入 | 🟢 **已实现（2026-11-06）** | 自有 markdown 种子、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入与审计、URL 抓取清洗；`users.role` 权限，见 `32-learning.md` |
+| 学习资源库 + URL 参考导入 | 🟢 **已实现（2026-11-06，2026-11-07 更新）** | 自有 markdown 种子、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入与审计、URL 抓取清洗（**ADMIN 专属**）、资料需求反馈（24h 去重 + 限流 + 管理员按岗位聚合）；`users.role` 权限，见 `32-learning.md` |
 | 团队招募申请 | 🟢 **已实现（2026-11-06）** | `team_applications` + 公开提交（IP 限流、重复提交、垃圾内容拦截）+ 管理员列表/状态流转；无公开查询，见 `34-team.md` |
 | 公测底座 | 🟢 **已实现（2026-11-06）** | 单 worker 拒绝、SQLite WAL/busy_timeout、健康检查（DB/存储/版本）、轮转日志、备份脚本、注册开关/名额/邀请码、公开名额状态查询 |
+| BYOK 模型配置 + SSRF 防护 | 🟢 **已实现（2026-11-07）** | `GET/PUT/DELETE /ai/config`、`POST /ai/config/test`、`POST /ai/test`；`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、固定连接 IP、关闭重定向与代理，见 `33-ai-config.md` |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
 | 管理端 39 个接口 | ⚪ 草案 | 见 `02-admin-api.md`，未排期 |
 
@@ -67,8 +69,11 @@
 | `GET /learning/resources` | `category`（仅 `COMPUTER`/`FINANCE_ACCOUNTING`）、`tag`（可重复）、`audience`、`difficulty`、`q`≤64、`page`≥1、`page_size` 1–50 | `data{items[], page, page_size, total, has_next}` | 只返回 `PUBLISHED`；列表不含正文；非法分类/难度 422/`70012`；见 `32-learning.md` |
 | `GET /learning/resources/{resource_id}` | `resource_id` 即 `slug` | `data` 为资源对象，含 `body_markdown` | 草稿/归档/不存在统一 404/`70011` |
 | `GET /learning/recommendations` | Bearer；`plan_id?`、`limit` 1–30 | `data{plan, reason, items[], matched_skills[]}`；`items[].resource/matched_skills/score` | 无计划 200 + `NO_ACTIVE_PLAN`；指定他人计划 404/`10002` |
-| `POST /learning/references` | Bearer；`{url}` | **201** 资源对象（`DRAFT`/`URL_IMPORT`）+ `preview_markdown` | 仅返回清洗后 markdown；错误码 `70014–70019`；绝不返回原始 HTML |
+| `POST /learning/references` | Bearer + **ADMIN**；`{url}` | **201** 资源对象（`DRAFT`/`URL_IMPORT`）+ `preview_markdown` | 2026-11-07 收紧为管理员专属（非管理员 403/`20008`）；仅返回清洗后 markdown；错误码 `70014–70019` |
+| `POST /learning/resource-requests` | Bearer；`{target_job_title, note?}`（兼容 `targetJobTitle` / `description`） | **201** 新建 / **200** 24h 内重复（`created:false`） | 同一用户同岗位 24h 去重；5 次/小时，超出 429/`10004`；见 `32-learning.md` §9 |
+| `GET /learning/admin/resource-requests` | Bearer + ADMIN；`status?`、`page`、`page_size` | `data{items[{target_job_title, role_key, role_name, count, pending_count, latest_at}], page, page_size, total, has_next}` | 按岗位词聚合，用于排补充优先级 |
 | `GET/POST/PATCH /learning/admin/resources`<br>`GET /learning/admin/resources/{id}`<br>`POST /learning/admin/resources/import`<br>`GET /learning/admin/resources/{id}/audits` | Bearer + `users.role=ADMIN`；批量导入 multipart md | 标准分页 / 资源对象（详情含正文）/ 导入汇总 / 审计分页 | 非管理员 403/`20008`；`slug` 重复 409/`70013`；每次变更写审计 |
+| `GET/PUT/DELETE /ai/config`<br>`POST /ai/config/test`<br>`POST /ai/test` | Bearer；`{provider, baseUrl?, model?, apiKey?}`（兼容 snake_case）；`PUT` 先探测后落库 | `data{available, configured, provider, baseUrl, model, apiKeyTail, status, usage, updatedAt}`；测试接口返回 `ok/latencyMs/models` | 只回显密钥后四位；`base_url` 仅 https（`AI_HTTP_ALLOWED_HOSTS` 可放行指定 http 域名）；私网/回环/链路本地/元数据地址与重定向统一 422/`60008`；见 `33-ai-config.md` |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
 
@@ -307,3 +312,5 @@
 | v0.3.6 | 2026-11-06 | 新增 `30-agent.md`（知识库 + 命令入口，`/help` 无 BYOK 可用）与 `31-community.md`（社区读写 + 隐式审核 `allow/flag/block` 与留痕）；迁移 `0015` 新增 4 张表；通用错误码补 `10010` |
 | v0.3.7 | 2026-11-06 | 新增 `32-learning.md`：学习资源库（`learning_resources` + 审计）、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入、URL 参考抓取清洗；迁移 `0016` 新增 `users.role` 与 2 张表；错误码补 `70011–70019` |
 | v0.3.8 | 2026-11-06 | 公测收口：单 worker 硬约束、健康检查扩存储、轮转日志、`scripts/backup_db.py`、注册开关/名额/邀请码（`30010–30012`）、社区待审帖作者可见、求职报告 PDF 导出；新增 `34-team.md` 与迁移 `0017_team_applications`（`11001/11002/11004`） |
+| v0.3.9 | 2026-11-07 | 模板标识统一：报告与学习规划顶层统一返回 `generated_by`（`model`/`template`）与 `is_placeholder`，保留 `generator` 追溯；`/learning/references` 收紧为 ADMIN；新增 `POST /learning/resource-requests`（24h 去重 + 限流）与 `GET /learning/admin/resource-requests`（按岗位聚合）；学习规划/岗位映射迁移 `0018`、资料需求迁移 `0019` |
+| v0.3.10 | 2026-11-07 | 新增 `33-ai-config.md`；`/ai/config` 修复 SSRF：`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、拒绝回环/私网/链路本地/保留/元数据地址、固定已校验 IP 防 DNS rebinding、关闭重定向与环境代理，统一 422/`60008`；新增 `AI_HTTP_ALLOWED_HOSTS` |

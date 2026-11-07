@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.core.ssrf import PinnedTarget
 from app.models import UserAIConfig
 from app.services import ai_config as ai_service
 
@@ -106,11 +107,40 @@ async def test_test_endpoint_with_one_time_key(client, user_factory, monkeypatch
     me = await user_factory(phone="13900000074")
     response = await client.post(
         f"{API}/test",
-        json={"provider": "ollama", "base_url": "http://127.0.0.1:11434/v1"},
+        json={"provider": "ollama", "base_url": "https://ollama.example.com/v1"},
         headers=me["headers"],
     )
     assert response.status_code == 200, response.text
     assert response.json()["data"]["ok"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "https://127.0.0.1:8000/v1",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://10.0.0.1/v1",
+        "https://192.168.1.1/v1",
+        "file:///etc/passwd",
+    ],
+)
+async def test_rejects_internal_base_url(client, user_factory, base_url):
+    me = await user_factory(phone="13900000076")
+    response = await client.put(
+        API,
+        json={
+            "provider": "openai-compatible",
+            "base_url": base_url,
+            "model_name": "my-model",
+            "api_key": "sk-test-1234",
+        },
+        headers=me["headers"],
+    )
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["code"] == 60008
+    assert payload["message"] == "该地址不被允许"
 
 
 async def test_deepseek_requires_api_key(client, user_factory, monkeypatch):
@@ -152,6 +182,16 @@ class _FakeClient:
 
 
 async def _probe_with(monkeypatch, outcome):
+    async def fake_target(*_args, **_kwargs):
+        return PinnedTarget(
+            url="https://api.deepseek.com/v1/chat/completions",
+            scheme="https",
+            host="api.deepseek.com",
+            port=443,
+            ip="8.8.8.8",
+        )
+
+    monkeypatch.setattr(ai_service, "resolve_public_target", fake_target)
     monkeypatch.setattr(ai_service.httpx, "AsyncClient", lambda **_kw: _FakeClient(outcome))
     await ai_service._probe(
         "deepseek", "https://api.deepseek.com/v1", "deepseek-chat", "sk-bad"
