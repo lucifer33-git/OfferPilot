@@ -15,6 +15,7 @@ declare module 'vue' {
     AppToolbar: typeof import('./components/shell/AppToolbar.vue')['default']
     DemoAccountEntry: typeof import('./components/dev/DemoAccountEntry.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
+    ElAutocomplete: typeof import('element-plus/es')['ElAutocomplete']
     ElButton: typeof import('element-plus/es')['ElButton']
     ElCheckbox: typeof import('element-plus/es')['ElCheckbox']
     ElCheckboxGroup: typeof import('element-plus/es')['ElCheckboxGroup']

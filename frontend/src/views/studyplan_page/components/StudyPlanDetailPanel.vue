@@ -74,9 +74,20 @@
           <el-button size="small" @click="loadRecommendations">重试</el-button>
         </div>
 
-        <p v-else-if="!recommendations.length" class="plan-detail__recommend-empty">
-          该计划暂无匹配资源。可到学习资源区浏览，或从链接导入外部资料。
-        </p>
+        <div v-else-if="!recommendations.length" class="plan-detail__recommend-empty">
+          <p class="plan-detail__recommend-empty-title">这个方向的资料正在补充</p>
+          <p v-if="requestRecord" class="plan-detail__recommend-empty-desc">
+            已收到「{{ requestRecord.targetTitle }}」的资料需求{{
+              requestRecord.id ? `（编号 ${requestRecord.id}）` : ''
+            }}，我们会优先补充这个方向。
+          </p>
+          <p v-else class="plan-detail__recommend-empty-desc">
+            当前岗位方向还没有匹配到站内资源。告诉我们你想要什么内容，我们会优先补充。
+          </p>
+          <el-button v-if="!requestRecord" size="small" @click="openRequestDialog">
+            告诉我们要什么方向
+          </el-button>
+        </div>
 
         <ul v-else class="plan-detail__recommend-list">
           <li
@@ -91,7 +102,17 @@
             <p class="plan-detail__task-meta">
               {{ [item.levelLabel, item.durationMinutes && `约 ${item.durationMinutes} 分钟`].filter(Boolean).join(' · ') }}
             </p>
-            <p v-if="item.matchReason" class="plan-detail__recommend-reason">
+            <span v-if="item.matchedSkills?.length" class="plan-detail__recommend-skills">
+              <span class="plan-detail__recommend-skills-label">命中技能</span>
+              <span
+                v-for="skill in item.matchedSkills"
+                :key="skill"
+                class="plan-detail__recommend-skill"
+              >
+                {{ skill }}
+              </span>
+            </span>
+            <p v-else-if="item.matchReason" class="plan-detail__recommend-reason">
               {{ item.matchReason }}
             </p>
           </li>
@@ -99,8 +120,48 @@
       </section>
 
       <p class="plan-detail__hint">
-        任务由后端按技能差距生成；状态更新会立即写入 PATCH /study-plans/{planId}/tasks/{taskId}。
+        任务由后端按技能差距生成，状态更新会立即保存。
       </p>
+
+      <el-dialog
+        v-model="requestDialogVisible"
+        title="告诉我们要什么方向"
+        width="460px"
+        append-to-body
+      >
+        <el-form label-position="top" @submit.prevent>
+          <el-form-item label="目标岗位" required>
+            <el-input
+              v-model="requestForm.targetTitle"
+              placeholder="如：前端开发工程师"
+              :maxlength="64"
+              show-word-limit
+            />
+          </el-form-item>
+          <el-form-item label="补充说明（选填）">
+            <el-input
+              v-model="requestForm.note"
+              type="textarea"
+              :rows="3"
+              :maxlength="200"
+              show-word-limit
+              placeholder="例如：想看前端工程化实战项目、校招面试题或学习路线"
+            />
+          </el-form-item>
+        </el-form>
+
+        <p v-if="requestError" class="plan-detail__error" role="alert">{{ requestError }}</p>
+        <p class="plan-detail__request-hint">
+          目标岗位已自动带出，可以修改；提交不会消耗生成额度。
+        </p>
+
+        <template #footer>
+          <el-button @click="requestDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="requestSubmitting" @click="submitRequest">
+            提交需求
+          </el-button>
+        </template>
+      </el-dialog>
     </template>
   </section>
 </template>
@@ -112,9 +173,10 @@
  * 真实模式：GET /api/v1/study-plans/{id} 取周任务，PATCH 更新状态；
  * mock 模式：GET /study-plan/{id} 只有 outline/practice，不伪造任务。
  */
-import { ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 
 import { getPlanRecommendations } from '@/api/learningResources'
+import { describeResourceFeedbackError, submitResourceRequest } from '@/api/resourceFeedback'
 import { TASK_STATUS, describeStudyError, getStudyPlanDetail, updateStudyTask } from '@/api/studyPlans'
 
 const props = defineProps({
@@ -131,6 +193,14 @@ const updatingId = ref('')
 const recommendations = ref([])
 const recommendLoading = ref(false)
 const recommendError = ref('')
+
+/* 资料需求反馈：按计划记录已提交状态，避免重复提交 */
+const REQUEST_STORAGE_PREFIX = 'offerpilot_resource_request:'
+const requestDialogVisible = ref(false)
+const requestSubmitting = ref(false)
+const requestError = ref('')
+const requestRecord = ref(null)
+const requestForm = reactive({ targetTitle: '', note: '' })
 
 async function load() {
   if (!props.planId) return
@@ -160,6 +230,69 @@ async function loadRecommendations() {
   }
 }
 
+function requestStorageKey() {
+  return `${REQUEST_STORAGE_PREFIX}${props.planId}`
+}
+
+function readRequestRecord() {
+  try {
+    const raw = localStorage.getItem(requestStorageKey())
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return parsed && parsed.targetTitle ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function saveRequestRecord(record) {
+  requestRecord.value = record
+  try {
+    localStorage.setItem(requestStorageKey(), JSON.stringify(record))
+  } catch {
+    // 隐私模式或存储配额不足时只保留当前会话状态
+  }
+}
+
+function openRequestDialog() {
+  requestError.value = ''
+  requestForm.note = ''
+  // 岗位词自动带出，用户仍可修改
+  requestForm.targetTitle = requestRecord.value?.targetTitle || detail.value?.targetTitle || ''
+  requestDialogVisible.value = true
+}
+
+async function submitRequest() {
+  if (requestSubmitting.value || requestRecord.value) return
+  const targetTitle = requestForm.targetTitle.trim()
+  if (!targetTitle) {
+    requestError.value = '请填写目标岗位方向'
+    return
+  }
+
+  requestSubmitting.value = true
+  requestError.value = ''
+  try {
+    const result = await submitResourceRequest({
+      targetTitle,
+      note: requestForm.note,
+      planId: props.planId,
+    })
+    saveRequestRecord({
+      id: result.id,
+      targetTitle,
+      status: result.status,
+      createdAt: new Date().toISOString(),
+    })
+    requestDialogVisible.value = false
+    ElMessage.success(`已收到「${targetTitle}」的资料需求，我们会优先补充`)
+  } catch (e) {
+    requestError.value = describeResourceFeedbackError(e)
+  } finally {
+    requestSubmitting.value = false
+  }
+}
+
 async function changeStatus(task, value) {
   if (value === task.rawStatus) return
   updatingId.value = task.id
@@ -179,6 +312,8 @@ async function changeStatus(task, value) {
 watch(
   () => props.planId,
   () => {
+    requestRecord.value = readRequestRecord()
+    requestDialogVisible.value = false
     load()
     loadRecommendations()
   },
@@ -352,12 +487,57 @@ watch(
 }
 
 .plan-detail__recommend-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-control);
+  background-color: var(--color-fill-secondary);
+}
+
+.plan-detail__recommend-empty-title {
+  margin: 0;
   font-size: 13px;
   line-height: 20px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.plan-detail__recommend-empty-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 19px;
   color: var(--color-label-secondary);
-  background-color: var(--color-fill-secondary);
+}
+
+.plan-detail__recommend-skills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.plan-detail__recommend-skills-label {
+  font-size: 11px;
+  color: var(--color-label-tertiary);
+}
+
+.plan-detail__recommend-skill {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--color-accent);
+  background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+.plan-detail__request-hint {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-label-tertiary);
 }
 
 .plan-detail__recommend-list {

@@ -63,6 +63,7 @@ export async function getStudyPlanDetail(id) {
       status: data?.status || '',
       progress: data?.progress ?? 0,
       goal: data?.goal || '',
+      targetTitle: data?.targetTitle || String(data?.goal || '').replace('目标岗位：', ''),
       tasks: [],
       outline: data?.detail?.outline || [],
       practice: data?.detail?.practice || null,
@@ -78,6 +79,7 @@ export async function getStudyPlanDetail(id) {
     status: PLAN_STATUS[plan.status] || plan.status,
     progress: plan.progress?.percent ?? 0,
     goal: plan.target_job_title ? `目标岗位：${plan.target_job_title}` : '未指定目标岗位',
+    targetTitle: plan.target_job_title || '',
     tasks: (plan.tasks || []).map((task) => ({
       id: task.id,
       title: task.title,

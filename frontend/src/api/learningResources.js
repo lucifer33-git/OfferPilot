@@ -234,6 +234,8 @@ export function normalizeRecommendationList(payload) {
       const matched = asArray(entry?.matched_skills)
       return {
         ...resource,
+        // 命中技能用于在资源卡片上说明「为什么推荐这篇」
+        matchedSkills: matched,
         matchReason: matched.length ? `与计划技能「${matched.join('、')}」相关` : resource.matchReason,
       }
     })

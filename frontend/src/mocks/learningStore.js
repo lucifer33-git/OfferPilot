@@ -19,6 +19,9 @@ const ALLOWED_CATEGORIES = new Set(['计算机类', '金融/财会类'])
 const STORAGE_STATUS = new Set(['DRAFT', 'PUBLISHED', 'ARCHIVED'])
 const LEVELS = new Set(['BEGINNER', 'INTERMEDIATE', 'ADVANCED'])
 
+/** mock 下记录已提交的资料方向，模拟后端去重 */
+const submittedRequests = new Set()
+
 function normalizeLevel(value) {
   const level = String(value || '').toUpperCase()
   return LEVELS.has(level) ? level : ''
@@ -121,12 +124,17 @@ function recommendationResponse(url) {
         resource: item,
         score: hits.length,
         reason: hits.length ? `与你计划中的「${hits[0]}」相关` : '',
+        matched_skills: hits,
       }
     })
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score || b.resource.sort_weight - a.resource.sort_weight)
     .slice(0, 3)
-    .map((item) => ({ ...toSummary(item.resource), match_reason: item.reason }))
+    .map((item) => ({
+      ...toSummary(item.resource),
+      matched_skills: item.matched_skills,
+      match_reason: item.reason,
+    }))
 
   return {
     code: 0,
@@ -137,6 +145,28 @@ function recommendationResponse(url) {
 
 function findResource(id) {
   return ensureStore().find((item) => item.id === id) || null
+}
+
+/** 学习资源需求反馈：模拟后端校验与去重 */
+function resourceRequestResponse(body = {}) {
+  const target = String(body?.target_job_title || '').trim()
+  if (!target) {
+    return { code: 10004, message: '请填写目标岗位方向', data: null }
+  }
+  const key = target.toLowerCase()
+  if (submittedRequests.has(key)) {
+    return { code: 11002, message: '该方向已提交过需求，我们正在补充', data: null }
+  }
+  submittedRequests.add(key)
+  return {
+    code: 0,
+    message: 'ok',
+    data: {
+      id: `req-${Date.now().toString(36)}`,
+      status: 'PENDING',
+      target_job_title: target,
+    },
+  }
 }
 
 function decodeTitle(url) {
@@ -353,7 +383,8 @@ export function handleLearningStoreRoute(path, method, body, url, empty = false)
   const isLearning = path.startsWith('/api/v1/learning/resources')
   const isAdmin = path.startsWith('/api/v1/learning/admin/resources')
   const isReferenceImport = path === '/api/v1/learning/references'
-  if (!isLearning && !isAdmin && !isReferenceImport) return null
+  const isResourceRequest = path === '/api/v1/learning/resource-requests'
+  if (!isLearning && !isAdmin && !isReferenceImport && !isResourceRequest) return null
 
   if (empty) {
     if (method === 'GET') {
@@ -382,6 +413,9 @@ export function handleLearningStoreRoute(path, method, body, url, empty = false)
   }
   if (isReferenceImport && method === 'POST') {
     return importUrlResponse(body)
+  }
+  if (isResourceRequest && method === 'POST') {
+    return resourceRequestResponse(body)
   }
   if (isLearning && method === 'GET') {
     const id = path.split('/').filter(Boolean).pop()
