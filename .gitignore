@@ -57,3 +57,10 @@ backend/data/tech_frontier/snapshots/
 
 # --- 学习资源抓取缓存（运行时产物，不入库） ---
 backend/data/learning/.fetch_cache/
+
+# --- 部署打包/上传临时产物（本地文件，不入库） ---
+*.tar.gz
+*.tgz
+*.7z
+*.zip
+deploy-pack/
