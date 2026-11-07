@@ -53,6 +53,14 @@ describe('导入失败原因', () => {
   it('未知错误保留服务端 message，而不是改写为网络错误', () => {
     expect(describeImportError({ code: 599, message: '正文解析失败' }).title).toBe('正文解析失败')
   })
+
+  it('管理员鉴权失败映射为需要管理员权限，不显示成网络错误', () => {
+    expect(describeImportError({ code: 20008, message: '仅管理员可执行该操作' })).toMatchObject({
+      kind: 'admin_required',
+      title: '需要管理员权限',
+    })
+    expect(describeImportError({ code: 403 }).title).toBe('需要管理员权限')
+  })
 })
 
 describe('管理员角色判断', () => {

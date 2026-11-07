@@ -70,6 +70,7 @@ import { computed, ref } from 'vue'
 import { Globe2 } from 'lucide-vue-next'
 
 import { describeImportError, importResourceFromUrl } from '@/api/learningResources'
+import { useAdminAccess } from '@/composables/useAdminAccess'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -81,6 +82,9 @@ const visible = computed({
   get: () => props.modelValue,
   set: (value) => emit('update:modelValue', value),
 })
+
+// 入口已经按角色隐藏；这里再做一次兜底，保证其他路径触发时给出明确权限提示
+const { checkAdminAccess } = useAdminAccess()
 
 const url = ref('')
 const submitting = ref(false)
@@ -110,6 +114,15 @@ async function submit() {
   if (submitting.value) return
   failure.value = null
   successResource.value = null
+
+  const allowed = await checkAdminAccess()
+  if (!allowed) {
+    failure.value = {
+      title: '需要管理员权限',
+      hint: '「从链接导入」仅管理员可用，如需使用请联系管理员。',
+    }
+    return
+  }
 
   const raw = url.value.trim()
   if (!raw) {

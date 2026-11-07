@@ -13,6 +13,7 @@
 import { request } from './client'
 import { isMockMode } from './market'
 import { formatDate } from '@/utils/datetime'
+import { resolveTemplateInfo } from '@/utils/generation'
 
 const PLAN_STATUS = { ACTIVE: '进行中', ARCHIVED: '已归档' }
 export const TASK_STATUS = { TODO: '待开始', DOING: '进行中', DONE: '已完成' }
@@ -68,6 +69,7 @@ export async function getStudyPlanDetail(id) {
       outline: data?.detail?.outline || [],
       practice: data?.detail?.practice || null,
       updatedAt: data?.updatedAt || '',
+      template: resolveTemplateInfo(data),
     }
   }
 
@@ -94,6 +96,8 @@ export async function getStudyPlanDetail(id) {
     outline: [],
     practice: null,
     updatedAt: formatDate(plan.updated_at),
+    // 学习规划用 generated_by / generator；没有 is_placeholder 字段
+    template: resolveTemplateInfo(plan),
   }
 }
 

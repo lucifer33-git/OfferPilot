@@ -7,7 +7,7 @@
  * - GET  /learning/resources                        列表（page/page_size/category/tag/q）
  * - GET  /learning/resources/{id}                   详情（含 body_markdown，仅 PUBLISHED）
  * - GET  /learning/recommendations                  计划推荐（plan_id）
- * - POST /learning/references                       从 URL 导入（DRAFT）
+ * - POST /learning/references                       从 URL 导入（管理员，DRAFT）
  * - GET  /learning/admin/resources                  管理员列表
  * - GET  /learning/admin/resources/{id}             管理员详情（含草稿正文）
  * - POST /learning/admin/resources                  新建
@@ -279,7 +279,7 @@ export async function getPlanRecommendations(planId) {
   return normalizeRecommendationList(data)
 }
 
-/* ---------------- URL 导入 ---------------- */
+/* ---------------- URL 导入（管理员专属，入口按 role 隐藏，接口失败再兜底提示） ---------------- */
 
 export async function importResourceFromUrl(url) {
   const data = await request('/learning/references', {
@@ -293,6 +293,14 @@ export async function importResourceFromUrl(url) {
 }
 
 const IMPORT_ERROR_RULES = [
+  {
+    // 管理端鉴权失败（HTTP 403 / 业务码 20008）必须先于「来源站点拒绝抓取」判断
+    kind: 'admin_required',
+    title: '需要管理员权限',
+    hint: '「从链接导入」仅管理员可用，如需使用请联系管理员。',
+    codes: [403, 20008],
+    pattern: /仅管理员|权限不足|admin required/i,
+  },
   {
     kind: 'fetch_failed',
     title: '抓取失败',
@@ -311,7 +319,7 @@ const IMPORT_ERROR_RULES = [
     kind: 'blocked',
     title: '目标站点拒绝抓取',
     hint: '该站点不允许自动抓取，可改用「新建资源」粘贴正文',
-    codes: [403, 70015],
+    codes: [70015],
     pattern: /拒绝|禁止抓取|robots|forbidden|blocked/i,
   },
   {

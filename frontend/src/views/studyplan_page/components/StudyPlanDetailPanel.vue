@@ -10,7 +10,10 @@
     <template v-else-if="detail">
       <header class="plan-detail__head">
         <div>
-          <p class="plan-detail__title">{{ detail.title }}</p>
+          <p class="plan-detail__title">
+            <span>{{ detail.title }}</span>
+            <TemplateBadge v-if="detail.template?.isTemplate" />
+          </p>
           <p class="plan-detail__meta">{{ [detail.goal, detail.status, detail.updatedAt && `更新 ${detail.updatedAt}`].filter(Boolean).join(' · ') }}</p>
         </div>
         <span class="plan-detail__progress-text">{{ detail.progress }}%</span>
@@ -175,6 +178,7 @@
  */
 import { reactive, ref, watch } from 'vue'
 
+import TemplateBadge from '@/components/common/TemplateBadge.vue'
 import { getPlanRecommendations } from '@/api/learningResources'
 import { describeResourceFeedbackError, submitResourceRequest } from '@/api/resourceFeedback'
 import { TASK_STATUS, describeStudyError, getStudyPlanDetail, updateStudyTask } from '@/api/studyPlans'
@@ -346,6 +350,10 @@ watch(
 }
 
 .plan-detail__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   font-size: 15px;
   font-weight: 600;
   color: var(--color-label);

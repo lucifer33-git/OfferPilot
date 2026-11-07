@@ -12,6 +12,7 @@
 import { request } from './client'
 import { isMockMode } from './market'
 import { formatDate } from '@/utils/datetime'
+import { resolveTemplateInfo } from '@/utils/generation'
 
 const STATUS_LABELS = {
   QUEUED: '排队中',
@@ -155,6 +156,8 @@ function normalizeDetail(report) {
     sections: buildSections(report),
     error: report.error || '',
     rawStatus: report.status,
+    // 报告响应没有顶层 generated_by，这里兼容 generator / content 多字段读取
+    template: resolveTemplateInfo(report),
   }
 }
 

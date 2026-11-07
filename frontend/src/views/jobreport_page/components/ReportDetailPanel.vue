@@ -41,7 +41,10 @@
             <span class="report__score-label">匹配分</span>
           </div>
           <div class="report__overview-main">
-            <p class="report__job">{{ report.jobTitle }}</p>
+            <p class="report__job">
+              <span>{{ report.jobTitle }}</span>
+              <TemplateBadge v-if="report.template?.isTemplate" />
+            </p>
             <p class="report__meta">{{ [report.company, report.createdAt, report.status].filter(Boolean).join(' · ') }}</p>
             <div v-if="report.keywords.length" class="report__keywords">
               <span v-for="keyword in report.keywords" :key="keyword" class="report__keyword">
@@ -74,6 +77,7 @@ import { FileDown, FileText } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
+import TemplateBadge from '@/components/common/TemplateBadge.vue'
 import { describeExportError, exportReportPdf } from '@/api/reportExport'
 import { getReportDetail } from '@/api/reports'
 import { useAsyncData } from '@/composables/useAsyncData'
@@ -170,6 +174,10 @@ watch(
 }
 
 .report__job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   font-size: 17px;
   font-weight: 600;
   color: var(--color-label);

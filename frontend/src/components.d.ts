@@ -54,5 +54,6 @@ declare module 'vue' {
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SectionHeader: typeof import('./components/common/SectionHeader.vue')['default']
+    TemplateBadge: typeof import('./components/common/TemplateBadge.vue')['default']
   }
 }

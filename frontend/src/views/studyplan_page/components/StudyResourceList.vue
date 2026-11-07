@@ -5,7 +5,7 @@
       :description="`共 ${total} 份资源，覆盖计算机类与金融/财会类；可按分类、标签或关键词筛选。`"
     >
       <template #actions>
-        <el-button size="small" @click="importVisible = true">
+        <el-button v-if="isAdmin" size="small" @click="importVisible = true">
           <Link2 :size="16" class="resource-list__action-icon" />
           从链接导入
         </el-button>
@@ -58,11 +58,7 @@
     <div v-else-if="!resources.length" class="surface-card resource-list__state">
       <EmptyState
         :title="hasFilters ? '没有符合筛选条件的资源' : '暂无学习资源'"
-        :description="
-          hasFilters
-            ? '试试其他关键词、分类或标签，或清空筛选后查看全部资源。'
-            : '可以点击「从链接导入」添加公开网页，或等待管理员发布站内文档。'
-        "
+        :description="emptyDescription"
         :icon="BookOpen"
       >
         <template v-if="hasFilters" #action>
@@ -135,6 +131,7 @@ import { BookOpen, Globe2, Link2, Search } from 'lucide-vue-next'
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
 import { RESOURCE_CATEGORIES, listResources } from '@/api/learningResources'
+import { useAdminAccess } from '@/composables/useAdminAccess'
 import { useAsyncData } from '@/composables/useAsyncData'
 import ResourceImportDialog from './ResourceImportDialog.vue'
 import StudyResourceDetailDrawer from './StudyResourceDetailDrawer.vue'
@@ -149,6 +146,9 @@ const detailVisible = ref(false)
 const importVisible = ref(false)
 const selectedResourceId = ref('')
 
+// 「从链接导入」仅管理员可用：入口按 /users/me 的 role 判定，未确认前不显示
+const { isAdmin, checkAdminAccess } = useAdminAccess()
+
 const { data, loading, error, load } = useAsyncData((params) => listResources(params), null)
 const resources = computed(() => data.value?.items || [])
 const total = computed(() => data.value?.total || 0)
@@ -156,6 +156,12 @@ const tagOptions = computed(() => data.value?.tagOptions || [])
 const hasFilters = computed(
   () => Boolean(keyword.value.trim() || category.value || tag.value),
 )
+const emptyDescription = computed(() => {
+  if (hasFilters.value) return '试试其他关键词、分类或标签，或清空筛选后查看全部资源。'
+  return isAdmin.value
+    ? '可以点击「从链接导入」添加公开网页，或等待管理员发布站内文档。'
+    : '可以等待管理员发布站内文档。'
+})
 
 function resourceMeta(item) {
   return [
@@ -215,7 +221,10 @@ watch([category, tag], () => {
   loadResources()
 })
 
-onMounted(loadResources)
+onMounted(() => {
+  checkAdminAccess()
+  loadResources()
+})
 </script>
 
 <style scoped>
