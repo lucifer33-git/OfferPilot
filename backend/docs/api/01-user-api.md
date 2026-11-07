@@ -387,7 +387,8 @@ GET /api/v1/users/me
 - **错误**：`401/20003`
 
 > **实现状态（2026-11-03）**：已实现，代码 `app/routers/users.py` + `app/dependencies/auth.py`。
-> 当前 `users` 表只有认证字段，返回 `{id, phone(脱敏), nickname, avatar_url, status, created_at}`；`skills`/`profile_completeness` 等字段随资料模块补齐。
+> 当前 `users` 表只有认证字段，返回 `{id, phone(脱敏), nickname, avatar_url, status, role, created_at}`；`skills`/`profile_completeness` 等字段随资料模块补齐。
+> `role` 取值为 `USER` / `ADMIN`，与登录 / 注册响应的 `data.user.role` 同源（`users.role`），前端按 `role === 'ADMIN'` 判断管理入口。
 > 实际错误码：缺令牌 `401/20001`、令牌无效或会话已撤销 `401/20002`、令牌过期 `401/20003`、账号禁用 `403/20006`。
 
 ### 3.2 更新个人资料

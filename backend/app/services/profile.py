@@ -111,6 +111,7 @@ async def serialize_profile(db: AsyncSession, user: User) -> dict:
         "skills": [{"name": item.skill_name, "level": item.level} for item in skills],
         "profile_completeness": profile.profile_completeness,
         "status": user.status,
+        "role": user.role,
         "entitlement_type": user.entitlement_type,
         "quota_remaining": user.quota_remaining,
         "created_at": iso_now(user.created_at),

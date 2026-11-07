@@ -153,6 +153,7 @@ POST /api/v1/auth/register
       "nickname": "同学_1234",
       "avatar_url": null,
       "status": "ACTIVE",
+      "role": "USER",
       "created_at": "2026-11-01T17:30:00+08:00"
     },
     "tokens": {
@@ -209,7 +210,7 @@ POST /api/v1/auth/login
   "code": 0,
   "message": "ok",
   "data": {
-    "user": { "id": "0193...", "phone": "138****1234", "nickname": "同学_1234", "avatar_url": null, "status": "ACTIVE", "created_at": "2026-11-01T17:30:00+08:00" },
+    "user": { "id": "0193...", "phone": "138****1234", "nickname": "同学_1234", "avatar_url": null, "status": "ACTIVE", "role": "USER", "created_at": "2026-11-01T17:30:00+08:00" },
     "tokens": { "access_token": "eyJ...", "refresh_token": "eyJ...", "token_type": "Bearer", "expires_in": 1800 }
   },
   "request_id": "0193f0c2-...",
@@ -270,7 +271,9 @@ POST /api/v1/auth/refresh
 - **轮换规则（必须实现，否则令牌可被无限重放）**
   1. 每次刷新签发**新的** refresh_token，旧的在服务端标记为已使用。
   2. **5 秒幂等窗口**：同一旧 refresh 在 5 秒内被重复提交（前端并发刷新、网络重试），返回**同一组**新令牌，不判为攻击。
-  3. 超过 5 秒再次使用已轮换的旧令牌 → 判定为令牌泄露，**撤销该用户全部会话**，返回 `401 / 20004`，前端必须跳转登录页。
+  3. 超过 5 秒再次使用已轮换的旧令牌：
+     - 若后继令牌**已被实际使用**（已再次轮换）或已撤销 → 判定为令牌泄露，**撤销该用户全部会话**，返回 `401 / 20004`，前端必须跳转登录页；
+     - 若后继令牌**从未被使用**（响应超时/丢失后客户端重试）→ 按幂等重试处理，返回**同一组**后继令牌，不撤销会话。
   4. 刷新时校验用户状态：已禁用 → `403 / 20006`；已注销 → `401 / 20004`。
   5. **并发原子性**：轮换使用 `UPDATE ... WHERE rotated_at IS NULL` 条件更新，只有一个并发请求能抢占；
      竞争失败者回滚后按 5 秒宽限期复用胜者的同一组令牌。`user_sessions.replaced_by` 另有唯一索引兜底，
@@ -399,7 +402,8 @@ POST /api/v1/auth/logout
 | AUTH-10 | 账号禁用 | 管理端置 DISABLED 后登录 | 403 / 20006 |
 | AUTH-11 | 连续失败锁定 | 连续 10 次错误密码 | 第 10 次后 429 / 20010 |
 | AUTH-12 | 刷新成功 | 用 refresh 换新令牌 | 200，新 refresh ≠ 旧 refresh |
-| AUTH-13 | 旧令牌复用 | 用已轮换的旧 refresh 再刷新（>5 秒） | 401 / 20004，且该用户全部会话失效 |
+| AUTH-13 | 旧令牌复用（后继令牌已使用） | 用旧 refresh 再刷新（>5 秒，且后继令牌已被使用） | 401 / 20004，且该用户全部会话失效 |
+| AUTH-13b | 旧令牌重试（后继令牌未使用） | 用旧 refresh 重试（>5 秒，后继令牌从未被使用） | 200，返回**同一组**后继令牌，不撤销会话 |
 | AUTH-14 | 并发刷新 | 5 秒内用同一 refresh 并发 3 次 | 3 次均 200，返回**同一组**新令牌 |
 | AUTH-15 | access 当 refresh | 用 access_token 调 refresh | 401 / 20002 |
 | AUTH-16 | 登出 | 携 Bearer + refresh 登出 | 200，`revoked_count=1`，旧 refresh 立即失效 |

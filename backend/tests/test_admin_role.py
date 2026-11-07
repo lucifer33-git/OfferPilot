@@ -10,7 +10,9 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.models import User, UserRole
 from app.services.admin import apply_bootstrap_admin, ensure_admin_bootstrap
-from tests.helpers import register_user
+from tests.helpers import PASSWORD, register_user
+
+API = "/api/v1"
 
 
 def test_apply_bootstrap_admin_promotes_matching_student(monkeypatch):
@@ -72,3 +74,38 @@ async def test_ensure_admin_bootstrap_promotes_existing_account(
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.student_id == "2025111191"))
     assert user.role == UserRole.ADMIN
+
+
+async def test_student_role_exposed_in_login_and_profile(client):
+    """学生账号：注册、登录、/users/me 三处 user 对象都带 role=USER。"""
+    identity = await register_user(client, phone="13900000041")
+    assert identity["user"]["role"] == UserRole.USER
+
+    login = await client.post(
+        f"{API}/auth/login", json={"phone": identity["phone"], "password": PASSWORD}
+    )
+    assert login.status_code == 200, login.text
+    assert login.json()["data"]["user"]["role"] == UserRole.USER
+
+    profile = await client.get(f"{API}/users/me", headers=identity["headers"])
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["data"]["user"]["role"] == UserRole.USER
+
+
+async def test_admin_role_exposed_in_login_and_profile(client, session_factory):
+    """管理员账号：登录、/users/me 的 user 对象都带 role=ADMIN。"""
+    identity = await register_user(client, phone="13900000042")
+    async with session_factory() as session:
+        user = await session.scalar(select(User).where(User.id == identity["id"]))
+        user.role = UserRole.ADMIN
+        await session.commit()
+
+    login = await client.post(
+        f"{API}/auth/login", json={"phone": identity["phone"], "password": PASSWORD}
+    )
+    assert login.status_code == 200, login.text
+    assert login.json()["data"]["user"]["role"] == UserRole.ADMIN
+
+    profile = await client.get(f"{API}/users/me", headers=identity["headers"])
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["data"]["user"]["role"] == UserRole.ADMIN

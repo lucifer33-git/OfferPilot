@@ -104,6 +104,8 @@ class AuthUser(BaseModel):
     nickname: str
     avatar_url: str | None = None
     status: str
+    # 权限角色：USER / ADMIN；前端按 `role === 'ADMIN'` 判断管理入口
+    role: str
     entitlement_type: str
     quota_remaining: int | None = None
     created_at: str

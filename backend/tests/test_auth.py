@@ -248,12 +248,41 @@ async def test_refresh_rotates_and_grace_window(client: AsyncClient):
     assert again.json()["data"]["access_token"] == rotated["access_token"]
 
 
-async def test_refresh_reuse_after_grace_revokes_all(client: AsyncClient, monkeypatch):
+async def test_refresh_replay_after_grace_but_successor_unused_is_idempotent(
+    client: AsyncClient, monkeypatch
+):
+    """超宽限重放旧令牌，但新令牌从未被使用：按响应丢失后的重试处理，不踢人。"""
     registered = (await register(client)).json()["data"]["tokens"]
     monkeypatch.setattr(settings, "refresh_grace_seconds", -1)
 
     rotated = (
         await client.post(f"{API}/refresh", json={"refresh_token": registered["refresh_token"]})
+    ).json()["data"]
+
+    retried = await client.post(
+        f"{API}/refresh", json={"refresh_token": registered["refresh_token"]}
+    )
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["data"]["refresh_token"] == rotated["refresh_token"]
+    assert retried.json()["data"]["access_token"] == rotated["access_token"]
+
+    # 会话未撤销：后继令牌仍可正常轮换
+    after = await client.post(f"{API}/refresh", json={"refresh_token": rotated["refresh_token"]})
+    assert after.status_code == 200
+    assert after.json()["data"]["refresh_token"] != rotated["refresh_token"]
+
+
+async def test_refresh_reuse_after_successor_used_revokes_all(client: AsyncClient, monkeypatch):
+    """新令牌已被实际使用后，旧令牌再现：判定泄露，撤销全部会话。"""
+    registered = (await register(client)).json()["data"]["tokens"]
+    monkeypatch.setattr(settings, "refresh_grace_seconds", -1)
+
+    first = (
+        await client.post(f"{API}/refresh", json={"refresh_token": registered["refresh_token"]})
+    ).json()["data"]
+    # 让后继令牌被真正使用一次：轮换链前进到第二代
+    second = (
+        await client.post(f"{API}/refresh", json={"refresh_token": first["refresh_token"]})
     ).json()["data"]
 
     reused = await client.post(
@@ -262,8 +291,8 @@ async def test_refresh_reuse_after_grace_revokes_all(client: AsyncClient, monkey
     assert reused.status_code == 401
     assert reused.json()["code"] == 20004
 
-    # 全部会话已被撤销，新的刷新令牌同样失效
-    after = await client.post(f"{API}/refresh", json={"refresh_token": rotated["refresh_token"]})
+    # 全部会话已被撤销，最新刷新令牌同样失效
+    after = await client.post(f"{API}/refresh", json={"refresh_token": second["refresh_token"]})
     assert after.status_code == 401
     assert after.json()["code"] == 20004
 

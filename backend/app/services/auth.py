@@ -96,6 +96,7 @@ def to_auth_user(user: User) -> AuthUser:
         nickname=user.nickname,
         avatar_url=user.avatar_url,
         status=user.status,
+        role=user.role,
         entitlement_type=user.entitlement_type,
         quota_remaining=user.quota_remaining,
         created_at=iso_now(user.created_at),
@@ -360,14 +361,23 @@ async def _refresh_rotated(
     user_id: str,
     now: datetime,
 ) -> TokenPair:
-    """旧令牌已被轮换：宽限期内复用后继令牌，超窗判定为泄露并全端下线。"""
+    """旧令牌已被轮换：新令牌尚未被使用时按延迟重试处理，一旦被实际使用则判定泄露。
+
+    误伤场景（必须避免）：前端请求已成功轮换，但响应超时/丢失，客户端用旧令牌重试。
+    此时后继令牌还没被任何人用过，重放旧令牌不应导致全端下线。
+    """
     within_grace = (now - session.rotated_at).total_seconds() <= settings.refresh_grace_seconds
     successor = None
     if session.replaced_by:
         successor = await db.scalar(
             select(UserSession).where(UserSession.jti == session.replaced_by)
         )
-    if within_grace and successor is not None and successor.revoked_at is None:
+    # 两种安全可复用情形：宽限期内（并发/快速重试），或后继令牌尚未被使用（响应丢失后重试）
+    if (
+        successor is not None
+        and successor.revoked_at is None
+        and (within_grace or successor.rotated_at is None)
+    ):
         return _tokens_for_session(successor, user_id)
     await _revoke_all_sessions(db, user_id)
     await db.commit()
