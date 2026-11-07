@@ -281,7 +281,12 @@ async function handleSubmit() {
       return
     }
 
-    setSession(result.data.token, result.data.user)
+    setSession(
+      result.data.token,
+      result.data.user,
+      result.data.refreshToken,
+      result.data.expiresIn,
+    )
     ElMessage.success('注册成功，已自动登录')
     await router.push(resolveRedirect(route.query.redirect))
   } finally {

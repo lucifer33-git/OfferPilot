@@ -133,7 +133,12 @@ async function handleSubmit() {
       return
     }
 
-    setSession(result.data.token, result.data.user)
+    setSession(
+      result.data.token,
+      result.data.user,
+      result.data.refreshToken,
+      result.data.expiresIn,
+    )
     ElMessage.success('登录成功')
     await router.push(resolveRedirect(route.query.redirect))
   } finally {

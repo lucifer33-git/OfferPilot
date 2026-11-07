@@ -39,7 +39,16 @@ export async function loginWithPassword({ account, password }) {
       if (!token) {
         return { code: 40101, message: '登录响应缺少访问令牌，请检查接口契约', data: null }
       }
-      return { code: 0, message: '登录成功', data: { token, user: payload.user } }
+      return {
+        code: 0,
+        message: '登录成功',
+        data: {
+          token,
+          refreshToken: payload?.tokens?.refresh_token || '',
+          expiresIn: payload?.tokens?.expires_in || 0,
+          user: payload.user,
+        },
+      }
     } catch (error) {
       return {
         code: error.code || 40101,
@@ -99,7 +108,16 @@ export async function registerWithStudentId({ studentId, password, nickname, inv
     if (!token) {
       return { code: 40001, message: '注册成功但未返回访问令牌，请直接登录', data: null }
     }
-    return { code: 0, message: '注册成功', data: { token, user: payload.user } }
+    return {
+      code: 0,
+      message: '注册成功',
+      data: {
+        token,
+        refreshToken: payload?.tokens?.refresh_token || '',
+        expiresIn: payload?.tokens?.expires_in || 0,
+        user: payload.user,
+      },
+    }
   } catch (error) {
     return {
       code: error.code || 0,

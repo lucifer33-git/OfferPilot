@@ -7,14 +7,27 @@
  */
 import { computed, ref } from 'vue'
 
-import { isAdminUser } from '@/api/learningResources'
+import { getUserRole, isAdminUser } from '@/api/learningResources'
 import { getMyProfile } from '@/api/profile'
-import { getToken } from './useAuth'
+import { getStoredUser, getToken } from './useAuth'
 
 const isAdmin = ref(false)
 const checking = ref(false)
 let lastCheckedToken = null
 let pending = null
+
+/**
+ * 角色来源优先级：
+ * 1. `/users/me` 返回的 `role`（后端契约的主来源）；
+ * 2. 登录响应写入 localStorage 的用户缓存 `role`（兼容登录响应先带 role 的情况）；
+ * 3. 两处都没有 role 时 fail-closed（后端补齐 /users/me 的 role 后自动恢复）。
+ */
+function resolveAdmin(user) {
+  if (getUserRole(user)) return isAdminUser(user)
+  const cached = getStoredUser()
+  if (getUserRole(cached)) return isAdminUser(cached)
+  return false
+}
 
 async function check({ force = false } = {}) {
   const token = getToken()
@@ -31,14 +44,15 @@ async function check({ force = false } = {}) {
   checking.value = true
   pending = getMyProfile()
     .then((user) => {
-      isAdmin.value = isAdminUser(user)
+      isAdmin.value = resolveAdmin(user)
       lastCheckedToken = token
       return isAdmin.value
     })
     .catch(() => {
-      isAdmin.value = false
+      // /users/me 失败时仍用登录响应缓存的 role 兜底；两处都缺失则 fail-closed
+      isAdmin.value = resolveAdmin(null)
       lastCheckedToken = token
-      return false
+      return isAdmin.value
     })
     .finally(() => {
       checking.value = false

@@ -10,6 +10,9 @@ import { shallowRef } from 'vue'
 
 const TOKEN_KEY = 'offerpilot_token'
 const USER_KEY = 'offerpilot_user'
+const REFRESH_KEY = 'offerpilot_refresh_token'
+/** access token 失效时间戳（由登录/刷新响应的 expires_in 计算，不解析 JWT 内容） */
+const EXPIRES_KEY = 'offerpilot_token_expires_at'
 
 /** 演示令牌前缀：生产环境一律视为无效 */
 export const DEMO_TOKEN_PREFIX = 'demo.'
@@ -38,6 +41,8 @@ export function getToken() {
   if (token.startsWith(DEMO_TOKEN_PREFIX) && !import.meta.env.DEV) {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
+    localStorage.removeItem(REFRESH_KEY)
+    localStorage.removeItem(EXPIRES_KEY)
     currentUser.value = null
     return null
   }
@@ -45,14 +50,56 @@ export function getToken() {
   return token
 }
 
+/** 读取刷新令牌（用于 access token 过期后静默续期） */
+export function getRefreshToken() {
+  return localStorage.getItem(REFRESH_KEY)
+}
+
+/** 读取本地缓存的最新用户对象（登录响应写入；切换账号后以此为准） */
+export function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+/** 读取 access token 失效时间戳（毫秒）；未知时返回 0 */
+export function getTokenExpiresAt() {
+  const value = Number(localStorage.getItem(EXPIRES_KEY))
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** 刷新成功后只更新令牌，保留本地缓存的用户信息 */
+export function updateTokens(token, refreshToken, expiresIn) {
+  localStorage.setItem(TOKEN_KEY, token)
+  if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken)
+  const seconds = Number(expiresIn)
+  if (Number.isFinite(seconds) && seconds > 0) {
+    localStorage.setItem(EXPIRES_KEY, String(Date.now() + seconds * 1000))
+  } else {
+    localStorage.removeItem(EXPIRES_KEY)
+  }
+}
+
 /**
  * 写入登录态（真实接口返回后调用同一方法）。
  * @param {string} token 访问令牌
  * @param {object} user 展示用用户信息
+ * @param {string} [refreshToken] 刷新令牌；缺省时清掉旧刷新令牌，避免跨账号串用
+ * @param {number} [expiresIn] access token 有效秒数（来自 tokens.expires_in）
  */
-export function setSession(token, user) {
+export function setSession(token, user, refreshToken, expiresIn) {
   localStorage.setItem(TOKEN_KEY, token)
   localStorage.setItem(USER_KEY, JSON.stringify(user))
+  if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken)
+  else localStorage.removeItem(REFRESH_KEY)
+  const seconds = Number(expiresIn)
+  if (Number.isFinite(seconds) && seconds > 0) {
+    localStorage.setItem(EXPIRES_KEY, String(Date.now() + seconds * 1000))
+  } else {
+    localStorage.removeItem(EXPIRES_KEY)
+  }
   currentUser.value = user
 }
 
@@ -60,5 +107,7 @@ export function setSession(token, user) {
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
+  localStorage.removeItem(REFRESH_KEY)
+  localStorage.removeItem(EXPIRES_KEY)
   currentUser.value = null
 }
