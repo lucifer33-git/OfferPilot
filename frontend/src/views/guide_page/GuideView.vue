@@ -256,11 +256,29 @@ function scrollTo(id) {
 }
 
 async function copyCommand(text) {
-  try {
-    await navigator.clipboard.writeText(text)
+  // HTTP（非安全上下文）下 navigator.clipboard 不存在，直接调用会抛错，这里做两级兜底
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      ElMessage.success(`已复制：${text}`)
+      return
+    } catch {
+      // 落到下面的 execCommand 兜底
+    }
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  const copied = document.execCommand('copy')
+  document.body.removeChild(textarea)
+  if (copied) {
     ElMessage.success(`已复制：${text}`)
-  } catch {
-    ElMessage.error('复制失败，请手动选择命令文本')
+  } else {
+    ElMessage.error('当前浏览器不允许自动复制，请手动选中命令文本复制')
   }
 }
 
