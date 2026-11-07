@@ -5,15 +5,28 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errors import ApiError, success
+from app.core.rate_limit import learning_request_user_limiter
 from app.db.session import get_db
 from app.dependencies.auth import get_current_user, require_admin
-from app.models import LEARNING_CATEGORIES, LEARNING_DIFFICULTIES, LEARNING_STATUSES, User
+from app.models import (
+    DEMAND_DIRECTION_STATUSES,
+    DEMAND_REQUEST_STATUSES,
+    JOB_PROFILE_STATUSES,
+    LEARNING_CATEGORIES,
+    LEARNING_DIFFICULTIES,
+    LEARNING_STATUSES,
+    User,
+)
 from app.schemas.learning import (
+    JobSkillProfileUpdate,
     LearningResourceCreate,
     LearningResourceUpdate,
     ReferenceImportRequest,
+    ResourceRequestCreate,
 )
+from app.services import job_profiles as job_profile_service
 from app.services import learning as learning_service
 
 router = APIRouter(prefix="/learning", tags=["学习资源"])
@@ -74,19 +87,118 @@ async def get_resource(resource_id: str, db: AsyncSession = Depends(get_db)):
     return success(learning_service.resource_payload(resource, include_body=True))
 
 
-@router.post("/references", status_code=201, summary="导入参考链接（清洗后存为待整理草稿）")
+@router.post(
+    "/references",
+    status_code=201,
+    summary="导入参考链接（管理员；清洗后存为待整理草稿）",
+)
 async def import_reference(
     payload: ReferenceImportRequest,
-    current_user: User = Depends(get_current_user),
+    admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    """服务端会外发抓取任意 URL，必须管理员专属，不能只靠前端隐藏入口。"""
     data = await learning_service.import_reference(
-        db, payload.url, actor=current_user
+        db, payload.url, actor=admin
     )
     return success(data, message="created", status_code=201)
 
 
+@router.post("/resource-requests", summary="提交资料需求反馈（登录用户）")
+async def create_resource_request(
+    payload: ResourceRequestCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    retry_after = learning_request_user_limiter.check(
+        f"user:{current_user.id}",
+        limit=settings.learning_request_user_limit_per_hour,
+        window_seconds=3600,
+    )
+    if retry_after is not None:
+        raise ApiError(10004, headers={"Retry-After": str(retry_after)})
+    data = await job_profile_service.create_resource_request(
+        db, current_user, payload
+    )
+    return success(
+        data,
+        message="created" if data["created"] else "ok",
+        status_code=201 if data["created"] else 200,
+    )
+
+
 # ------------------------------------------------------------------ 管理端
+@router.get("/admin/job-profiles", summary="岗位-技能映射列表（管理员）")
+async def admin_list_job_profiles(
+    status: str | None = Query(None, max_length=16, description="ACTIVE / DISABLED"),
+    _: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    if status and status not in JOB_PROFILE_STATUSES:
+        raise ApiError(70012, f"状态非法，仅允许：{', '.join(JOB_PROFILE_STATUSES)}")
+    return success(await job_profile_service.list_profiles(db, status=status))
+
+
+@router.patch("/admin/job-profiles/{role_key}", summary="维护岗位-技能映射（管理员）")
+async def admin_update_job_profile(
+    role_key: str,
+    payload: JobSkillProfileUpdate,
+    _: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return success(
+        await job_profile_service.update_profile(db, role_key, payload)
+    )
+
+
+@router.get("/admin/demand-feedback", summary="学习方向缺口反馈（管理员）")
+async def admin_list_demand_feedback(
+    role_key: str | None = Query(None, max_length=32),
+    direction_status: str | None = Query(None, max_length=16),
+    page: int = Query(1, ge=1, le=100000),
+    page_size: int = Query(20, ge=1, le=50),
+    _: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    if direction_status and direction_status not in DEMAND_DIRECTION_STATUSES:
+        raise ApiError(
+            70012,
+            f"方向状态非法，仅允许：{', '.join(DEMAND_DIRECTION_STATUSES)}",
+        )
+    return success(
+        await job_profile_service.list_feedback(
+            db,
+            role_key=role_key,
+            direction_status=direction_status,
+            page=page,
+            page_size=page_size,
+        )
+    )
+
+
+@router.get(
+    "/admin/resource-requests",
+    summary="资料需求反馈列表（管理员，按岗位聚合）",
+)
+async def admin_list_resource_requests(
+    status: str | None = Query(None, max_length=16, description="PENDING / RESOLVED / IGNORED"),
+    page: int = Query(1, ge=1, le=100000),
+    page_size: int = Query(20, ge=1, le=50),
+    _: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    if status and status not in DEMAND_REQUEST_STATUSES:
+        raise ApiError(
+            70012,
+            f"状态非法，仅允许：{', '.join(DEMAND_REQUEST_STATUSES)}",
+        )
+    return success(
+        await job_profile_service.list_resource_requests(
+            db, status=status, page=page, page_size=page_size
+        )
+    )
+
+
 @router.get("/admin/resources", summary="资源列表（管理员，含草稿/归档）")
 async def admin_list_resources(
     status: str | None = Query(None, description="DRAFT / PUBLISHED / ARCHIVED"),

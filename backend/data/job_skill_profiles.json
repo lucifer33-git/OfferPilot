@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "description": "岗位-技能映射种子：按 role_key 幂等导入，导入后以数据库为准，后台可维护。category 仅允许 COMPUTER / FINANCE_ACCOUNTING。",
+  "profiles": [
+    {
+      "role_key": "frontend",
+      "role_name": "前端开发",
+      "category": "COMPUTER",
+      "aliases": ["前端", "前端开发", "前端开发工程师", "前端工程师", "web前端", "web前端开发", "FE", "Frontend"],
+      "skills": ["JavaScript", "TypeScript", "Vue", "React", "HTML", "CSS", "Node.js", "前端框架", "浏览器", "Web"],
+      "fallback_tags": ["计算机基础", "数据结构", "计算机网络", "操作系统", "Git", "工程实践", "Linux"],
+      "sort_weight": 100
+    },
+    {
+      "role_key": "backend",
+      "role_name": "后端开发",
+      "category": "COMPUTER",
+      "aliases": ["后端", "后端开发", "后端开发工程师", "服务端", "服务端开发", "Java开发", "Python开发", "Go开发", "Backend"],
+      "skills": ["Java", "Python", "Go", "MySQL", "Redis", "Linux", "HTTP", "接口设计", "数据库", "后端", "微服务", "FastAPI", "Spring Boot"],
+      "fallback_tags": ["计算机基础", "数据结构", "计算机网络", "操作系统", "数据库", "SQL", "Git", "Linux", "工程实践"],
+      "sort_weight": 95
+    },
+    {
+      "role_key": "data_analysis",
+      "role_name": "数据分析",
+      "category": "COMPUTER",
+      "aliases": ["数据分析", "数据分析师", "数据运营", "数据科学", "Data Analyst", "BI", "商业分析"],
+      "skills": ["SQL", "Python", "Pandas", "Excel", "数据分析", "数据清洗", "数据可视化", "漏斗分析", "留存", "AB测试", "归因", "统计"],
+      "fallback_tags": ["SQL", "数据库", "数据分析", "数据可视化", "Python", "Pandas", "Excel", "学习路线"],
+      "sort_weight": 90
+    },
+    {
+      "role_key": "algorithm",
+      "role_name": "算法",
+      "category": "COMPUTER",
+      "aliases": ["算法", "算法工程师", "机器学习", "深度学习", "AI", "人工智能", "NLP", "CV", "推荐算法", "Algorithm"],
+      "skills": ["算法", "数据结构", "Python", "C++", "机器学习", "深度学习", "PyTorch", "TensorFlow", "推荐系统", "NLP", "计算机视觉", "数学"],
+      "fallback_tags": ["数据结构", "算法", "面试", "Python", "计算机网络", "操作系统", "计算机基础"],
+      "sort_weight": 85
+    },
+    {
+      "role_key": "testing",
+      "role_name": "测试",
+      "category": "COMPUTER",
+      "aliases": ["测试", "测试工程师", "软件测试", "自动化测试", "QA", "测试开发"],
+      "skills": ["测试", "自动化测试", "接口测试", "性能测试", "Selenium", "Pytest", "Python", "Java", "Linux", "SQL"],
+      "fallback_tags": ["数据结构", "算法", "Linux", "Git", "工程实践", "Python", "SQL", "计算机基础"],
+      "sort_weight": 80
+    },
+    {
+      "role_key": "accounting",
+      "role_name": "会计/财务",
+      "category": "FINANCE_ACCOUNTING",
+      "aliases": ["会计", "会计岗", "财务", "财务岗", "财务分析", "财务分析师", "财务管理", "Finance", "Accounting"],
+      "skills": ["会计", "财务报表", "借贷分录", "财务分析", "Excel", "管理会计", "成本分析", "预算", "财务建模", "审计"],
+      "fallback_tags": ["会计", "财务报表", "财务分析", "Excel", "财务建模", "借贷分录", "管理会计", "成本分析", "预算"],
+      "sort_weight": 100
+    },
+    {
+      "role_key": "audit",
+      "role_name": "审计",
+      "category": "FINANCE_ACCOUNTING",
+      "aliases": ["审计", "审计师", "内审", "外审", "内部审计", "Audit"],
+      "skills": ["审计", "会计", "财务报表", "财务分析", "内部控制", "Excel", "风险控制"],
+      "fallback_tags": ["会计", "财务报表", "财务分析", "Excel", "借贷分录", "管理会计"],
+      "sort_weight": 75
+    },
+    {
+      "role_key": "equity_research",
+      "role_name": "行业研究",
+      "category": "FINANCE_ACCOUNTING",
+      "aliases": ["行业研究", "行研", "研究员", "券商研究", "证券研究", "投资研究", "Equity Research"],
+      "skills": ["行业研究", "三表模型", "年报", "估值", "Excel", "Wind", "财务分析", "DCF", "相对估值"],
+      "fallback_tags": ["行业研究", "三表模型", "年报", "估值", "Excel", "Wind", "财务分析", "DCF", "相对估值"],
+      "sort_weight": 85
+    },
+    {
+      "role_key": "fixed_income",
+      "role_name": "固定收益",
+      "category": "FINANCE_ACCOUNTING",
+      "aliases": ["固收", "固定收益", "债券研究", "债券", "Fixed Income", "FICC"],
+      "skills": ["固定收益", "债券", "久期", "信用利差", "财务分析", "Excel", "估值"],
+      "fallback_tags": ["固定收益", "债券", "久期", "信用利差", "财务分析", "估值", "Excel", "财务报表"],
+      "sort_weight": 70
+    }
+  ]
+}

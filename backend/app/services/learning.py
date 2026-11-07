@@ -10,18 +10,22 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from ai.guard import neutralize_untrusted
 from app.core.errors import ApiError
 from app.learning import importer
 from app.learning.fetch import FetchResult, fetch_reference
+from app.learning.taxonomy import normalize_tags, tag_score
 from app.models import (
     CATEGORY_COMPUTER,
     CATEGORY_FINANCE_ACCOUNTING,
+    JobSkillProfile,
     LearningResource,
     LearningResourceAudit,
     StudyPlan,
     StudyPlanTask,
     User,
 )
+from app.services.job_profiles import DEFAULT_FALLBACK_TAGS
 
 logger = logging.getLogger("app.learning")
 
@@ -170,6 +174,7 @@ async def recommendations(
             "matched_skills": [],
         }
 
+    gap_summary = plan.gap_summary or {}
     tasks = list(
         (await db.scalars(select(StudyPlanTask).where(StudyPlanTask.plan_id == plan.id))).all()
     )
@@ -178,49 +183,131 @@ async def recommendations(
         for value in (task.skill_name, task.skill_code):
             if value and value not in terms:
                 terms.append(value)
-    for skill in (plan.gap_summary or {}).get("skills") or []:
+    for skill in gap_summary.get("skills") or []:
         for key in ("skill_name", "skill_code"):
             value = skill.get(key)
             if value and value not in terms:
                 terms.append(value)
 
+    role: JobSkillProfile | None = None
+    role_key = gap_summary.get("role_key")
+    if role_key:
+        role = await db.scalar(
+            select(JobSkillProfile).where(
+                JobSkillProfile.role_key == role_key,
+                JobSkillProfile.status == "ACTIVE",
+            )
+        )
+    if not terms and role is not None:
+        # 用户已补齐差距时，仍按目标岗位技能推荐相关资源
+        terms = list(role.skills or [])
+    terms = normalize_tags(terms)
+
     rows = list(
         (
             await db.scalars(
-                select(LearningResource).where(LearningResource.status == PUBLIC_STATUS)
+                select(LearningResource)
+                .where(LearningResource.status == PUBLIC_STATUS)
+                .order_by(
+                    LearningResource.sort_weight.desc(),
+                    LearningResource.created_at.desc(),
+                )
             )
         ).all()
     )
-    scored: list[tuple[int, LearningResource, list[str]]] = []
-    for resource in rows:
-        tags = [str(item).casefold() for item in (resource.tags or [])]
-        title = resource.title.casefold()
-        matched: list[str] = []
-        for term in terms:
-            folded = term.casefold()
-            if folded in tags or folded in title:
-                matched.append(term)
-        if not matched:
-            continue
-        scored.append((len(matched), resource, matched))
-    scored.sort(key=lambda item: (item[0], item[1].sort_weight), reverse=True)
 
-    items = [
-        {
-            "resource": resource_payload(resource),
-            "matched_skills": matched,
-            "score": score,
+    def _score(candidates: list[LearningResource], keywords: list[str]):
+        scored: list[tuple[int, int, LearningResource, list[str]]] = []
+        for resource in candidates:
+            matched: list[str] = []
+            total = 0
+            for keyword in keywords:
+                score = tag_score(keyword, resource.tags or [], resource.title)
+                if score:
+                    matched.append(keyword)
+                    total += score
+            if matched:
+                scored.append((total, len(matched), resource, matched))
+        scored.sort(
+            key=lambda item: (item[0], item[1], item[2].sort_weight), reverse=True
+        )
+        return scored
+
+    def _items(scored):
+        return [
+            {
+                "resource": resource_payload(resource),
+                "matched_skills": matched,
+                "score": score,
+            }
+            for score, _, resource, matched in scored[:limit]
+        ]
+
+    scored = _score(rows, terms) if terms else []
+    if scored:
+        return {
+            "plan": {
+                "id": plan.id,
+                "title": plan.title,
+                "target_job_title": plan.target_job_title,
+            },
+            "reason": "MATCHED",
+            "message": "已按岗位技能匹配学习资源",
+            "direction_status": "MATCHED",
+            "fallback": False,
+            "items": _items(scored),
+            "matched_skills": terms,
         }
-        for score, resource, matched in scored[:limit]
+
+    # 没有命中具体技能：退回该方向大类的通用基础资源，明确告知资源补充中
+    fallback_terms = normalize_tags(
+        (role.fallback_tags if role is not None else None)
+        or gap_summary.get("fallback_tags")
+        or DEFAULT_FALLBACK_TAGS
+    )
+    category = (role.category if role is not None else None) or gap_summary.get(
+        "category"
+    )
+    candidates = [
+        row for row in rows if not category or row.category == category
     ]
+    fallback_scored = _score(candidates, fallback_terms)
+    items = _items(fallback_scored)
+    if not items:
+        items = [
+            {
+                "resource": resource_payload(row),
+                "matched_skills": [],
+                "score": 0,
+            }
+            for row in candidates[:limit]
+        ]
+    if items:
+        return {
+            "plan": {
+                "id": plan.id,
+                "title": plan.title,
+                "target_job_title": plan.target_job_title,
+            },
+            "reason": "DIRECTION_RESOURCES_PENDING",
+            "message": "该方向资源补充中，先为你推荐通用基础资源",
+            "direction_status": "RESOURCE_PENDING",
+            "fallback": True,
+            "items": items,
+            "matched_skills": terms,
+        }
+
     return {
         "plan": {
             "id": plan.id,
             "title": plan.title,
             "target_job_title": plan.target_job_title,
         },
-        "reason": "MATCHED" if items else "NO_MATCH",
-        "items": items,
+        "reason": "NO_MATCH",
+        "message": "暂无可用学习资源",
+        "direction_status": "RESOURCE_PENDING",
+        "fallback": False,
+        "items": [],
         "matched_skills": terms,
     }
 
@@ -257,7 +344,7 @@ async def create_resource(
         title=payload.title,
         category=payload.category,
         summary=payload.summary,
-        tags=payload.tags,
+        tags=normalize_tags(payload.tags),
         audience=payload.audience,
         difficulty=payload.difficulty,
         estimated_minutes=payload.estimated_minutes,
@@ -294,6 +381,8 @@ async def update_resource(
 
     changed_fields: list[str] = []
     for field, value in changes.items():
+        if field == "tags" and value is not None:
+            value = normalize_tags(value)
         if getattr(resource, field) != value:
             setattr(resource, field, value)
             changed_fields.append(field)
@@ -429,18 +518,25 @@ async def import_reference(
     result = await run_in_threadpool(fetch, url)
     resource = _save_reference(db, result, actor=actor)
     await db.flush()
+    # 只做特征扫描，不改写正文：外部内容仍需管理员复核后才能发布
+    scan = neutralize_untrusted(result.markdown[:4000], max_chars=4000)
+    injection_flags = list(scan.flags)
+    summary = f"参考链接导入 {result.url}"
+    if injection_flags:
+        summary += f"（命中特征：{','.join(injection_flags)}）"
     _audit(
         db,
         resource,
         actor_id=actor.id,
         action="URL_IMPORT",
         changed_fields=["created"],
-        summary=f"参考链接导入 {result.url}",
+        summary=summary[:500],
     )
     await db.commit()
     await db.refresh(resource)
     payload = resource_payload(resource, include_body=True)
     payload["preview_markdown"] = result.markdown[:4000]
+    payload["injection_flags"] = injection_flags
     return payload
 
 

@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     # 团队招募申请：同 IP 每小时上限 + 同联系方式去重窗口
     team_application_ip_limit_per_hour: int = 3
     team_application_duplicate_window_hours: int = 24
+    # 资料需求反馈：同一登录用户每小时上限（同岗位 24h 去重在业务层）
+    learning_request_user_limit_per_hour: int = 5
     # 公测邀请码：逗号分隔，大小写不敏感；为空时 fail-closed（任何注册都 30012）
     beta_invite_codes: str = ""
     # 需要临时停用的邀请码（逗号分隔）；停用后仍保留在配置中，便于随时恢复

@@ -1,7 +1,7 @@
 # 学习资源库（32-learning）
 
-> 产出：backend · 日期：2026-11-06 · 状态：已实现（v0.3.7）
-> 关联迁移：`0016_learning_resources` · 关联脚本：`scripts/import_learning_resources.py`、`scripts/grant_admin.py`
+> 产出：backend · 日期：2026-11-07 · 状态：已实现（v0.3.8）
+> 关联迁移：`0016_learning_resources`、`0018_job_skill_profiles`、`0019_learning_resource_requests` · 关联脚本：`scripts/import_learning_resources.py`、`scripts/import_job_skill_profiles.py`、`scripts/grant_admin.py`
 
 ## 1. 定位与数据来源
 
@@ -104,9 +104,13 @@
 }
 ```
 
-## 4. 用户接口：参考链接导入
+## 4. 用户接口：参考链接导入（ADMIN）
 
-### `POST /api/v1/learning/references`（Bearer，201）
+### `POST /api/v1/learning/references`（**Bearer + ADMIN**，201）
+
+> **权限变更（2026-11-07）**：该接口会让服务端向外抓取用户提交的任意 URL，属于高风险外发动作，已从“仅登录”收紧为 **管理员专属**。未登录 401 / `20001`，非管理员 403 / `20008`。前端按 `role === 'ADMIN'` 隐藏入口只是体验层兜底，**权限判定由后端 `require_admin` 强制**。
+>
+> 本接口没有公开读接口；`GET /api/v1/learning/references` 未实现（会返回 405），不要调用。
 
 请求：`{"url": "https://example.com/article"}`
 
@@ -137,6 +141,19 @@
 - 默认超时 10 秒、大小上限 2,000,000 字节、缓存 6 小时；
 - 清洗时丢弃 `script/style/nav/header/footer/aside/form/iframe` 等噪音；
 - 抓取缓存目录 `backend/data/learning/.fetch_cache/`（已加入 `.gitignore`）。
+
+### 4.1 与 `POST /learning/admin/resources/import` 的区别
+
+| 维度 | `POST /learning/references` | `POST /learning/admin/resources/import` |
+|---|---|---|
+| 用途 | 提交**单个网页链接**，服务端抓取并清洗成待整理草稿 | **批量上传**本地 UTF-8 markdown 文件 |
+| 输入 | JSON `{url}` | multipart `files`，单文件 ≤1MB |
+| 服务端外发请求 | **有**（抓取任意 URL，带 SSRF/robots/大小/超时限制） | 无 |
+| 产出 | 1 条 `DRAFT` + `source_type=URL_IMPORT`，附 `preview_markdown` | 按 front-matter 逐条导入/更新资源 |
+| 权限 | ADMIN（2026-11-07 收紧） | ADMIN |
+| 审计 action | `URL_IMPORT` | `IMPORT` |
+
+两者互不替代：前端“从链接导入”应打 `/learning/references`；“批量上传 md”应打 `/learning/admin/resources/import`。
 
 ## 5. 管理接口（ADMIN）
 
@@ -199,3 +216,68 @@ cd backend
 ```
 
 输出 JSON：`{inserted, updated, skipped, items, failures}`；失败不静默，全部失败返回非 0。
+
+## 8. 学习规划响应的模板标识（统一口径）
+
+`POST /api/v1/study-plans`、`GET /api/v1/study-plans`、`GET /api/v1/study-plans/{plan_id}` 返回的 `plan` / `items[]` 顶层统一提供：
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `generated_by` | string | `model`：真实模型或预生成内容；`template`：规则模板兜底 |
+| `is_placeholder` | bool | `true` 表示内容为模板生成，前端必须展示“模板生成”提示 |
+| `generator` | object | 内部追溯：`{mode, source, degraded, degrade_reason}`；`mode` 保留 `llm` / `rule-based` 原始值 |
+
+- 库内 `study_plans.generated_by` 仍保留 `llm` / `rule-based`，对外序列化时才归一为 `model` / `template`；
+- 求职报告使用同一套口径，见 `01-user-api.md` §1.6；
+- 前端判断“是否需要提示”只认 `generated_by` / `is_placeholder`，不要解析 `generator.mode`。
+
+## 9. 资料需求反馈
+
+### 9.1 `POST /api/v1/learning/resource-requests`（需登录 Bearer）
+
+用于学生在“该方向资源补充中”后提交想要的岗位方向。
+
+请求体（字段名兼容 `targetJobTitle` / `job_title` / `target_job` 与 `description` / `remark`）：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `target_job_title` | string | 是 | 1–128 字符，目标岗位词 |
+| `note` | string | 否 | ≤500 字符，补充说明 |
+
+- 限流：同一登录用户 **5 次/小时**，超出 429 / `10004`（带 `Retry-After`）；
+- 去重：同一用户 + 同一岗位词（忽略首尾空白与大小写）**24 小时内只保留 1 条**；重复提交返回原记录，`created=false`，HTTP 200；
+- 首次创建 HTTP 201，`created=true`；
+- 服务端会尝试把岗位词匹配到岗位-技能映射：命中给 `role_key` / `role_name` 与 `direction_status=MATCHED`，未命中给 `RESOURCE_PENDING`；
+- 记录字段：`id`、`user_id`、`target_job_title`、`role_key`、`role_name`、`direction_status`、`detected_skills`、`source="RESOURCE_REQUEST"`、`note`、`status="PENDING"`、`created_at`。
+
+```json
+{
+  "id": "…",
+  "user_id": "…",
+  "target_job_title": "前端开发工程师",
+  "role_key": "frontend",
+  "role_name": "前端开发",
+  "direction_status": "MATCHED",
+  "detected_skills": ["JavaScript", "Vue", "React"],
+  "source": "RESOURCE_REQUEST",
+  "note": "想学 Vue3",
+  "status": "PENDING",
+  "created_at": "2026-11-07T11:52:36+08:00",
+  "created": true,
+  "duplicate_window_hours": 24
+}
+```
+
+### 9.2 `GET /api/v1/learning/admin/resource-requests`（ADMIN）
+
+按岗位词聚合，便于按需求热度排优先级。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `status` | string | `PENDING` / `RESOLVED` / `IGNORED`；非法 422 / `70012` |
+| `page` | int | ≥1，默认 1 |
+| `page_size` | int | 1–50，默认 20 |
+
+响应 `data`：`{items: [{target_job_title, role_key, role_name, count, pending_count, latest_at}], page, page_size, total, has_next}`，按 `count DESC`、最近提交时间倒序。
+
+> 学习规划自动写入的缺口反馈仍走 `GET /api/v1/learning/admin/demand-feedback`；本接口只聚合 `source=RESOURCE_REQUEST` 的学生主动提交。

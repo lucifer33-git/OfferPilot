@@ -23,6 +23,14 @@ from app.models.learning import (
     LearningResource,
     LearningResourceAudit,
 )
+from app.models.learning_profile import (
+    DEMAND_DIRECTION_STATUSES,
+    DEMAND_REQUEST_STATUSES,
+    DEMAND_SOURCES,
+    JOB_PROFILE_STATUSES,
+    JobSkillProfile,
+    LearningDemandFeedback,
+)
 from app.models.market import JobMarketStat
 from app.models.message import Conversation, ConversationReadState, Message
 from app.models.profile import (
@@ -56,6 +64,10 @@ __all__ = [
     "AI_PROVIDERS",
     "CATEGORY_COMPUTER",
     "CATEGORY_FINANCE_ACCOUNTING",
+    "DEMAND_DIRECTION_STATUSES",
+    "DEMAND_REQUEST_STATUSES",
+    "DEMAND_SOURCES",
+    "JOB_PROFILE_STATUSES",
     "KNOWLEDGE_CATEGORIES",
     "KNOWLEDGE_STATUSES",
     "LEARNING_CATEGORIES",
@@ -83,6 +95,8 @@ __all__ = [
     "JobMajor",
     "JobMarketStat",
     "JobSkill",
+    "JobSkillProfile",
+    "LearningDemandFeedback",
     "LearningResource",
     "LearningResourceAudit",
     "Message",

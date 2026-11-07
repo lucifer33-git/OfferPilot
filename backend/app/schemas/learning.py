@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 Category = Literal["COMPUTER", "FINANCE_ACCOUNTING"]
 Difficulty = Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"]
 Status = Literal["DRAFT", "PUBLISHED", "ARCHIVED"]
+ProfileStatus = Literal["ACTIVE", "DISABLED"]
 
 
 def _clean_list(value: list[str]) -> list[str]:
@@ -69,11 +70,60 @@ class ReferenceImportRequest(BaseModel):
     url: str = Field(min_length=1, max_length=512)
 
 
+class ResourceRequestCreate(BaseModel):
+    """资料需求反馈：目标岗位必填，补充说明可选。
+
+    兼容前端可能使用的几种字段名，避免入口已上线后因字段不一致 422。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_job_title: str = Field(
+        min_length=1,
+        max_length=128,
+        validation_alias=AliasChoices(
+            "target_job_title", "targetJobTitle", "job_title", "target_job"
+        ),
+    )
+    note: str = Field(
+        default="",
+        max_length=500,
+        validation_alias=AliasChoices("note", "description", "remark"),
+    )
+
+    @field_validator("target_job_title", "note")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return value.strip()
+
+
+class JobSkillProfileUpdate(BaseModel):
+    """岗位映射后台维护：只允许改可运营字段，role_key 不可变。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role_name: str | None = Field(default=None, min_length=1, max_length=64)
+    category: Category | None = None
+    aliases: list[str] | None = Field(default=None, max_length=20)
+    skills: list[str] | None = Field(default=None, max_length=30)
+    fallback_tags: list[str] | None = Field(default=None, max_length=20)
+    status: ProfileStatus | None = None
+    sort_weight: int | None = Field(default=None, ge=-100_000, le=100_000)
+
+    @field_validator("aliases", "skills", "fallback_tags")
+    @classmethod
+    def _normalize_list(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _clean_list(value)
+
+
 __all__ = [
     "Category",
     "Difficulty",
+    "JobSkillProfileUpdate",
     "LearningResourceCreate",
     "LearningResourceUpdate",
+    "ProfileStatus",
     "ReferenceImportRequest",
+    "ResourceRequestCreate",
     "Status",
 ]

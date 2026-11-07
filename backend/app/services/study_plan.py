@@ -15,17 +15,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai.schemas import SkillGap
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.learning.taxonomy import normalize_tag
 from app.models import (
+    CATEGORY_COMPUTER,
     DimSkill,
     Job,
     JobSkill,
+    LearningDemandFeedback,
     StudyPlan,
     StudyPlanTask,
     User,
     UserSkill,
 )
 from app.schemas.study_plan import StudyPlanCreate
-from app.services import ai_generation
+from app.services import ai_generation, job_profiles
 from app.services import profile as profile_service
 from app.services.quota import consume_quota
 from app.utils.context import iso_now, utcnow
@@ -164,7 +167,7 @@ async def _user_skill_map(db: AsyncSession, user_id: str) -> dict[str, int]:
         rank = LEVEL_RANK.get(row.level, 0)
         if row.skill_code:
             result[f"code:{row.skill_code}"] = rank
-        result[f"name:{row.skill_name}"] = rank
+        result[f"name:{normalize_tag(row.skill_name)}"] = rank
     return result
 
 
@@ -172,10 +175,10 @@ def _skill_gaps(job_skills: list[dict], user_skills: dict[str, int]) -> tuple[li
     gaps: list[dict] = []
     matched = 0
     for skill in job_skills:
-        user_rank = max(
-            user_skills.get(f"code:{skill['code']}", 0),
-            user_skills.get(f"name:{skill['name']}", 0),
-        )
+        name = normalize_tag(skill["name"])
+        user_rank = user_skills.get(f"name:{name}", 0)
+        if skill.get("code"):
+            user_rank = max(user_rank, user_skills.get(f"code:{skill['code']}", 0))
         required = LEVEL_RANK.get(skill["required_level"], 2)
         if user_rank >= required:
             matched += 1
@@ -183,7 +186,7 @@ def _skill_gaps(job_skills: list[dict], user_skills: dict[str, int]) -> tuple[li
         gaps.append(
             {
                 "skill_code": skill["code"],
-                "skill_name": skill["name"],
+                "skill_name": name,
                 "required_level": skill["required_level"],
                 "user_level": LEVEL_NAME.get(user_rank),
                 "priority": PRIORITY_BY_GAP.get(required - user_rank, "MEDIUM"),
@@ -191,6 +194,31 @@ def _skill_gaps(job_skills: list[dict], user_skills: dict[str, int]) -> tuple[li
         )
     gaps.sort(key=lambda item: {"HIGH": 0, "MEDIUM": 1, "LOW": 2}[item["priority"]])
     return gaps, matched
+
+
+def _merge_role_skills(
+    job_skills: list[dict], role_skills: list[str] | None
+) -> list[dict]:
+    """岗位技能与角色通用技能合并：同名以岗位级 required_level / code 为准。"""
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for skill in job_skills:
+        name = normalize_tag(skill["name"])
+        key = name.casefold()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        merged.append({**skill, "name": name})
+    for raw in role_skills or []:
+        name = normalize_tag(raw)
+        key = name.casefold()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        merged.append(
+            {"code": None, "name": name, "required_level": "INTERMEDIATE"}
+        )
+    return merged
 
 
 def _week(index: int, horizon: int) -> int:
@@ -343,29 +371,52 @@ async def create_plan(
 ) -> dict:
     profile = await profile_service.serialize_profile(db, user)
     job = await _target_job(db, payload, profile["target_job_titles"] or [])
+    titles = [
+        payload.target_job_title or "",
+        job.title if job else "",
+        *(profile["target_job_titles"] or []),
+    ]
+    role = await job_profiles.resolve_role(db, titles)
     job_skills = await _job_skills(db, job.id) if job else []
-    gaps, matched = _skill_gaps(job_skills, await _user_skill_map(db, user.id))
+    skills = _merge_role_skills(job_skills, role.skills if role else None)
+    gaps, matched = _skill_gaps(skills, await _user_skill_map(db, user.id))
+
+    requested_title = (
+        (payload.target_job_title or "").strip()
+        or (job.title if job else "")
+        or (role.role_name if role else "")
+        or (profile["target_job_titles"][0] if profile["target_job_titles"] else "")
+    )
+    direction_status = "MATCHED" if role else "RESOURCE_PENDING"
 
     horizon = payload.horizon_weeks
-    title = (
-        f"{job.title} · {horizon} 周学习规划"
-        if job
-        else f"求职能力提升计划 · {horizon} 周"
-    )
+    if job:
+        plan_title = f"{job.title} · {horizon} 周学习规划"
+    elif role:
+        plan_title = f"{role.role_name} · {horizon} 周学习规划"
+    else:
+        plan_title = f"求职能力提升计划 · {horizon} 周"
+
     gap_summary = {
         "matched": matched,
-        "total": len(job_skills),
+        "total": len(skills),
         "gap_count": len(gaps),
         "skills": gaps[:10],
         "profile_completeness": profile["profile_completeness"],
         "focus": payload.focus,
+        "role_key": role.role_key if role else None,
+        "role_name": role.role_name if role else None,
+        "direction_status": direction_status,
+        "category": role.category if role else CATEGORY_COMPUTER,
+        "fallback_tags": job_profiles.fallback_tags_for(role),
+        "requested_job_title": requested_title,
     }
 
     plan = StudyPlan(
         user_id=user.id,
-        title=title,
+        title=plan_title,
         target_job_id=job.id if job else None,
-        target_job_title=job.title if job else (payload.target_job_title or ""),
+        target_job_title=requested_title,
         horizon_weeks=horizon,
         status="ACTIVE",
         generated_by="rule-based",
@@ -373,6 +424,23 @@ async def create_plan(
         ai_trace=None,
     )
     db.add(plan)
+
+    if requested_title:
+        detected = (
+            role.skills if role is not None else [item["name"] for item in skills]
+        )
+        db.add(
+            LearningDemandFeedback(
+                user_id=user.id,
+                target_job_title=requested_title[:128],
+                role_key=role.role_key if role else None,
+                role_name=role.role_name if role else None,
+                direction_status=direction_status,
+                detected_skills=job_profiles.normalize_skill_names(detected),
+                source="STUDY_PLAN",
+            )
+        )
+
     await db.flush()
 
     tasks, generated_by, ai_trace = await _generate_tasks(

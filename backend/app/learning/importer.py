@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.learning.frontmatter import FrontMatterError, parse_markdown
+from app.learning.taxonomy import normalize_tags
 from app.models import (
     LEARNING_CATEGORIES,
     LEARNING_DIFFICULTIES,
@@ -130,7 +131,7 @@ def build_document(
         category=category,
         body_markdown=body,
         summary=str(meta.get("summary") or _summary_from_body(body))[:300],
-        tags=_as_list(meta.get("tags"))[:10],
+        tags=normalize_tags(_as_list(meta.get("tags")))[:10],
         audience=_as_list(meta.get("audience"))[:8],
         difficulty=difficulty,
         estimated_minutes=max(

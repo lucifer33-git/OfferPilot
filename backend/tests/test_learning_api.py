@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.learning.fetch import FetchResult
 from app.models import (
+    JobSkillProfile,
     LearningResource,
     LearningResourceAudit,
     StudyPlan,
@@ -303,7 +304,7 @@ category: OTHER
 
 @pytest.mark.asyncio
 async def test_reference_import_saves_clean_draft(client, session_factory, monkeypatch):
-    identity = await register_user(client, phone="13900000027")
+    admin = await _make_admin(client, session_factory, "13900000027")
     html_markdown = "# 参考标题\n\n清洗后的正文"
     fetched_at = datetime(2026, 11, 6, tzinfo=UTC)
 
@@ -319,7 +320,7 @@ async def test_reference_import_saves_clean_draft(client, session_factory, monke
     monkeypatch.setattr(learning_service, "fetch_reference", fake_fetch)
     response = await client.post(
         f"{API}/learning/references",
-        headers=identity["headers"],
+        headers=admin["headers"],
         json={"url": "https://example.com/article"},
     )
     assert response.status_code == 201, response.text
@@ -349,9 +350,91 @@ async def test_reference_import_saves_clean_draft(client, session_factory, monke
 
 
 @pytest.mark.asyncio
+async def test_reference_import_requires_admin(client):
+    identity = await register_user(client, phone="13900000028")
+    response = await client.post(
+        f"{API}/learning/references",
+        headers=identity["headers"],
+        json={"url": "https://example.com/a"},
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == 20008
+
+
+@pytest.mark.asyncio
 async def test_reference_import_requires_login(client):
     response = await client.post(
         f"{API}/learning/references", json={"url": "https://example.com/a"}
     )
     assert response.status_code == 401
     assert response.json()["code"] == 20001
+
+
+@pytest.mark.asyncio
+async def test_resource_request_dedupes_within_24h(client, session_factory):
+    async with session_factory() as session:
+        session.add(
+            JobSkillProfile(
+                role_key="frontend",
+                role_name="前端开发",
+                category="COMPUTER",
+                aliases=["前端开发工程师"],
+                skills=["Vue"],
+                fallback_tags=[],
+                status="ACTIVE",
+                sort_weight=100,
+            )
+        )
+        await session.commit()
+
+    identity = await register_user(client, phone="13900000029")
+    headers = identity["headers"]
+    payload = {"targetJobTitle": "前端开发工程师", "description": "想学 Vue3"}
+
+    first = await client.post(
+        f"{API}/learning/resource-requests", headers=headers, json=payload
+    )
+    assert first.status_code == 201, first.text
+    data = first.json()["data"]
+    assert data["created"] is True
+    assert data["role_key"] == "frontend"
+    assert data["status"] == "PENDING"
+    assert data["note"] == "想学 Vue3"
+
+    second = await client.post(
+        f"{API}/learning/resource-requests", headers=headers, json=payload
+    )
+    assert second.status_code == 200
+    duplicate = second.json()["data"]
+    assert duplicate["created"] is False
+    assert duplicate["id"] == data["id"]
+
+
+@pytest.mark.asyncio
+async def test_resource_request_admin_list_aggregated_by_job(client, session_factory):
+    first = await register_user(client, phone="13900000030")
+    second = await register_user(client, phone="13900000031")
+    for identity in (first, second):
+        response = await client.post(
+            f"{API}/learning/resource-requests",
+            headers=identity["headers"],
+            json={"target_job_title": "算法工程师"},
+        )
+        assert response.status_code == 201
+
+    non_admin = await client.get(
+        f"{API}/learning/admin/resource-requests", headers=first["headers"]
+    )
+    assert non_admin.status_code == 403
+    assert non_admin.json()["code"] == 20008
+
+    admin = await _make_admin(client, session_factory, "13900000032")
+    response = await client.get(
+        f"{API}/learning/admin/resource-requests", headers=admin["headers"]
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["total"] == 1
+    assert data["items"][0]["target_job_title"] == "算法工程师"
+    assert data["items"][0]["count"] == 2
+    assert data["items"][0]["pending_count"] == 2

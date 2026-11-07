@@ -291,6 +291,11 @@ registration_status_ip_limiter = SlidingWindowLimiter(
     max_keys=settings.rate_limit_max_keys,
     sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
 )
+# 资料需求反馈：按登录用户限流，防刷；同岗位 24h 去重由业务层负责
+learning_request_user_limiter = SlidingWindowLimiter(
+    max_keys=settings.rate_limit_max_keys,
+    sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
+)
 login_failures = FailureTracker(
     max_keys=settings.rate_limit_max_keys,
     sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
@@ -306,4 +311,5 @@ def reset_all_limiters() -> None:
     student_id_attempt_limiter.reset()
     team_application_ip_limiter.reset()
     registration_status_ip_limiter.reset()
+    learning_request_user_limiter.reset()
     login_failures.reset_all()
