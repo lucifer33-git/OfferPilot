@@ -2,7 +2,7 @@
   <div class="page resume">
     <PageTitle
       title="简历排版"
-      description="资料确认 → 目标岗位 → 模板 → 生成与校对 → 预览与导出；生成由服务端 LaTeX 异步编译。"
+      description="选择模板后即可生成，生成前可用下方预览校对；资料与目标岗位在个人中心维护。"
     >
       <template #actions>
         <el-button :loading="generating" @click="handleGenerate">
@@ -24,15 +24,24 @@
       </template>
     </PageTitle>
 
-    <!-- 五阶段：页内视图状态，不拆路由 -->
-    <div class="surface-card resume__steps">
-      <el-steps :active="stepActive" align-center>
-        <el-step title="资料确认" />
-        <el-step title="目标岗位" />
-        <el-step title="选择模板" />
-        <el-step title="生成与校对" />
-        <el-step title="预览与导出" />
-      </el-steps>
+    <!-- 资料完整度提示：只在低于阈值时出现，不拦截生成 -->
+    <div v-if="needsProfileImprove" class="resume__notice" role="status">
+      <div class="resume__notice-text">
+        <span class="resume__notice-title">简历内容可能不完整，建议先完善资料</span>
+        <span class="resume__notice-meta">当前资料完整度 {{ profileCompleteness }}%</span>
+      </div>
+      <RouterLink class="resume__notice-link" :to="{ name: 'user-center' }">
+        去完善资料
+      </RouterLink>
+    </div>
+
+    <!-- 轻量进度：只描述当前状态，不是需要逐步完成的流程 -->
+    <div class="surface-card resume__progress" role="status">
+      <span class="resume__progress-dot" :class="progressTone" aria-hidden="true" />
+      <div class="resume__progress-text">
+        <span class="resume__progress-label">{{ progressLabel }}</span>
+        <span class="resume__progress-hint">顶部「生成简历」随时可用，不需要按顺序完成步骤。</span>
+      </div>
     </div>
 
     <!-- 模板选择：GET /api/v1/resume-templates → data.templates[] -->
@@ -198,11 +207,13 @@
  * 4. 三栏工作区仍消费 mock 预览样本；真实模式预览为空不影响生成链路。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { Check, FileCode2, FileDown, FileText } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
+import { getMyProfile } from '@/api/profile'
 import { getResume } from '@/api/resources'
 import {
   createResumeTask,
@@ -211,6 +222,7 @@ import {
   getResumeTemplates,
 } from '@/api/resume'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { getToken } from '@/composables/useAuth'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import ResumeOutline from './components/ResumeOutline.vue'
 import ResumeCanvas from './components/ResumeCanvas.vue'
@@ -230,6 +242,7 @@ const STATUS_TEXT = {
 
 const { requireAuth } = useAuthGuard()
 const { data: resume, loading, error, load } = useAsyncData(getResume, null)
+const router = useRouter()
 
 /* ---------------- 模板列表 ---------------- */
 const templates = ref([])
@@ -304,11 +317,53 @@ const failureReason = computed(() => {
   return taskStatus.value === 'TIMEOUT' ? '生成超过 60 秒仍未完成，请重试' : '生成失败，请重试'
 })
 
-const stepActive = computed(() => {
-  if (succeeded.value) return 5
-  if (task.value) return 4
-  if (selectedTemplateId.value) return 3
-  return 1
+/* ---------------- 资料完整度 ---------------- */
+const PROFILE_COMPLETENESS_THRESHOLD = 60
+const profileCompleteness = ref(null)
+const profileLoaded = ref(false)
+
+/** 只在拿到明确数值且低于阈值时提示；接口失败不误报 */
+const needsProfileImprove = computed(
+  () =>
+    typeof profileCompleteness.value === 'number' &&
+    profileCompleteness.value < PROFILE_COMPLETENESS_THRESHOLD,
+)
+
+async function loadProfileCompleteness() {
+  if (!getToken()) {
+    profileLoaded.value = true
+    return
+  }
+  try {
+    const profile = await getMyProfile()
+    const value = Number(profile?.profile_completeness)
+    profileCompleteness.value = Number.isFinite(value) ? Math.round(value) : null
+  } catch {
+    profileCompleteness.value = null
+  } finally {
+    profileLoaded.value = true
+  }
+}
+
+async function ensureProfileLoaded() {
+  if (!profileLoaded.value) await loadProfileCompleteness()
+}
+
+/** 轻量进度：描述当前状态，不暗示必须逐步完成 */
+const progressLabel = computed(() => {
+  if (failed.value) return '生成失败，可重试'
+  if (succeeded.value) return '简历已生成，可预览与导出'
+  if (generating.value) return '正在生成，请稍候'
+  if (task.value) return '任务已提交，等待结果'
+  if (selectedTemplateId.value) return '模板已选择，可随时生成'
+  return '尚未选择模板'
+})
+
+const progressTone = computed(() => {
+  if (failed.value) return 'is-error'
+  if (succeeded.value) return 'is-success'
+  if (generating.value || task.value) return 'is-active'
+  return 'is-idle'
 })
 
 function clearTimers() {
@@ -423,7 +478,30 @@ async function submitGeneration() {
 }
 
 function handleGenerate() {
-  requireAuth(submitGeneration)
+  requireAuth(async () => {
+    await ensureProfileLoaded()
+
+    // 资料不完整时确认一次；不硬拦，确认后照常生成
+    if (needsProfileImprove.value) {
+      try {
+        await ElMessageBox.confirm(
+          `当前资料完整度仅 ${profileCompleteness.value}%，生成的简历可能缺少经历、项目与技能内容。仍要继续吗？`,
+          '资料还不完整',
+          {
+            confirmButtonText: '仍然生成',
+            cancelButtonText: '去完善资料',
+            type: 'warning',
+            distinguishCancelAndClose: true,
+          },
+        )
+      } catch (action) {
+        if (action === 'cancel') router.push({ name: 'user-center' })
+        return
+      }
+    }
+
+    await submitGeneration()
+  })
 }
 
 async function download(type) {
@@ -456,6 +534,7 @@ function formatSize(bytes) {
 onMounted(() => {
   load()
   loadTemplates()
+  loadProfileCompleteness()
 })
 
 onBeforeUnmount(stopPolling)
@@ -466,8 +545,94 @@ onBeforeUnmount(stopPolling)
   gap: var(--space-4);
 }
 
-.resume__steps {
-  padding: var(--space-4);
+.resume__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background-color: color-mix(in srgb, var(--color-warning) 10%, transparent);
+}
+
+.resume__notice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.resume__notice-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.resume__notice-meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-label-secondary);
+}
+
+.resume__notice-link {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.resume__notice-link:hover {
+  text-decoration: underline;
+}
+
+/* 轻量进度条：一个状态点 + 一句状态，不做成步骤条 */
+.resume__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.resume__progress-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--color-label-tertiary);
+}
+
+.resume__progress-dot.is-active {
+  background-color: var(--color-accent);
+}
+
+.resume__progress-dot.is-success {
+  background-color: var(--color-success);
+}
+
+.resume__progress-dot.is-error {
+  background-color: var(--color-danger);
+}
+
+.resume__progress-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-2);
+}
+
+.resume__progress-label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.resume__progress-hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-label-tertiary);
 }
 
 .resume__templates,

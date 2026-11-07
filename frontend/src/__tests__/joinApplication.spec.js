@@ -80,6 +80,16 @@ describe('公测注册：邀请码与名额', () => {
   })
 })
 
+describe('资料完整度（mock 场景）', () => {
+  it('incomplete 场景返回 20%，用于验证简历页提示与二次确认', async () => {
+    sessionStorage.setItem('offerpilot_mock_scenario', 'incomplete')
+    const response = await fetch('/api/v1/users/me')
+    const payload = await response.json()
+    expect(payload.data.user.profile_completeness).toBe(20)
+    sessionStorage.removeItem('offerpilot_mock_scenario')
+  })
+})
+
 describe('报名状态归一化', () => {
   const base = {
     registration_open: true,

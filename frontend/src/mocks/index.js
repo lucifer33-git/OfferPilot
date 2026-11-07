@@ -128,7 +128,7 @@ function getUsersMe() {
     status: 'ACTIVE',
     entitlement_type: 'SUFE_FREE',
     quota_remaining: userCenterFixture.quota?.remaining ?? 12,
-    profile_completeness: 82,
+    profile_completeness: getScenario() === 'incomplete' ? 20 : 82,
     created_at: '2026-10-01T00:00:00Z',
     updated_at: new Date().toISOString(),
   }

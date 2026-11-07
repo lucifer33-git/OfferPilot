@@ -1,7 +1,7 @@
 /**
  * Mock 场景切换（DEV ONLY）
  * -------------------------------------------------
- * 支持 normal / empty / loading / error / restricted 五种场景。
+ * 支持 normal / empty / loading / error / restricted / admin / incomplete 场景。
  * 优先级：URL 上的 __scenario > sessionStorage > normal。
  * 仅在开发模式被 main.js 动态引入；生产构建不会包含本模块调用。
  */
@@ -13,6 +13,8 @@ export const MOCK_SCENARIOS = [
   { value: 'restricted', label: '受限' },
   // 仅用于本地验证管理员入口：/users/me 返回 role=ADMIN
   { value: 'admin', label: '管理员' },
+  // 仅用于本地验证简历页资料完整度提示：/users/me 返回 profile_completeness=20
+  { value: 'incomplete', label: '资料不完整' },
 ]
 
 const STORAGE_KEY = 'offerpilot_mock_scenario'
