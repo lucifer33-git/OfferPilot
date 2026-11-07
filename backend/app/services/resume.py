@@ -283,6 +283,24 @@ _SKILL_CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 _SKILL_OTHER_CATEGORY = "其它开发技能"
 
+# 渲染层归一：技能名自带分类前缀（如「语言技能: Python」）时剥掉，库内原始数据不动。
+# 覆盖简历使用的四类写法，并兼容「其他/其它」；允许前后空格与中英文冒号。
+_SKILL_CATEGORY_PREFIXES = tuple(category for category, _ in _SKILL_CATEGORY_KEYWORDS) + (
+    _SKILL_OTHER_CATEGORY,
+    "其他开发技能",
+)
+_SKILL_CATEGORY_PREFIX_RE = re.compile(
+    r"^\s*(?:"
+    + "|".join(re.escape(prefix) for prefix in _SKILL_CATEGORY_PREFIXES)
+    + r")\s*[:：]\s*"
+)
+
+
+def _strip_skill_category_prefix(name: str) -> str:
+    stripped = _SKILL_CATEGORY_PREFIX_RE.sub("", name, count=1).strip()
+    # 只剩前缀时回退原值，避免输出空白行
+    return stripped or name
+
 
 def _normalize_skill_name(name: str) -> str:
     return re.sub(r"[^a-z0-9+#]", "", name.lower())
@@ -306,6 +324,7 @@ def _group_skills(skills: list[dict]) -> list[tuple[str, list[str]]]:
         name = str(item.get("name") or "").strip()
         if not name:
             continue
+        name = _strip_skill_category_prefix(name)
         label = _skill_level_label(item.get("level"))
         text = _tex_escape(name)
         if label:

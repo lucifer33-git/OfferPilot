@@ -197,6 +197,43 @@ def test_skills_are_grouped_one_category_per_line():
     assert r"其它开发技能 & Docker（了解） \\" in tex
 
 
+def test_skill_category_prefix_in_name_is_stripped_at_render():
+    """库里技能名自带「分类: 内容」前缀时，渲染层剥掉一层，避免重复输出。"""
+    from types import SimpleNamespace
+
+    from app.services import resume_templates
+
+    template = resume_templates.get_template("classic")
+    assert template is not None
+    user = SimpleNamespace(nickname="张三")
+    profile = {
+        "real_name": "张三",
+        "skills": [
+            {"name": "语言技能: Python HTML CSS JavaScript", "level": "ADVANCED"},
+            {"name": "框架技能：FastAPI Vue LangChain", "level": "INTERMEDIATE"},
+            {"name": "数据库技能 ： MySQL8.0 SQLite", "level": "INTERMEDIATE"},
+            {"name": "其他开发技能: Git 实现版本控制及协作开发", "level": "BEGINNER"},
+            {"name": "Docker", "level": "BEGINNER"},
+        ],
+    }
+    tex = resume_service._build_tex(user, profile, [], [], None, template)
+
+    assert r"语言技能 & Python HTML CSS JavaScript（熟练） \\" in tex
+    assert r"框架技能 & FastAPI Vue LangChain（掌握） \\" in tex
+    assert r"数据库技能 & MySQL8.0 SQLite（掌握） \\" in tex
+    # 无前缀的 Docker 保持原样，与同分类的 Git 条目按原有分隔符拼接
+    assert r"其它开发技能 & Git 实现版本控制及协作开发（了解）、Docker（了解） \\" in tex
+    for prefix in ("语言技能", "框架技能", "数据库技能", "其它开发技能", "其他开发技能"):
+        assert f"{prefix}:" not in tex
+        assert f"{prefix}：" not in tex
+
+
+def test_skill_category_prefix_only_falls_back_to_original():
+    assert resume_service._strip_skill_category_prefix("语言技能：") == "语言技能："
+    # 宽容匹配前后空格与中英文冒号，只剥一层前缀
+    assert resume_service._strip_skill_category_prefix("  其他开发技能 :  Git") == "Git"
+
+
 def test_resolve_avatar_only_accepts_local_images(tmp_path: Path, monkeypatch):
     from types import SimpleNamespace
 
