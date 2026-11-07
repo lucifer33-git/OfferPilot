@@ -6,55 +6,86 @@ tags:
   - SQL
   - 数据分析
   - 数据库
+  - JOIN
+  - 窗口函数
+  - 执行计划
 audience:
   - 实习
   - 应届
   - 社招
 level: INTERMEDIATE
-minutes: 60
+minutes: 80
 status: PUBLISHED
 sort_weight: 90
 ---
 
 # SQL 查询与数据分析
 
-后端、数据分析、产品运营岗位的共同基础：把业务问题翻译成可验证的查询。
+## 这篇解决什么问题
 
-## 学习目标
+业务方问“为什么本月新增用户少了”，能直接回答的人，通常不是背函数最多的，而是能把问题拆成口径、表、过滤条件与对照组的。本文用一条从需求到结论的链路：明确口径 → 单表过滤 → 聚合 → 多表关联 → 窗口函数 → 执行计划检查。目标是写出别人能复核、数据库能高效执行的查询。
 
-- 熟练使用 `SELECT / WHERE / GROUP BY / HAVING / ORDER BY`；
-- 理解聚合、去重、窗口函数的使用边界；
-- 能写出带索引友好的查询，并解释执行计划。
+## 前置知识
 
-## 建议路径
+- 会建表、插数据，理解主键、外键与索引的作用。
+- 知道 `SELECT ... FROM ... WHERE ... GROUP BY` 的逻辑执行顺序不是书写顺序。
+- 有一个可练习的数据库，MySQL、PostgreSQL 或 SQLite 均可。
 
-1. **单表查询**：条件过滤、排序、分页、`DISTINCT`。
-2. **聚合**：`COUNT/SUM/AVG`、`GROUP BY`、`HAVING` 与 `WHERE` 的区别。
-3. **多表**：`INNER/LEFT JOIN`、一对多导致的重复计数问题。
-4. **窗口函数**：`ROW_NUMBER`、`RANK`、按分区求占比。
-5. **性能**：`EXPLAIN`、避免在索引列上做函数运算、只取需要的列。
+## 分阶段学习路径
 
-## 示例：按城市统计岗位与占比
+**阶段 1：口径与单表（4 小时）**
+
+先写清指标定义：统计哪个时间范围、按什么维度、去重口径是什么。练 `WHERE`、`ORDER BY`、`LIMIT`、`DISTINCT`，并验证 `COUNT(*)`、`COUNT(col)`、`COUNT(DISTINCT col)` 三者结果为什么不同。用 `EXPLAIN` 对比一次全表扫描与走索引的差别。
+
+**阶段 2：聚合与分组（6 小时）**
+
+掌握 `GROUP BY`、`HAVING`、聚合函数与 `NULL` 的行为。`WHERE` 在分组前过滤，`HAVING` 在分组后过滤；`SUM` 和 `AVG` 遇到 `NULL` 时的处理规则要用 `COALESCE` 或 `IFNULL` 显式兜底。写查询前先回答“结果里一行代表什么”，再决定分组键。
+
+**阶段 3：多表关联（8 小时）**
+
+区分 `INNER JOIN`、`LEFT JOIN`、`FULL JOIN` 各自保留哪一侧。一对多关联后 `COUNT(*)` 会被放大，应改为 `COUNT(DISTINCT 主键)`，或先在子查询里聚合再关联。给连接列建索引，并用 `EXPLAIN` 观察连接顺序。`LEFT JOIN` 后把右表过滤条件写进 `WHERE`，外连接会静默退化成内连接，这是最常见的错误之一。
+
+**阶段 4：窗口函数（8 小时）**
+
+掌握 `ROW_NUMBER`、`RANK`、`DENSE_RANK` 与 `SUM() OVER (PARTITION BY ...)`。用于组内排序、Top N、环比和占比。窗口函数不能直接写在 `WHERE` 中，需要套一层子查询或 CTE。取 Top N 时先想清楚并列名次怎么处理：`ROW_NUMBER` 只留一个，`RANK` 会把并列一起留下。
+
+**阶段 5：性能与交付（6 小时）**
+
+只取需要的列，避免在索引列上套 `DATE()`、`LOWER()` 或发生隐式类型转换。分页查询必须带稳定排序键，否则翻页会重复或漏行。用 `EXPLAIN` 检查是否出现全表扫描、临时表和文件排序。最后给查询补一句业务解释、口径说明与已知限制，方便他人复核。
 
 ```sql
-SELECT city,
-       COUNT(*) AS job_count,
-       ROUND(COUNT(*) * 100.0 / SUM(COUNT(*)) OVER (), 2) AS ratio_pct
-FROM jobs
-WHERE status = 'PUBLISHED'
-GROUP BY city
-ORDER BY job_count DESC
-LIMIT 10;
+WITH ranked AS (
+  SELECT city, title, salary,
+         ROW_NUMBER() OVER (PARTITION BY city ORDER BY salary DESC) AS rn
+  FROM jobs
+  WHERE status = 'PUBLISHED'
+)
+SELECT city, SUM(COUNT(*)) OVER () AS total_jobs, *
+FROM ranked
+WHERE rn <= 3;
 ```
 
-## 常见坑
+## 可执行练习
 
-- `LEFT JOIN` 后 `COUNT(*)` 会把未匹配行也算进去，应改为 `COUNT(child.id)`；
-- `WHERE` 在分组前过滤，`HAVING` 在分组后过滤；
-- 分页查询要固定排序字段，否则翻页可能重复或漏行。
+1. 用一份岗位数据表，分别按城市、技能、学历写三个聚合查询，并为每个指标写一句口径说明。
+2. 构造一对多关联，比较 `COUNT(*)` 与 `COUNT(DISTINCT id)` 的结果差异，解释差额来源。
+3. 用 `LEFT JOIN` 统计“没有投递记录的岗位”，分别把条件放在 `ON` 与 `WHERE`，对比结果行数。
+4. 用窗口函数求每个城市薪资排名前 3 的岗位，并说明并列时你会选 `RANK` 还是 `ROW_NUMBER`。
+5. 对同一查询执行 `EXPLAIN`，记录加索引前后的扫描行数与耗时，写下一句结论。
+6. 把一条复杂查询改写成 CTE，要求每一步都能单独运行并检查中间结果。
 
-## 练习建议
+## 常见误区
 
-- 用同一份数据分别写“按城市”“按技能”“按学历”三个聚合；
-- 给每个查询补一句业务解释；
-- 对比加索引前后的执行时间，记录差异原因。
+- 口径没定义就写 SQL，数字对不上时无法判断是数据问题还是口径问题。
+- `LEFT JOIN` 后把右表条件写进 `WHERE`，外连接静默变成内连接，漏掉本该保留的行。
+- 一对多关联直接用 `COUNT(*)`，结果被放大却毫无察觉。
+- 分页只写 `LIMIT/OFFSET` 不写稳定排序，翻页出现重复行或漏行。
+- 在索引列上做函数运算或隐式类型转换，索引失效但语法完全正确。
+- 只看查询结果不看执行计划，数据量一大就超时，也无法解释慢在哪里。
+
+## 参考链接
+
+- MySQL 官方文档：https://dev.mysql.com/doc/refman/8.0/en/
+- PostgreSQL 官方文档：https://www.postgresql.org/docs/
+- SQLBolt 交互式练习：https://sqlbolt.com/
+- Use The Index, Luke：https://use-the-index-luke.com/

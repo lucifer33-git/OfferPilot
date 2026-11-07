@@ -2,9 +2,13 @@
 id: equity-research-basics
 title: 券商研究所行研入门：三表模型、年报与行业框架
 category: 金融/财会类
-audience: 目标券商研究所、买方研究或投行实习的本科生与研究生
+audience:
+  - 实习
+  - 应届
 level: INTERMEDIATE
 minutes: 50
+status: PUBLISHED
+sort_weight: 95
 tags:
   - 行业研究
   - 三表模型

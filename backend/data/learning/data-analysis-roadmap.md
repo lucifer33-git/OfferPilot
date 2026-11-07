@@ -2,9 +2,13 @@
 id: data-analysis-roadmap
 title: 数据分析岗能力地图与 8 周路线
 category: 计算机类
-audience: 上海财经大学本科生与研究生，目标数据分析实习或校招
+audience:
+  - 实习
+  - 应届
 level: BEGINNER
 minutes: 30
+status: PUBLISHED
+sort_weight: 110
 tags:
   - 数据分析
   - 学习路线

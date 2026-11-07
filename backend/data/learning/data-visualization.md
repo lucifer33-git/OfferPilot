@@ -2,9 +2,13 @@
 id: data-visualization
 title: 数据可视化：从图表选择到结论表达
 category: 计算机类
-audience: 需要做课程报告、实习汇报与数据分析展示的学生
+audience:
+  - 实习
+  - 应届
 level: BEGINNER
 minutes: 30
+status: PUBLISHED
+sort_weight: 75
 tags:
   - 数据可视化
   - matplotlib

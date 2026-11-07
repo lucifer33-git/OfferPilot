@@ -2,9 +2,13 @@
 id: excel-wind-modeling
 title: Excel 与 Wind 实务：估值模板与数据获取
 category: 金融/财会类
-audience: 需要搭财务模型、从 Wind 取数的行研与投行实习生
+audience:
+  - 实习
+  - 应届
 level: INTERMEDIATE
 minutes: 40
+status: PUBLISHED
+sort_weight: 85
 tags:
   - Excel
   - Wind

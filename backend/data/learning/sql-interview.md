@@ -2,9 +2,13 @@
 id: sql-interview
 title: SQL 从入门到面试（含窗口函数与常见题型）
 category: 计算机类
-audience: 准备数据分析、数据运营、风控与券商量化类实习面试的学生
+audience:
+  - 实习
+  - 应届
 level: BEGINNER
 minutes: 45
+status: PUBLISHED
+sort_weight: 95
 tags:
   - SQL
   - 窗口函数

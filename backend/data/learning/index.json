@@ -3,254 +3,626 @@
   "description": "OfferPilot 自有学习资源种子。导入后以数据库为准，后台可编辑；本目录只用于首次导入。分类仅计算机类/金融财会类。",
   "resources": [
     {
+      "id": "frontend-web-basics",
+      "file": "frontend-web-basics.md",
+      "title": "前端基础：HTML、CSS 与 JavaScript",
+      "category": "计算机类",
+      "summary": "从 HTML 语义、CSS 布局到 JavaScript 事件循环与 DOM，完成一个可部署的响应式页面。",
+      "tags": [
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "DOM",
+        "前端开发"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "BEGINNER",
+      "estimated_minutes": 90,
+      "status": "PUBLISHED",
+      "sort_weight": 130
+    },
+    {
+      "id": "vue3-practice",
+      "file": "vue3-practice.md",
+      "title": "Vue3 实战：组合式 API、路由与状态管理",
+      "category": "计算机类",
+      "summary": "用组合式 API、Vue Router 与 Pinia 完成学习任务单页应用，覆盖组件通信与接口请求。",
+      "tags": [
+        "Vue3",
+        "组合式API",
+        "Vue Router",
+        "Pinia",
+        "前端开发"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 90,
+      "status": "PUBLISHED",
+      "sort_weight": 125
+    },
+    {
+      "id": "react-practice",
+      "file": "react-practice.md",
+      "title": "React 实战：Hooks、组件状态与 TypeScript",
+      "category": "计算机类",
+      "summary": "用 React Hooks 与 TypeScript 建任务看板，讲清状态层级、副作用、路由与类型设计。",
+      "tags": [
+        "React",
+        "React Hooks",
+        "TypeScript",
+        "JSX",
+        "前端开发"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 90,
+      "status": "PUBLISHED",
+      "sort_weight": 120
+    },
+    {
+      "id": "frontend-engineering",
+      "file": "frontend-engineering.md",
+      "title": "前端工程化：构建、类型、质量与部署",
+      "category": "计算机类",
+      "summary": "覆盖 npm、Vite 构建、TypeScript、ESLint/Vitest 与 CI 部署，建立最小前端工程化流程。",
+      "tags": [
+        "前端工程化",
+        "Vite",
+        "Webpack",
+        "TypeScript",
+        "ESLint",
+        "构建优化"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 80,
+      "status": "PUBLISHED",
+      "sort_weight": 115
+    },
+    {
+      "id": "data-analysis-roadmap",
+      "file": "data-analysis-roadmap.md",
+      "title": "数据分析岗能力地图与 8 周路线",
+      "category": "计算机类",
+      "tags": [
+        "数据分析",
+        "学习路线",
+        "SQL",
+        "Python"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "BEGINNER",
+      "estimated_minutes": 30,
+      "status": "PUBLISHED",
+      "sort_weight": 110,
+      "summary": "以 8 周为周期，从指标口径、SQL、pandas、可视化到综合项目，给出可验证的数据分析入门路线。"
+    },
+    {
+      "id": "python-fastapi",
+      "file": "python-fastapi.md",
+      "title": "Python 服务端实战：FastAPI 接口与数据层",
+      "category": "计算机类",
+      "summary": "用 FastAPI、Pydantic 与 SQLAlchemy 实现可测试的学习资源接口，覆盖鉴权、错误与分页。",
+      "tags": [
+        "Python",
+        "FastAPI",
+        "Pydantic",
+        "SQLAlchemy",
+        "REST",
+        "后端开发"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 90,
+      "status": "PUBLISHED",
+      "sort_weight": 110
+    },
+    {
+      "id": "python-data-analysis",
+      "file": "python-data-analysis.md",
+      "title": "Python 数据分析实操（pandas + 可视化）",
+      "category": "计算机类",
+      "tags": [
+        "Python",
+        "pandas",
+        "数据清洗",
+        "可视化"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 45,
+      "status": "PUBLISHED",
+      "sort_weight": 105,
+      "summary": "用 UCI Adult 数据集走完读入、清洗、聚合、可视化与导出全流程，附可运行代码。"
+    },
+    {
+      "id": "java-backend",
+      "file": "java-backend.md",
+      "title": "Java 服务端基础：Spring Boot 与 REST 接口",
+      "category": "计算机类",
+      "summary": "从 Java 集合与 JVM 到 Spring Boot REST 接口、数据库访问与 JUnit 测试的最小链路。",
+      "tags": [
+        "Java",
+        "Spring Boot",
+        "JVM",
+        "Maven",
+        "MySQL",
+        "后端开发"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 100,
+      "status": "PUBLISHED",
+      "sort_weight": 105
+    },
+    {
+      "id": "backend-api",
+      "file": "backend-api.md",
+      "title": "后端接口设计基础：REST 与 API 设计",
+      "category": "计算机类",
+      "summary": "讲清 REST 资源化 URL、状态码、统一响应、分页、鉴权与幂等，并给出联调检查清单。",
+      "tags": [
+        "后端",
+        "REST",
+        "HTTP",
+        "FastAPI",
+        "接口设计",
+        "幂等"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 90,
+      "status": "PUBLISHED",
+      "sort_weight": 102
+    },
+    {
       "id": "python-foundation",
       "file": "python-foundation.md",
       "title": "Python 基础与数据处理",
-      "category": "COMPUTER",
+      "category": "计算机类",
       "summary": "从语法热身到 pandas 分组聚合，完成一次可复用的数据分析脚本。",
-      "tags": ["Python", "pandas", "数据处理"],
-      "audience": ["实习", "应届"],
+      "tags": [
+        "Python",
+        "pandas",
+        "数据处理",
+        "NumPy",
+        "数据清洗"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "BEGINNER",
+      "estimated_minutes": 90,
+      "status": "PUBLISHED",
+      "sort_weight": 100
+    },
+    {
+      "id": "database-design-indexing",
+      "file": "database-design-indexing.md",
+      "title": "数据库设计与索引优化",
+      "category": "计算机类",
+      "summary": "从 ER 图、范式与主键到联合索引、执行计划与事务隔离，给出数据库设计与优化方法。",
+      "tags": [
+        "MySQL",
+        "数据库设计",
+        "索引优化",
+        "SQL",
+        "事务",
+        "范式"
+      ],
+      "audience": [
+        "实习",
+        "应届",
+        "社招"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 100,
+      "status": "PUBLISHED",
+      "sort_weight": 100
+    },
+    {
+      "id": "sql-interview",
+      "file": "sql-interview.md",
+      "title": "SQL 从入门到面试（含窗口函数与常见题型）",
+      "category": "计算机类",
+      "tags": [
+        "SQL",
+        "窗口函数",
+        "数据库"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
       "difficulty": "BEGINNER",
       "estimated_minutes": 45,
       "status": "PUBLISHED",
-      "sort_weight": 100
+      "sort_weight": 95,
+      "summary": "覆盖 SQL 基础、多表聚合、窗口函数与 Top N、留存等高频题型，并提供可直接运行的查询模板。"
+    },
+    {
+      "id": "cs-fundamentals",
+      "file": "cs-fundamentals.md",
+      "title": "计算机基础：数据结构、网络与数据库",
+      "category": "计算机类",
+      "tags": [
+        "数据结构",
+        "计算机网络",
+        "数据库",
+        "操作系统"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 50,
+      "status": "PUBLISHED",
+      "sort_weight": 95,
+      "summary": "面向非科班转技术岗的基础补强清单，覆盖数据结构与算法、网络、操作系统和数据库。"
     },
     {
       "id": "sql-query",
       "file": "sql-query.md",
       "title": "SQL 查询与数据分析",
-      "category": "COMPUTER",
+      "category": "计算机类",
       "summary": "聚合、多表、窗口函数与执行计划，把业务问题翻译成可验证的查询。",
-      "tags": ["SQL", "数据分析", "数据库"],
-      "audience": ["实习", "应届", "社招"],
+      "tags": [
+        "SQL",
+        "数据分析",
+        "数据库",
+        "JOIN",
+        "窗口函数",
+        "执行计划"
+      ],
+      "audience": [
+        "实习",
+        "应届",
+        "社招"
+      ],
       "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 60,
+      "estimated_minutes": 80,
       "status": "PUBLISHED",
       "sort_weight": 90
     },
     {
       "id": "data-structures",
       "file": "data-structures.md",
-      "title": "数据结构与算法：面试最小闭环",
-      "category": "COMPUTER",
-      "summary": "复杂度分析、双指针、哈希表、栈队列、树图，按题型建立最小闭环。",
-      "tags": ["算法", "数据结构", "面试"],
-      "audience": ["实习", "应届"],
+      "title": "数据结构与算法：校招最小闭环",
+      "category": "计算机类",
+      "summary": "按题型建立算法模板，覆盖复杂度、双指针、哈希、树图与动态规划，并给出 60 题训练计划。",
+      "tags": [
+        "算法",
+        "数据结构",
+        "复杂度",
+        "双指针",
+        "哈希表",
+        "动态规划",
+        "LeetCode"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
       "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 120,
+      "estimated_minutes": 100,
       "status": "PUBLISHED",
-      "sort_weight": 80
-    },
-    {
-      "id": "backend-api",
-      "file": "backend-api.md",
-      "title": "后端接口设计基础",
-      "category": "COMPUTER",
-      "summary": "资源化 URL、鉴权、校验、分页、幂等与错误码，写出可联调的接口。",
-      "tags": ["后端", "HTTP", "FastAPI", "接口设计"],
-      "audience": ["实习", "应届"],
-      "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 75,
-      "status": "PUBLISHED",
-      "sort_weight": 70
-    },
-    {
-      "id": "git-collaboration",
-      "file": "git-collaboration.md",
-      "title": "Git 与团队协作",
-      "category": "COMPUTER",
-      "summary": "分支、提交、同步、冲突处理与回滚的安全操作清单。",
-      "tags": ["Git", "协作", "工程实践"],
-      "audience": ["实习", "应届", "社招"],
-      "difficulty": "BEGINNER",
-      "estimated_minutes": 40,
-      "status": "PUBLISHED",
-      "sort_weight": 60
-    },
-    {
-      "id": "linux-basics",
-      "file": "linux-basics.md",
-      "title": "Linux 与命令行基础",
-      "category": "COMPUTER",
-      "summary": "文件、进程、端口、权限与日志排查的常用命令和顺序。",
-      "tags": ["Linux", "命令行", "排障"],
-      "audience": ["实习", "应届", "社招"],
-      "difficulty": "BEGINNER",
-      "estimated_minutes": 50,
-      "status": "PUBLISHED",
-      "sort_weight": 50
-    },
-    {
-      "id": "python-data-analysis",
-      "file": "python-data-analysis.md",
-      "title": "Python 数据分析实操（pandas + 可视化）",
-      "category": "COMPUTER",
-      "tags": ["Python", "pandas", "数据清洗", "可视化"],
-      "audience": [],
-      "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 45,
-      "status": "PUBLISHED",
-      "sort_weight": 105
-    },
-    {
-      "id": "sql-interview",
-      "file": "sql-interview.md",
-      "title": "SQL 从入门到面试（含窗口函数与常见题型）",
-      "category": "COMPUTER",
-      "tags": ["SQL", "窗口函数", "数据库"],
-      "audience": [],
-      "difficulty": "BEGINNER",
-      "estimated_minutes": 45,
-      "status": "PUBLISHED",
-      "sort_weight": 95
-    },
-    {
-      "id": "cs-fundamentals",
-      "file": "cs-fundamentals.md",
-      "title": "计算机基础：数据结构、网络与数据库",
-      "category": "COMPUTER",
-      "tags": ["数据结构", "计算机网络", "数据库", "操作系统"],
-      "audience": [],
-      "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 50,
-      "status": "PUBLISHED",
-      "sort_weight": 95
-    },
-    {
-      "id": "data-analysis-roadmap",
-      "file": "data-analysis-roadmap.md",
-      "title": "数据分析岗能力地图与 8 周路线",
-      "category": "COMPUTER",
-      "tags": ["数据分析", "学习路线", "SQL", "Python"],
-      "audience": [],
-      "difficulty": "BEGINNER",
-      "estimated_minutes": 30,
-      "status": "PUBLISHED",
-      "sort_weight": 110
+      "sort_weight": 90
     },
     {
       "id": "data-analysis-methods",
       "file": "data-analysis-methods.md",
       "title": "漏斗、留存与 A/B 测试：业务分析方法",
-      "category": "COMPUTER",
-      "tags": ["漏斗分析", "留存", "AB测试", "归因"],
-      "audience": [],
+      "category": "计算机类",
+      "tags": [
+        "漏斗分析",
+        "留存",
+        "AB测试",
+        "归因"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
       "difficulty": "INTERMEDIATE",
       "estimated_minutes": 40,
+      "status": "PUBLISHED",
+      "sort_weight": 85,
+      "summary": "拆解漏斗、留存、A/B 测试与指标异动归因的口径、公式、验证步骤和常见错误。"
+    },
+    {
+      "id": "testing-quality",
+      "file": "testing-quality.md",
+      "title": "测试与质量保障：单元、集成与端到端",
+      "category": "计算机类",
+      "summary": "按测试金字塔讲清单元、集成与端到端测试，并用 pytest/Vitest 落地用例设计与 CI 门禁。",
+      "tags": [
+        "软件测试",
+        "pytest",
+        "Vitest",
+        "JUnit",
+        "单元测试",
+        "质量保障"
+      ],
+      "audience": [
+        "实习",
+        "应届",
+        "社招"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 80,
       "status": "PUBLISHED",
       "sort_weight": 85
     },
     {
-      "id": "data-visualization",
-      "file": "data-visualization.md",
-      "title": "数据可视化：从图表选择到结论表达",
-      "category": "COMPUTER",
-      "tags": ["数据可视化", "matplotlib", "图表设计"],
-      "audience": [],
+      "id": "linux-basics",
+      "file": "linux-basics.md",
+      "title": "Linux 与运维部署基础",
+      "category": "计算机类",
+      "summary": "从 Linux 命令与排障到 systemd、Nginx、Docker 与回滚，串起最小部署链路。",
+      "tags": [
+        "Linux",
+        "Shell",
+        "systemd",
+        "Nginx",
+        "Docker",
+        "部署",
+        "运维"
+      ],
+      "audience": [
+        "实习",
+        "应届",
+        "社招"
+      ],
       "difficulty": "BEGINNER",
-      "estimated_minutes": 30,
-      "status": "PUBLISHED",
-      "sort_weight": 75
-    },
-    {
-      "id": "accounting-basics",
-      "file": "accounting-basics.md",
-      "title": "会计基础：从分录到报表",
-      "category": "FINANCE_ACCOUNTING",
-      "summary": "五大要素、常用分录与三大报表勾稽，建立完整会计链条。",
-      "tags": ["会计", "财务报表", "借贷分录"],
-      "audience": ["实习", "应届"],
-      "difficulty": "BEGINNER",
-      "estimated_minutes": 60,
-      "status": "PUBLISHED",
-      "sort_weight": 100
-    },
-    {
-      "id": "financial-statement-analysis",
-      "file": "financial-statement-analysis.md",
-      "title": "财务报表分析：三步看懂一家公司",
-      "category": "FINANCE_ACCOUNTING",
-      "summary": "盈利、偿债、运营、成长四类指标与同业对比的分析框架。",
-      "tags": ["财务分析", "报表分析", "估值"],
-      "audience": ["实习", "应届", "社招"],
-      "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 90,
-      "status": "PUBLISHED",
-      "sort_weight": 90
-    },
-    {
-      "id": "financial-excel",
-      "file": "financial-excel.md",
-      "title": "Excel 财务建模：从手工表到可复用模型",
-      "category": "FINANCE_ACCOUNTING",
-      "summary": "假设区、计算区、报表区三表联动与敏感性分析。",
-      "tags": ["Excel", "财务建模", "敏感性分析"],
-      "audience": ["实习", "应届"],
-      "difficulty": "INTERMEDIATE",
       "estimated_minutes": 80,
       "status": "PUBLISHED",
       "sort_weight": 80
     },
     {
-      "id": "management-accounting",
-      "file": "management-accounting.md",
-      "title": "管理会计与成本分析",
-      "category": "FINANCE_ACCOUNTING",
-      "summary": "成本分类、本量利分析、预算差异与产品决策。",
-      "tags": ["管理会计", "成本分析", "预算"],
-      "audience": ["应届", "社招"],
-      "difficulty": "ADVANCED",
-      "estimated_minutes": 100,
+      "id": "data-visualization",
+      "file": "data-visualization.md",
+      "title": "数据可视化：从图表选择到结论表达",
+      "category": "计算机类",
+      "tags": [
+        "数据可视化",
+        "matplotlib",
+        "图表设计"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "BEGINNER",
+      "estimated_minutes": 30,
       "status": "PUBLISHED",
-      "sort_weight": 70
+      "sort_weight": 75,
+      "summary": "按数据形态选择图表，掌握 matplotlib 基础，并给出避免误导与结论表达的检查清单。"
     },
     {
-      "id": "equity-research-basics",
-      "file": "equity-research-basics.md",
-      "title": "券商研究所行研入门：三表模型、年报与行业框架",
-      "category": "FINANCE_ACCOUNTING",
-      "tags": ["行业研究", "三表模型", "年报", "估值"],
-      "audience": [],
-      "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 50,
+      "id": "git-collaboration",
+      "file": "git-collaboration.md",
+      "title": "Git 与团队协作",
+      "category": "计算机类",
+      "summary": "分支、提交、同步、冲突处理与回滚的安全操作清单。",
+      "tags": [
+        "Git",
+        "协作",
+        "工程实践",
+        "分支管理",
+        "合并冲突"
+      ],
+      "audience": [
+        "实习",
+        "应届",
+        "社招"
+      ],
+      "difficulty": "BEGINNER",
+      "estimated_minutes": 60,
       "status": "PUBLISHED",
-      "sort_weight": 95
-    },
-    {
-      "id": "excel-wind-modeling",
-      "file": "excel-wind-modeling.md",
-      "title": "Excel 与 Wind 实务：估值模板与数据获取",
-      "category": "FINANCE_ACCOUNTING",
-      "tags": ["Excel", "Wind", "财务模型", "数据获取"],
-      "audience": [],
-      "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 40,
-      "status": "PUBLISHED",
-      "sort_weight": 85
-    },
-    {
-      "id": "fixed-income-basics",
-      "file": "fixed-income-basics.md",
-      "title": "固收与债券研究入门",
-      "category": "FINANCE_ACCOUNTING",
-      "tags": ["固定收益", "债券", "久期", "信用利差"],
-      "audience": [],
-      "difficulty": "INTERMEDIATE",
-      "estimated_minutes": 40,
-      "status": "PUBLISHED",
-      "sort_weight": 75
+      "sort_weight": 60
     },
     {
       "id": "valuation-modeling",
       "file": "valuation-modeling.md",
       "title": "估值建模：DCF 与相对估值",
-      "category": "FINANCE_ACCOUNTING",
-      "tags": ["估值", "DCF", "WACC", "相对估值"],
-      "audience": [],
+      "category": "金融/财会类",
+      "tags": [
+        "估值",
+        "DCF",
+        "WACC",
+        "相对估值"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
       "difficulty": "INTERMEDIATE",
       "estimated_minutes": 45,
       "status": "PUBLISHED",
-      "sort_weight": 105
+      "sort_weight": 105,
+      "summary": "讲清 FCFF、WACC、终值与 EV 到股权价值的桥接，并说明相对估值的适用边界。"
+    },
+    {
+      "id": "accounting-basics",
+      "file": "accounting-basics.md",
+      "title": "会计基础：从分录到报表",
+      "category": "金融/财会类",
+      "summary": "五大要素、常用分录与三大报表勾稽，建立完整会计链条。",
+      "tags": [
+        "会计",
+        "财务报表",
+        "借贷分录",
+        "复式记账",
+        "三大报表"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "BEGINNER",
+      "estimated_minutes": 90,
+      "status": "PUBLISHED",
+      "sort_weight": 100
+    },
+    {
+      "id": "equity-research-basics",
+      "file": "equity-research-basics.md",
+      "title": "券商研究所行研入门：三表模型、年报与行业框架",
+      "category": "金融/财会类",
+      "tags": [
+        "行业研究",
+        "三表模型",
+        "年报",
+        "估值"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 50,
+      "status": "PUBLISHED",
+      "sort_weight": 95,
+      "summary": "按读年报、行业框架、三表模型、估值与写作的真实工作流，给出券商行研入门路径。"
+    },
+    {
+      "id": "financial-statement-analysis",
+      "file": "financial-statement-analysis.md",
+      "title": "财务报表分析：三步看懂一家公司",
+      "category": "金融/财会类",
+      "summary": "盈利、偿债、运营、成长四类指标与同业对比的分析框架。",
+      "tags": [
+        "财务分析",
+        "报表分析",
+        "估值",
+        "杜邦分析",
+        "现金流分析"
+      ],
+      "audience": [
+        "实习",
+        "应届",
+        "社招"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 120,
+      "status": "PUBLISHED",
+      "sort_weight": 90
+    },
+    {
+      "id": "excel-wind-modeling",
+      "file": "excel-wind-modeling.md",
+      "title": "Excel 与 Wind 实务：估值模板与数据获取",
+      "category": "金融/财会类",
+      "tags": [
+        "Excel",
+        "Wind",
+        "财务模型",
+        "数据获取"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 40,
+      "status": "PUBLISHED",
+      "sort_weight": 85,
+      "summary": "给出一套可维护的 Excel 模型结构与检查清单，并说明 Wind 取数的复权、单位与参数核对要点。"
+    },
+    {
+      "id": "financial-excel",
+      "file": "financial-excel.md",
+      "title": "Excel 财务建模：从手工表到可复用模型",
+      "category": "金融/财会类",
+      "summary": "假设区、计算区、报表区三表联动与敏感性分析。",
+      "tags": [
+        "Excel",
+        "财务建模",
+        "敏感性分析",
+        "三表联动",
+        "假设驱动"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 100,
+      "status": "PUBLISHED",
+      "sort_weight": 80
+    },
+    {
+      "id": "fixed-income-basics",
+      "file": "fixed-income-basics.md",
+      "title": "固收与债券研究入门",
+      "category": "金融/财会类",
+      "tags": [
+        "固定收益",
+        "债券",
+        "久期",
+        "信用利差"
+      ],
+      "audience": [
+        "实习",
+        "应届"
+      ],
+      "difficulty": "INTERMEDIATE",
+      "estimated_minutes": 40,
+      "status": "PUBLISHED",
+      "sort_weight": 75,
+      "summary": "从债券定价、久期、收益率曲线到信用分析与可转债，给出固收研究的入门框架与练习。"
+    },
+    {
+      "id": "management-accounting",
+      "file": "management-accounting.md",
+      "title": "管理会计与成本分析",
+      "category": "金融/财会类",
+      "summary": "成本分类、本量利分析、预算差异与产品决策。",
+      "tags": [
+        "管理会计",
+        "成本分析",
+        "预算",
+        "本量利分析",
+        "差异分析",
+        "边际贡献"
+      ],
+      "audience": [
+        "应届",
+        "社招"
+      ],
+      "difficulty": "ADVANCED",
+      "estimated_minutes": 120,
+      "status": "PUBLISHED",
+      "sort_weight": 70
     }
   ]
 }

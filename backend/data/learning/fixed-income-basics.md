@@ -2,9 +2,13 @@
 id: fixed-income-basics
 title: 固收与债券研究入门
 category: 金融/财会类
-audience: 目标券商固收研究、银行金融市场或资管实习的学生
+audience:
+  - 实习
+  - 应届
 level: INTERMEDIATE
 minutes: 40
+status: PUBLISHED
+sort_weight: 75
 tags:
   - 固定收益
   - 债券

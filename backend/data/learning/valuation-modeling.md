@@ -2,9 +2,13 @@
 id: valuation-modeling
 title: 估值建模：DCF 与相对估值
 category: 金融/财会类
-audience: 准备投行、券商行研、买方研究实习的学生
+audience:
+  - 实习
+  - 应届
 level: INTERMEDIATE
 minutes: 45
+status: PUBLISHED
+sort_weight: 105
 tags:
   - 估值
   - DCF

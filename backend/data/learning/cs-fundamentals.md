@@ -2,9 +2,13 @@
 id: cs-fundamentals
 title: 计算机基础：数据结构、网络与数据库
 category: 计算机类
-audience: 准备互联网技术类实习、需要补齐科班基础的非计算机专业学生
+audience:
+  - 实习
+  - 应届
 level: INTERMEDIATE
 minutes: 50
+status: PUBLISHED
+sort_weight: 95
 tags:
   - 数据结构
   - 计算机网络

@@ -2,9 +2,13 @@
 id: data-analysis-methods
 title: 漏斗、留存与 A/B 测试：业务分析方法
 category: 计算机类
-audience: 需要做用户行为分析、增长分析的学生与初级数据分析师
+audience:
+  - 实习
+  - 应届
 level: INTERMEDIATE
 minutes: 40
+status: PUBLISHED
+sort_weight: 85
 tags:
   - 漏斗分析
   - 留存

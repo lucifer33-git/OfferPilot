@@ -2,9 +2,13 @@
 id: python-data-analysis
 title: Python 数据分析实操（pandas + 可视化）
 category: 计算机类
-audience: 已会基础 Python 语法、需要处理表格数据的学生
+audience:
+  - 实习
+  - 应届
 level: INTERMEDIATE
 minutes: 45
+status: PUBLISHED
+sort_weight: 105
 tags:
   - Python
   - pandas
