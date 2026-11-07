@@ -27,15 +27,16 @@ export function useAuthGuard() {
   /**
    * 需要登录才能继续的动作入口。
    * @param {Function} [action] 已登录时要执行的占位行为（当前多为"功能待接入"提示）
+   * @param {{ redirectTo?: string }} [options] 登录后的回跳地址，默认当前页面
    * @returns {boolean} 是否已放行
    */
-  function requireAuth(action) {
+  function requireAuth(action, options = {}) {
     if (getToken()) {
       action?.()
       return true
     }
 
-    redirectPath.value = router.currentRoute.value.fullPath || '/'
+    redirectPath.value = options.redirectTo || router.currentRoute.value.fullPath || '/'
     promptVisible.value = true
     return false
   }

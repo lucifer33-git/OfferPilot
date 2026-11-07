@@ -5,6 +5,7 @@
  * 图标使用 lucide-vue-next（MIT、线性风格统一），不注册为全局组件，按需 import。
  */
 import {
+  BookOpen,
   Briefcase,
   FileText,
   GraduationCap,
@@ -21,6 +22,8 @@ export const NAV_GROUPS = [
     key: 'workspace',
     title: '工作台',
     items: [
+      // 公开的入门入口：放在工作台首位，首次进入即可看到
+      { routeName: 'guide', label: '使用说明', icon: BookOpen },
       { routeName: 'home', label: '首页', icon: House },
       { routeName: 'dashboard', label: '数据仪表盘', icon: LayoutDashboard },
       { routeName: 'study-plan', label: '学习规划', icon: GraduationCap },

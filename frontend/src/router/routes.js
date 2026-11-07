@@ -39,6 +39,12 @@ export const routes = [
         meta: { title: '首页', requiresAuth: false },
       },
       {
+        path: 'guide',
+        name: 'guide',
+        component: () => import('@/views/guide_page/GuideView.vue'),
+        meta: { title: '使用说明', requiresAuth: false },
+      },
+      {
         path: 'dashboard',
         name: 'dashboard',
         component: () => import('@/views/dashboard_page/DashboardView.vue'),
