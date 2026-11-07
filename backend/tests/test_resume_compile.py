@@ -132,11 +132,107 @@ def test_build_tex_for_every_template(template_id: str):
     assert tex.startswith(f"\\documentclass[{template.font_size}]{{article}}")
     assert tex.count(r"\begin{document}") == 1
     assert tex.count(r"\end{document}") == 1
+    # 头部改为左对齐 + 右侧照片区，不再整行居中
+    assert r"\begin{center}" not in tex
+    assert r"\begin{minipage}[t]{\dimexpr\linewidth-3.0cm\relax}" in tex
+    assert r"\begin{minipage}[t]{2.8cm}" in tex
+    # 无照片时右侧留空，不画占位框、不写“照片”
+    assert r"\mbox{}" in tex
+    assert "照片" not in tex
+    assert r"\includegraphics" not in tex
     if template.columns == 2:
         assert r"\begin{multicols}{2}" in tex
         assert r"\end{multicols}" in tex
     else:
         assert r"\begin{multicols}{2}" not in tex
+
+
+def test_build_tex_embeds_photo_when_available():
+    from types import SimpleNamespace
+
+    from app.services import resume_templates
+
+    template = resume_templates.get_template("classic")
+    assert template is not None
+    user = SimpleNamespace(nickname="张三")
+    profile = {"real_name": "张三", "skills": []}
+    tex = resume_service._build_tex(
+        user, profile, [], [], None, template, photo_name="photo.jpg"
+    )
+
+    assert r"\usepackage{graphicx}" in tex
+    assert (
+        r"\includegraphics[width=2.5cm,height=3.5cm,keepaspectratio]{photo.jpg}" in tex
+    )
+    assert r"\mbox{}" not in tex
+    assert "照片" not in tex
+
+
+def test_skills_are_grouped_one_category_per_line():
+    from types import SimpleNamespace
+
+    from app.services import resume_templates
+
+    template = resume_templates.get_template("classic")
+    assert template is not None
+    user = SimpleNamespace(nickname="张三")
+    profile = {
+        "real_name": "张三",
+        "skills": [
+            {"name": "Python", "level": "ADVANCED"},
+            {"name": "Go", "level": "ADVANCED"},
+            {"name": "FastAPI", "level": "INTERMEDIATE"},
+            {"name": "Django", "level": "BEGINNER"},
+            {"name": "MySQL", "level": "INTERMEDIATE"},
+            {"name": "Docker", "level": "BEGINNER"},
+        ],
+    }
+    tex = resume_service._build_tex(user, profile, [], [], None, template)
+
+    # 两列定宽 + 内容列自动换行：分类前缀固定，换行后悬挂对齐
+    assert r"\begin{tabular}{@{}p{2.9cm}p{\dimexpr\linewidth-2.9cm\relax}@{}}" in tex
+    assert r"语言技能 & Python（熟练）、Go（熟练） \\" in tex
+    assert r"框架技能 & FastAPI（掌握）、Django（了解） \\" in tex
+    assert r"数据库技能 & MySQL（掌握） \\" in tex
+    assert r"其它开发技能 & Docker（了解） \\" in tex
+
+
+def test_resolve_avatar_only_accepts_local_images(tmp_path: Path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(settings, "artifact_storage_dir", str(tmp_path / "storage"))
+    photo = tmp_path / "storage" / "avatars" / "me.jpg"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"fake-image")
+
+    assert (
+        resume_service._resolve_avatar(SimpleNamespace(avatar_url="avatars/me.jpg"))
+        == photo.resolve()
+    )
+    assert (
+        resume_service._resolve_avatar(
+            SimpleNamespace(avatar_url="https://cdn.example.com/me.jpg")
+        )
+        is None
+    )
+    assert resume_service._resolve_avatar(SimpleNamespace(avatar_url="../me.jpg")) is None
+    assert resume_service._resolve_avatar(SimpleNamespace(avatar_url="avatars/me.txt")) is None
+    assert resume_service._resolve_avatar(SimpleNamespace(avatar_url=None)) is None
+
+
+def test_compile_photo_is_copied_into_task_dir(
+    fake_latex: Path, tmp_path: Path, monkeypatch
+):
+    monkeypatch.setenv("FAKE_LATEX_MODE", "success")
+    photo = tmp_path / "storage" / "avatars" / "me.png"
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"fake-image")
+
+    metas = resume_service._render_files(
+        "task-photo", r"\documentclass{article}", photo
+    )
+    assert {item["file_type"] for item in metas} == {"PDF", "TEX"}
+    assert (_workdir(tmp_path, "task-photo") / "photo.png").is_file()
 
 
 @pytest.mark.parametrize("template_id", ["classic", "compact", "academic", "cjk"])

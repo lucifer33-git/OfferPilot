@@ -15,7 +15,7 @@ from app.services import resume as resume_service
 API = "/api/v1/resumes"
 
 
-def _fake_render(task_id: str, tex: str) -> list[dict]:
+def _fake_render(task_id: str, tex: str, photo_path: Path | None = None) -> list[dict]:
     workdir = Path(settings.artifact_storage_dir) / "resumes" / task_id
     workdir.mkdir(parents=True, exist_ok=True)
     tex_path = workdir / "resume.tex"
@@ -193,7 +193,7 @@ async def test_resume_timeout_status(client: AsyncClient, user_factory, monkeypa
     """编译超时：任务进入 TIMEOUT，返回可读错误且不产出文件。"""
     monkeypatch.setattr(settings, "artifact_storage_dir", str(tmp_path))
 
-    def _timeout(task_id: str, tex: str) -> list[dict]:
+    def _timeout(task_id: str, tex: str, photo_path: Path | None = None) -> list[dict]:
         raise resume_service.ResumeCompileTimeout(1)
 
     monkeypatch.setattr(resume_service, "_render_files", _timeout)
@@ -221,7 +221,7 @@ async def test_resume_compile_failure_has_readable_error(
     """编译失败只返回结构化文案，不暴露 stderr / 日志原文。"""
     monkeypatch.setattr(settings, "artifact_storage_dir", str(tmp_path))
 
-    def _fail(task_id: str, tex: str) -> list[dict]:
+    def _fail(task_id: str, tex: str, photo_path: Path | None = None) -> list[dict]:
         raise resume_service.ResumeCompileError(
             "LATEX_SYNTAX_ERROR", "简历内容存在 LaTeX 语法错误（第 12 行）", line=12
         )

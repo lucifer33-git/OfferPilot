@@ -71,6 +71,34 @@ def resolve_object_key(object_key: str) -> Path:
     return target
 
 
+_PHOTO_SUFFIXES = {".png", ".jpg", ".jpeg"}
+
+
+def _resolve_avatar(user: User) -> Path | None:
+    """解析头像文件：只认存储根下的本地图片，外链 URL / 越界路径一律忽略。
+
+    本期没有文件上传链路，`avatar_url` 存的是对象键；接入对象存储后应先把图片
+    下载到存储根，再复用这套越界校验。拿不到照片时简历照常生成，右侧留空。
+    """
+    raw = (getattr(user, "avatar_url", None) or "").strip()
+    if not raw or "://" in raw:
+        return None
+    root = storage_root().resolve()
+    try:
+        candidate = (root / raw).resolve()
+    except OSError:
+        return None
+    if root not in candidate.parents and candidate != root:
+        return None
+    if candidate.suffix.lower() not in _PHOTO_SUFFIXES or not candidate.is_file():
+        return None
+    return candidate
+
+
+def _photo_filename(photo_path: Path) -> str:
+    return f"photo{photo_path.suffix.lower()}"
+
+
 def _tex_escape(value: object) -> str:
     text = "" if value is None else str(value)
     replacements = {
@@ -109,6 +137,195 @@ def _skill_level_label(level: str | None) -> str:
     return _SKILL_LEVEL_LABELS.get(level or "", level or "")
 
 
+# 技能表没有分类字段，按名称前缀归类；未命中的统一进“其它开发技能”。
+# 前缀只对长度 >= 3 的关键词生效，避免 Go / C / R 这类短名误吞 Django、Redis 等。
+_SKILL_CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "语言技能",
+        (
+            "python",
+            "java",
+            "javascript",
+            "typescript",
+            "html",
+            "css",
+            "c++",
+            "c#",
+            "objectivec",
+            "golang",
+            "rust",
+            "php",
+            "ruby",
+            "swift",
+            "kotlin",
+            "scala",
+            "dart",
+            "matlab",
+            "perl",
+            "lua",
+            "shell",
+            "bash",
+            "zsh",
+            "powershell",
+            "haskell",
+            "elixir",
+            "erlang",
+            "julia",
+            "fortran",
+            "cobol",
+            "groovy",
+            "clojure",
+            "solidity",
+            "verilog",
+            "vhdl",
+            "assembly",
+            "visualbasic",
+            "delphi",
+            "pascal",
+            "prolog",
+            "lisp",
+            "scheme",
+            "ocaml",
+            "go",
+            "c",
+            "r",
+        ),
+    ),
+    (
+        "框架技能",
+        (
+            "fastapi",
+            "flask",
+            "django",
+            "tornado",
+            "sanic",
+            "starlette",
+            "vue",
+            "react",
+            "angular",
+            "svelte",
+            "next",
+            "nuxt",
+            "node",
+            "express",
+            "koa",
+            "nestjs",
+            "spring",
+            "mybatis",
+            "hibernate",
+            "dubbo",
+            "grpc",
+            "langchain",
+            "langgraph",
+            "llamaindex",
+            "pytorch",
+            "tensorflow",
+            "keras",
+            "scikitlearn",
+            "pandas",
+            "scrapy",
+            "selenium",
+            "playwright",
+            "pytest",
+            "jest",
+            "vitest",
+            "jquery",
+            "bootstrap",
+            "tailwind",
+            "taro",
+            "uniapp",
+            "electron",
+            "pyqt",
+            "pyside",
+            "dotnet",
+            "aspnet",
+            "laravel",
+            "rails",
+        ),
+    ),
+    (
+        "数据库技能",
+        (
+            "mysql",
+            "mariadb",
+            "postgres",
+            "pgsql",
+            "sqlite",
+            "sqlserver",
+            "mssql",
+            "oracle",
+            "mongodb",
+            "mongo",
+            "redis",
+            "elasticsearch",
+            "clickhouse",
+            "hbase",
+            "cassandra",
+            "neo4j",
+            "memcached",
+            "tidb",
+            "gaussdb",
+            "dynamodb",
+            "milvus",
+            "pinecone",
+            "chroma",
+            "qdrant",
+            "weaviate",
+            "influxdb",
+            "hive",
+            "doris",
+            "presto",
+            "trino",
+            "solr",
+            "sql",
+        ),
+    ),
+)
+_SKILL_OTHER_CATEGORY = "其它开发技能"
+
+
+def _normalize_skill_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9+#]", "", name.lower())
+
+
+def _skill_category(name: str) -> str:
+    token = _normalize_skill_name(name)
+    if not token:
+        return _SKILL_OTHER_CATEGORY
+    for category, keywords in _SKILL_CATEGORY_KEYWORDS:
+        for keyword in keywords:
+            if token == keyword or (len(keyword) >= 3 and token.startswith(keyword)):
+                return category
+    return _SKILL_OTHER_CATEGORY
+
+
+def _group_skills(skills: list[dict]) -> list[tuple[str, list[str]]]:
+    buckets: dict[str, list[str]] = {category: [] for category, _ in _SKILL_CATEGORY_KEYWORDS}
+    buckets[_SKILL_OTHER_CATEGORY] = []
+    for item in skills:
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        label = _skill_level_label(item.get("level"))
+        text = _tex_escape(name)
+        if label:
+            text = f"{text}（{_tex_escape(label)}）"
+        buckets[_skill_category(name)].append(text)
+    return [(category, entries) for category, entries in buckets.items() if entries]
+
+
+def _skills_tex(skills: list[dict]) -> list[str]:
+    """一条一行：左侧分类前缀固定宽度，右侧内容换行后悬挂对齐到内容列。"""
+    lines = [
+        r"{\setlength{\tabcolsep}{0pt}\renewcommand{\arraystretch}{1.25}",
+        r"\begin{tabular}{@{}p{2.9cm}p{\dimexpr\linewidth-2.9cm\relax}@{}}",
+    ]
+    for category, entries in _group_skills(skills):
+        lines.append(f"{category} & {'、'.join(entries)} \\\\")
+    lines.append(r"\end{tabular}}")
+    return lines
+
+
 def _date_range(start: str, end: str | None, is_current: bool = False) -> str:
     return f"{start} – {'至今' if is_current or not end else end}"
 
@@ -120,6 +337,7 @@ def _build_tex(
     projects: list[dict],
     target_title: str | None,
     template: ResumeTemplate,
+    photo_name: str | None = None,
 ) -> str:
     name = profile.get("real_name") or user.nickname
     school = profile.get("school") or ""
@@ -142,13 +360,15 @@ def _build_tex(
         r"\usepackage{enumitem}",
         r"\usepackage[hidelinks]{hyperref}",
         r"\usepackage{multicol}",
+        r"\usepackage{graphicx}",
         font_line,
         r"\setlength{\parindent}{0pt}",
         f"\\linespread{{{template.line_spread}}}",
         r"\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=2pt}",
         r"\pagestyle{empty}",
         r"\begin{document}",
-        r"\begin{center}",
+        r"\begin{minipage}[t]{\dimexpr\linewidth-3.0cm\relax}",
+        r"\vspace{0pt}",
         f"{{\\LARGE\\bfseries {_tex_escape(name)}}}\\\\[4pt]",
     ]
     headline = " · ".join(item for item in (school, major, degree, city) if item)
@@ -156,7 +376,20 @@ def _build_tex(
         lines.append(f"{_tex_escape(headline)}\\\\[2pt]")
     if target_title:
         lines.append(f"求职意向：{_tex_escape(target_title)}\\\\")
-    lines.append(r"\end{center}")
+    lines += [
+        r"\end{minipage}\hfill",
+        r"\begin{minipage}[t]{2.8cm}",
+        r"\vspace{0pt}",
+    ]
+    if photo_name:
+        lines += [
+            r"\raggedleft",
+            f"\\includegraphics[width=2.5cm,height=3.5cm,keepaspectratio]{{{photo_name}}}",
+        ]
+    else:
+        # 无照片时右侧只留空白，不画占位框、不写“照片”
+        lines.append(r"\mbox{}")
+    lines += [r"\end{minipage}\par"]
     if template.columns == 2:
         lines.append(r"\begin{multicols}{2}")
 
@@ -212,13 +445,7 @@ def _build_tex(
     skills = profile.get("skills") or []
     if skills:
         lines += _section("技能")
-        lines.append(
-            _tex_escape(
-                "、".join(
-                    f"{item['name']}（{_skill_level_label(item['level'])}）" for item in skills
-                )
-            )
-        )
+        lines += _skills_tex(skills)
 
     if template.columns == 2:
         lines.append(r"\end{multicols}")
@@ -338,9 +565,17 @@ def _artifact_meta(path: Path) -> tuple[int, str]:
     return len(data), hashlib.sha256(data).hexdigest()
 
 
-def _render_files(task_id: str, tex: str) -> list[dict]:
+def _render_files(task_id: str, tex: str, photo_path: Path | None = None) -> list[dict]:
     workdir = storage_root() / "resumes" / task_id
     workdir.mkdir(parents=True, exist_ok=True)
+    if photo_path is not None:
+        try:
+            shutil.copyfile(photo_path, workdir / _photo_filename(photo_path))
+        except OSError as exc:
+            shutil.rmtree(workdir, ignore_errors=True)
+            raise ResumeCompileError(
+                "RESUME_PHOTO_MISSING", "照片文件读取失败，请重新上传后重试"
+            ) from exc
     tex_path = workdir / "resume.tex"
     tex_path.write_text(tex, encoding="utf-8")
     try:
@@ -572,9 +807,18 @@ async def run_task(task_id: str) -> None:
             if template is None:
                 template = resume_templates.get_template("classic")
             assert template is not None
-            tex = _build_tex(user, profile, educations, projects, target_title, template)
+            photo = _resolve_avatar(user)
+            tex = _build_tex(
+                user,
+                profile,
+                educations,
+                projects,
+                target_title,
+                template,
+                photo_name=_photo_filename(photo) if photo else None,
+            )
             # 编译是阻塞子进程，放到线程池，避免占用事件循环
-            files = await asyncio.to_thread(_render_files, task.id, tex)
+            files = await asyncio.to_thread(_render_files, task.id, tex, photo)
         except ResumeCompileTimeout as exc:
             await _fail_task(
                 db,
