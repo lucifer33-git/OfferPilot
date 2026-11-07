@@ -33,7 +33,7 @@ def upgrade() -> None:
         sa.Column("weekly_hours", sa.String(length=32), nullable=False),
         sa.Column("contact", sa.String(length=120), nullable=False),
         sa.Column("portfolio_url", sa.String(length=512), nullable=True),
-        sa.Column("extra_notes", sa.Text(), nullable=False, server_default=""),
+        sa.Column("extra_notes", sa.Text(), nullable=False),
         sa.Column(
             "status", sa.String(length=16), nullable=False, server_default="PENDING"
         ),

@@ -24,8 +24,8 @@ aiosqlite==0.22.1
 alembic==1.20.1
 # 生产云数据库为 MySQL：异步驱动 + 纯 Python 协议实现
 aiomysql==0.3.2
-pymysql==1.2.3
-# 若 MySQL 8 使用 caching_sha2_password，需额外安装 cryptography（未在本期启用）
+pymysql==2.2.8
+# MySQL 8 若使用 caching_sha2_password，需要 cryptography（已在上方 BYOK 依赖中安装）
 
 # --- 认证与密码安全 --------------------------------------------------
 # JWT 签发与校验；密码使用 Argon2id（见 docs/api/10-auth.md §9）
