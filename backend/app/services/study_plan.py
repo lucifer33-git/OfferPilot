@@ -56,9 +56,20 @@ def _task_dict(item: StudyPlanTask) -> dict:
     }
 
 
+def _generation_flags(plan: StudyPlan) -> tuple[str, bool]:
+    """对外统一标识：`generated_by` 只取 `model` / `template`。
+
+    库内 `plan.generated_by` 仍保留 `llm` / `rule-based` 等内部值，
+    统一值用于前端判断是否需要展示“模板生成”提示。
+    """
+    is_model = plan.generated_by in {"llm", "precomputed"}
+    return ("model" if is_model else "template"), not is_model
+
+
 def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
     done = sum(1 for item in tasks if item.status == "DONE")
     total = len(tasks)
+    generated_by, is_placeholder = _generation_flags(plan)
     return {
         "id": plan.id,
         "title": plan.title,
@@ -66,7 +77,8 @@ def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
         "target_job_title": plan.target_job_title,
         "horizon_weeks": plan.horizon_weeks,
         "status": plan.status,
-        "generated_by": plan.generated_by,
+        "generated_by": generated_by,
+        "is_placeholder": is_placeholder,
         "generator": {
             "mode": plan.generated_by,
             "source": "实时模型"
@@ -89,12 +101,15 @@ def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
 
 
 def _summary_dict(plan: StudyPlan, done: int, total: int) -> dict:
+    generated_by, is_placeholder = _generation_flags(plan)
     return {
         "id": plan.id,
         "title": plan.title,
         "target_job_title": plan.target_job_title,
         "horizon_weeks": plan.horizon_weeks,
         "status": plan.status,
+        "generated_by": generated_by,
+        "is_placeholder": is_placeholder,
         "progress_percent": round(done / total * 100) if total else 0,
         "created_at": iso_now(plan.created_at),
     }

@@ -47,8 +47,27 @@ LEVEL_RANK = {"BEGINNER": 1, "INTERMEDIATE": 2, "ADVANCED": 3}
 PRIORITY_BY_RANK = {3: "LOW", 2: "MEDIUM", 1: "HIGH"}
 
 
+def _generation_flags(report: Report) -> tuple[str, bool]:
+    """统一对外标识：`generated_by` 只取 `model` / `template`。
+
+    报告内容里的 `ai_trace.source_tier` 是内部追溯值；对外统一转换为
+    `model`（真实模型或预生成）和 `template`（规则模板兜底）。
+    `content.is_placeholder` 若存在则优先采用，避免历史数据口径不一致。
+    """
+    content = report.content or {}
+    trace = content.get("ai_trace") or {}
+    generated_by = (
+        "model" if trace.get("source_tier") in {"llm", "precomputed"} else "template"
+    )
+    placeholder = content.get("is_placeholder")
+    if placeholder is None:
+        placeholder = generated_by == "template"
+    return generated_by, bool(placeholder)
+
+
 def _report_dict(report: Report, *, include_content: bool = True) -> dict:
     trace = (report.content or {}).get("ai_trace") or {}
+    generated_by, is_placeholder = _generation_flags(report)
     source = {
         "llm": "实时模型",
         "precomputed": "预生成",
@@ -62,6 +81,8 @@ def _report_dict(report: Report, *, include_content: bool = True) -> dict:
         "target_job_title": report.target_job_title,
         "match_score": report.match_score,
         "model": report.model,
+        "generated_by": generated_by,
+        "is_placeholder": is_placeholder,
         "generator": {
             "mode": report.model,
             "source": source,
@@ -80,11 +101,14 @@ def _report_dict(report: Report, *, include_content: bool = True) -> dict:
 
 
 def _summary_dict(report: Report) -> dict:
+    generated_by, is_placeholder = _generation_flags(report)
     return {
         "id": report.id,
         "status": report.status,
         "target_job_title": report.target_job_title,
         "match_score": report.match_score,
+        "generated_by": generated_by,
+        "is_placeholder": is_placeholder,
         "generated_at": iso_now(report.generated_at) if report.generated_at else None,
         "created_at": iso_now(report.created_at),
     }

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from httpx import AsyncClient
+
+from ai.schemas import LearningPhase, LearningPlanDraft, LearningTask
 
 API = "/api/v1/study-plans"
 
@@ -28,11 +32,82 @@ async def test_create_plan_with_skill_gaps(client: AsyncClient, market, user_fac
     assert response.status_code == 201, response.text
     plan = response.json()["data"]["plan"]
     assert plan["target_job_id"] == "job-001"
-    assert plan["generated_by"] == "rule-based"
+    assert plan["generated_by"] == "template"
+    assert plan["is_placeholder"] is True
+    assert plan["generator"]["mode"] == "rule-based"
     assert plan["gap_summary"]["gap_count"] >= 1
     assert len(plan["tasks"]) >= 1
     assert plan["progress"]["total"] == len(plan["tasks"])
     assert plan["progress"]["done"] == 0
+
+    listed = await client.get(API, headers=me["headers"])
+    assert listed.json()["data"]["items"][0]["generated_by"] == "template"
+    assert listed.json()["data"]["items"][0]["is_placeholder"] is True
+
+
+async def test_create_plan_with_model_marks_model(
+    client: AsyncClient, market, user_factory, monkeypatch
+):
+    me = await user_factory(phone="13900000027")
+
+    draft = LearningPlanDraft(
+        goal="模型生成的学习计划",
+        total_weeks=2,
+        phases=[
+            LearningPhase(
+                week_range="第 1 周",
+                focus="基础补齐",
+                tasks=[
+                    LearningTask(
+                        title="完成 Python 基础练习",
+                        skill="Python",
+                        estimated_hours=6,
+                        success_criteria="能独立完成 20 道题",
+                    )
+                ],
+                milestone="完成基础练习",
+            )
+        ],
+        is_placeholder=False,
+    )
+    outcome = SimpleNamespace(
+        content=draft,
+        source_tier="llm",
+        model_id="fake-model@v1",
+        degraded=False,
+        degrade_reason=None,
+        cached=True,
+        call_log=SimpleNamespace(
+            latency_ms=9,
+            prompt_version="plan-v1",
+            error_kind=None,
+            injection_flags=[],
+        ),
+    )
+
+    class _FakePipeline:
+        async def generate_learning_plan(self, **kwargs):
+            return outcome
+
+    async def _fake_create_pipeline(db, user_id):
+        return _FakePipeline(), None
+
+    monkeypatch.setattr(
+        "app.services.study_plan.ai_generation.create_pipeline",
+        _fake_create_pipeline,
+    )
+
+    response = await client.post(
+        API,
+        json={"target_job_id": "job-001", "horizon_weeks": 2},
+        headers=me["headers"],
+    )
+    assert response.status_code == 201, response.text
+    plan = response.json()["data"]["plan"]
+    assert plan["generated_by"] == "model"
+    assert plan["is_placeholder"] is False
+    assert plan["generator"]["mode"] == "llm"
+    assert len(plan["tasks"]) == 1
 
 
 async def test_list_and_detail(client: AsyncClient, market, user_factory):

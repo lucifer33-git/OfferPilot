@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 from httpx import AsyncClient
 
+from ai.schemas import ActionPhase, DimensionScore, ReportDraft, SalaryInsight
 from app.core.config import settings
 from app.services import report_pdf
 
@@ -58,12 +60,73 @@ async def test_create_poll_and_list(client: AsyncClient, market, user_factory, m
     assert detail.status_code == 200
     report = detail.json()["data"]["report"]
     assert report["status"] == "SUCCEEDED"
+    assert report["generated_by"] == "template"
+    assert report["is_placeholder"] is True
+    assert report["generator"]["source"] == "规则模板"
     assert report["content"]["summary"]
     assert report["content"]["dimensions"]
 
     listed = await client.get(API, headers=me["headers"])
     assert listed.status_code == 200
     assert listed.json()["data"]["total"] == 1
+    assert listed.json()["data"]["items"][0]["generated_by"] == "template"
+    assert listed.json()["data"]["items"][0]["is_placeholder"] is True
+
+
+async def test_report_model_generation_marks_model(
+    client: AsyncClient, market, user_factory, monkeypatch
+):
+    await _prepare(monkeypatch)
+    me = await user_factory(phone="13900000060")
+
+    draft = ReportDraft(
+        summary="模型生成的报告",
+        match_score=80,
+        dimensions=[DimensionScore(name="专业技能", score=80, comment="模型评估")],
+        action_plan=[ActionPhase(phase="第 1 周", actions=["练习 SQL"])],
+        salary_insight=SalaryInsight(city="上海", min=8000, p50=12000, max=18000, sample_size=10),
+        is_placeholder=False,
+    )
+    outcome = SimpleNamespace(
+        content=draft,
+        source_tier="llm",
+        model_id="fake-model@v1",
+        degraded=False,
+        degrade_reason=None,
+        cached=True,
+        call_log=SimpleNamespace(
+            latency_ms=12,
+            prompt_version="report-v1",
+            error_kind=None,
+            injection_flags=[],
+        ),
+    )
+
+    class _FakePipeline:
+        async def generate_report(self, **kwargs):
+            return outcome
+
+    async def _fake_create_pipeline(db, user_id):
+        return _FakePipeline(), None
+
+    monkeypatch.setattr(
+        "app.services.report.ai_generation.create_pipeline", _fake_create_pipeline
+    )
+
+    created = await client.post(
+        API,
+        json={"target_job_id": "job-001"},
+        headers={**me["headers"], "Idempotency-Key": "report-key-model-0001"},
+    )
+    assert created.status_code == 202, created.text
+    report_id = created.json()["data"]["report_id"]
+
+    detail = await client.get(f"{API}/{report_id}", headers=me["headers"])
+    report = detail.json()["data"]["report"]
+    assert report["generated_by"] == "model"
+    assert report["is_placeholder"] is False
+    assert report["generator"]["source"] == "实时模型"
+    assert report["generator"]["mode"] == "fake-model@v1"
 
 
 async def test_idempotent_create_does_not_consume_quota_twice(

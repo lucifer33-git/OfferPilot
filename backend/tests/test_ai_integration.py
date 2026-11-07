@@ -313,8 +313,10 @@ async def test_study_plan_uses_byok_llm(
     )
     assert response.status_code == 201, response.text
     plan = response.json()["data"]["plan"]
-    assert plan["generated_by"] == "llm"
+    assert plan["generated_by"] == "model"
+    assert plan["is_placeholder"] is False
     assert plan["ai_trace"]["source_tier"] == "llm"
+    assert plan["generator"]["mode"] == "llm"
     assert plan["generator"]["source"] == "实时模型"
     assert plan["tasks"][0]["title"] == "完成 SQL 窗口函数练习"
     assert plan["tasks"][0]["week_index"] == 1

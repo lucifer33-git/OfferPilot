@@ -127,6 +127,9 @@
 | `target_job_title` | string | 目标岗位名称 |
 | `content` | object \| null | 成功时非空，结构见下 |
 | `model` | string | 生成模型标识，如 `deepseek-chat@v3` |
+| `generated_by` | string | **统一标识**：`model`（真实模型或预生成）/ `template`（规则模板兜底） |
+| `is_placeholder` | bool | **统一标识**：`true` 表示内容为模板生成，前端必须展示“模板生成”提示 |
+| `generator` | object | 内部追溯：`{mode, source, degraded, degrade_reason}`；`mode` 保留原始生成方式 |
 | `error` | object \| null | `{code, message, retryable}` |
 | `generated_at` | string \| null | |
 | `expires_at` | string | 生成后 30 天过期，过期后仅保留摘要 |
@@ -733,8 +736,11 @@ GET /api/v1/reports
 - **成功 `200`**：`data.items`（摘要对象）
 
 ```json
-{ "id": "0193...", "status": "SUCCEEDED", "target_job_title": "后端开发工程师", "match_score": 78, "generated_at": "2026-11-01T17:40:00+08:00", "created_at": "2026-11-01T17:30:00+08:00" }
+{ "id": "0193...", "status": "SUCCEEDED", "target_job_title": "后端开发工程师", "match_score": 78, "generated_by": "template", "is_placeholder": true, "generated_at": "2026-11-01T17:40:00+08:00", "created_at": "2026-11-01T17:30:00+08:00" }
 ```
+
+> 列表摘要与详情使用同一套 `generated_by` / `is_placeholder` 口径。
+> `generated_by=template` 或 `is_placeholder=true` 时，前端必须明确标注“模板生成”，不能让学生误以为调用了模型。
 
 - **错误**：`401/20003`
 
