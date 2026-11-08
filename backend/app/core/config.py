@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -70,7 +71,24 @@ class Settings(BaseSettings):
     # 公测注册总开关：关闭后短信/学号通道一律拒绝，返回 30010
     registration_open: bool = True
     # 公测名额上限（累计注册账号数）；0 表示不限制，满额返回 30011
-    beta_seat_limit: int = 1000
+    # 默认 1500 = 三所学校各 500；分学校名额见 school_seat_limits
+    beta_seat_limit: int = 1500
+    # 学校维度：代码、名称、学号规则、分学校名额、邀请码前缀，全部走配置
+    school_codes: str = "SUFE,BUPT,WHUT"
+    # 未带学校前缀的邀请码（历史写法）归属学校
+    default_school_code: str = "SUFE"
+    school_names: str = (
+        '{"SUFE": "上海财经大学", "BUPT": "北京邮电大学", "WHUT": "武汉理工大学"}'
+    )
+    # 学号规则按学校配置：SUFE/BUPT 为 4 位年份 + 6 位编号；WHUT 为 10 + 两位年份 + 6 位编号
+    school_student_id_patterns: str = (
+        '{"SUFE": "^20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$", '
+        '"BUPT": "^20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$", '
+        '"WHUT": "^10(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$"}'
+    )
+    school_seat_limits: str = '{"SUFE": 500, "BUPT": 500, "WHUT": 500}'
+    # 邀请码前缀：以该前缀开头的邀请码归属对应学校（大小写不敏感）
+    school_invite_prefixes: str = '{"SUFE": "sufe", "BUPT": "bupt", "WHUT": "whut"}'
     # 名额状态查询（公开只读）：按 IP 每分钟上限，只防高频刷，不与注册/登录限流共用
     registration_status_ip_limit_per_minute: int = 60
     # 团队招募申请：同 IP 每小时上限 + 同联系方式去重窗口
@@ -78,6 +96,13 @@ class Settings(BaseSettings):
     team_application_duplicate_window_hours: int = 24
     # 资料需求反馈：同一登录用户每小时上限（同岗位 24h 去重在业务层）
     learning_request_user_limit_per_hour: int = 5
+    # 用户反馈：登录用户按 IP + 用户双窗口；游客（未登录）按更严格的 IP 窗口
+    feedback_ip_limit_per_hour: int = 20
+    feedback_user_limit_per_hour: int = 10
+    feedback_guest_ip_limit_per_hour: int = 3
+    # 同一联系方式在窗口内重复提交视为重复（返回 11002）
+    feedback_duplicate_window_hours: int = 24
+    feedback_content_max_length: int = 2000
     # 公测邀请码：逗号分隔，大小写不敏感；为空时 fail-closed（任何注册都 30012）
     beta_invite_codes: str = ""
     # 需要临时停用的邀请码（逗号分隔）；停用后仍保留在配置中，便于随时恢复
@@ -216,14 +241,89 @@ class Settings(BaseSettings):
         disabled = _split(self.beta_invite_codes_disabled)
         return frozenset(_split(self.beta_invite_codes) - disabled)
 
+    @staticmethod
+    def _json_object(raw: str) -> dict[str, Any]:
+        try:
+            data = json.loads(raw or "{}")
+        except (json.JSONDecodeError, TypeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    @property
+    def admin_bootstrap_entries(self) -> dict[str, tuple[str, str | None]]:
+        """解析管理员引导配置：`学号[:角色[:学校]]`，逗号分隔。
+
+        兼容历史写法：只写学号时按 `SUPER_ADMIN` + 空学校处理（与旧 ADMIN 语义一致）；
+        例：`2025111191:SUPER_ADMIN:SUFE,2026123456:SCHOOL_ADMIN:BUPT`。
+        """
+        entries: dict[str, tuple[str, str | None]] = {}
+        for raw in self.admin_bootstrap_student_ids.split(","):
+            item = raw.strip()
+            if not item:
+                continue
+            parts = [part.strip() for part in item.split(":")]
+            student_id = parts[0]
+            if not student_id:
+                continue
+            role = (parts[1].upper() if len(parts) > 1 and parts[1] else "SUPER_ADMIN")
+            school = parts[2].upper() if len(parts) > 2 and parts[2] else None
+            entries[student_id] = (role, school)
+        return entries
+
     @property
     def admin_bootstrap_student_id_set(self) -> frozenset[str]:
-        """启动/注册时提升为管理员的学号集合；默认空表示不绑定任何账号。"""
-        return frozenset(
-            item.strip()
-            for item in self.admin_bootstrap_student_ids.split(",")
-            if item.strip()
-        )
+        """启动/注册时需要绑定角色的学号集合；默认空表示不绑定任何账号。"""
+        return frozenset(self.admin_bootstrap_entries)
+
+    @property
+    def school_code_list(self) -> list[str]:
+        return [item.strip().upper() for item in self.school_codes.split(",") if item.strip()]
+
+    @property
+    def school_code_set(self) -> frozenset[str]:
+        return frozenset(self.school_code_list)
+
+    @property
+    def school_name_map(self) -> dict[str, str]:
+        return {
+            str(key).upper(): str(value)
+            for key, value in self._json_object(self.school_names).items()
+        }
+
+    @property
+    def school_student_id_pattern_map(self) -> dict[str, str]:
+        return {
+            str(key).upper(): str(value)
+            for key, value in self._json_object(self.school_student_id_patterns).items()
+        }
+
+    @property
+    def school_seat_limit_map(self) -> dict[str, int]:
+        mapping: dict[str, int] = {}
+        for key, value in self._json_object(self.school_seat_limits).items():
+            try:
+                mapping[str(key).upper()] = int(value)
+            except (TypeError, ValueError):
+                continue
+        return mapping
+
+    @property
+    def school_invite_prefix_map(self) -> dict[str, str]:
+        configured = {
+            str(key).upper(): str(value).casefold()
+            for key, value in self._json_object(self.school_invite_prefixes).items()
+        }
+        return {
+            code: configured.get(code, code.casefold()) for code in self.school_code_list
+        }
+
+    @property
+    def default_school(self) -> str:
+        candidate = self.default_school_code.strip().upper()
+        if candidate in self.school_code_set:
+            return candidate
+        codes = self.school_code_list
+        return codes[0] if codes else "SUFE"
 
     @property
     def trusted_proxy_set(self) -> frozenset[str]:
@@ -255,6 +355,35 @@ class Settings(BaseSettings):
             re.compile(self.student_id_pattern)
         except re.error as exc:
             raise RuntimeError("STUDENT_ID_PATTERN 不是合法的正则表达式") from exc
+        # 学校维度配置自检：三校必须各有学号规则与名额，避免上线后某校无法注册
+        if not self.school_code_list:
+            raise RuntimeError("SCHOOL_CODES 不能为空")
+        if self.default_school not in self.school_code_set:
+            raise RuntimeError("DEFAULT_SCHOOL_CODE 必须命中 SCHOOL_CODES")
+        patterns = self.school_student_id_pattern_map
+        limits = self.school_seat_limit_map
+        for code in self.school_code_list:
+            pattern = patterns.get(code)
+            if not pattern:
+                raise RuntimeError(f"SCHOOL_STUDENT_ID_PATTERNS 缺少 {code} 的规则")
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise RuntimeError(f"{code} 的学号正则不合法") from exc
+            if code not in limits:
+                raise RuntimeError(f"SCHOOL_SEAT_LIMITS 缺少 {code} 的名额")
+            if limits[code] < 0:
+                raise RuntimeError(f"{code} 的分校名额不能为负数")
+        valid_roles = {"USER", "SCHOOL_ADMIN", "SUPER_ADMIN"}
+        for student_id, (role, school) in self.admin_bootstrap_entries.items():
+            if role not in valid_roles:
+                raise RuntimeError(
+                    f"ADMIN_BOOTSTRAP_STUDENT_IDS 中 {student_id} 的角色非法：{role}"
+                )
+            if school and school not in self.school_code_set:
+                raise RuntimeError(
+                    f"ADMIN_BOOTSTRAP_STUDENT_IDS 中 {student_id} 的学校非法：{school}"
+                )
         if self.student_id_whitelist_file:
             whitelist = Path(self.student_id_whitelist_file)
             if not whitelist.is_file():

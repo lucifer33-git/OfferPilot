@@ -126,7 +126,8 @@ async def test_disabled_invite_code_is_rejected(client, monkeypatch):
         },
     )
     assert response.status_code == 403
-    assert response.json()["code"] == 30012
+    # 停用与无效使用不同错误码，便于前端提示「邀请码已停用」
+    assert response.json()["code"] == 30013
 
 
 STATUS_FIELDS = {
@@ -135,6 +136,8 @@ STATUS_FIELDS = {
     "registered_users",
     "seats_remaining",
     "invite_code_required",
+    "default_school_code",
+    "schools",
 }
 
 
@@ -158,6 +161,19 @@ async def test_registration_status_is_public_and_aggregate_only(
     assert data["registered_users"] == 2
     assert data["seats_remaining"] == 998
     assert data["invite_code_required"] is True
+    assert data["default_school_code"] == "SUFE"
+    # 分校名额：三所学校各自独立返回，前端据 school_code 显示「本校剩余」
+    school_codes = {item["school_code"] for item in data["schools"]}
+    assert school_codes == {"SUFE", "BUPT", "WHUT"}
+    for item in data["schools"]:
+        assert set(item) == {
+            "school_code",
+            "school_name",
+            "seat_limit",
+            "registered_users",
+            "seats_remaining",
+            "invite_code_prefix",
+        }
 
 
 async def test_registration_status_reflects_closed_and_full_seats(

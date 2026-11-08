@@ -189,7 +189,7 @@ async def test_admin_profile_and_feedback_api(client, session_factory, user_fact
     admin = await user_factory(phone="13900000032")
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.id == admin["id"]))
-        user.role = UserRole.ADMIN
+        user.role = UserRole.SUPER_ADMIN
         await session.commit()
 
     listed = await client.get(

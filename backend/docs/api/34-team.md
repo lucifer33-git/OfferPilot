@@ -6,7 +6,7 @@
 ## 1. 定位
 
 「加入我们」页面是**团队招募与合作**入口，不是公测报名。申请表用于收集候选成员信息，
-公开只能提交，**没有任何公开查询接口**；读取与状态流转仅 `ADMIN`。
+公开只能提交，**没有任何公开查询接口**；读取与状态流转仅 `SCHOOL_ADMIN` / `SUPER_ADMIN`。
 
 ## 2. 数据表 `team_applications`
 
@@ -79,7 +79,7 @@
 
 ### `GET /api/v1/team/applications`
 
-鉴权：`ADMIN`；非管理员 `403 / 20008`，未登录 `401 / 20001`。
+鉴权：`SCHOOL_ADMIN` / `SUPER_ADMIN`；非管理员 `403 / 20008`，未登录 `401 / 20001`。
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
@@ -121,7 +121,7 @@
 
 ### `PATCH /api/v1/team/applications/{application_id}`
 
-鉴权：`ADMIN`。
+鉴权：`SCHOOL_ADMIN` / `SUPER_ADMIN`。
 
 请求：`{"status": "CONTACTED"}`（`PENDING` / `CONTACTED` / `REJECTED`）。
 
@@ -131,6 +131,6 @@
 
 ## 5. 隐私边界
 
-- 不提供公开列表、详情或按 id 查询；`GET` 一律要求 `ADMIN`。
+- 不提供公开列表、详情或按 id 查询；`GET` 一律要求 `SCHOOL_ADMIN` / `SUPER_ADMIN`。
 - 公网响应不包含内部处理记录以外的信息；申请正文只在管理员接口返回。
 - 日志与审计不记录申请正文，避免敏感信息落盘。

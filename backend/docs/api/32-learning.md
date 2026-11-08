@@ -14,10 +14,10 @@
 
 ## 2. 管理员角色与首个管理员
 
-- `users.role`：`USER` / `ADMIN`，默认 `USER`；`users.status` 仍是账号生命周期（`ACTIVE` / `DISABLED` / `DEACTIVATED`），语义不变；
+- `users.role`：`USER` / `SCHOOL_ADMIN` / `SUPER_ADMIN`（v0.7 起；历史 `ADMIN` 已迁移为 `SUPER_ADMIN`），默认 `USER`；`users.status` 仍是账号生命周期（`ACTIVE` / `DISABLED` / `DEACTIVATED`），语义不变；
 - 管理接口依赖 `require_admin`：未登录 401 / `20001`，非管理员 403 / `20008`；
 - 首个管理员不硬编码，二选一：
-  1. **环境变量**：`ADMIN_BOOTSTRAP_STUDENT_IDS=2025111191`（逗号分隔多个学号）。启动时提升已注册账号；账号尚未注册只记日志，**不会导致启动失败**；该学号后续注册成功时会再次命中并自动提升。
+  1. **环境变量**：`ADMIN_BOOTSTRAP_STUDENT_IDS=2025111191:SUPER_ADMIN:SUFE`（逗号分隔多个条目，写法 `学号[:角色[:学校]]`；只写学号按 `SUPER_ADMIN` 兼容旧配置）。启动时提升已注册账号；账号尚未注册只记日志，**不会导致启动失败**；该学号后续注册成功时会再次命中并自动提升。详见 `36-admin-roles.md`。
   2. **脚本**：
      ```bash
      cd backend
@@ -104,11 +104,11 @@
 }
 ```
 
-## 4. 用户接口：参考链接导入（ADMIN）
+## 4. 用户接口：参考链接导入（SCHOOL_ADMIN / SUPER_ADMIN）
 
-### `POST /api/v1/learning/references`（**Bearer + ADMIN**，201）
+### `POST /api/v1/learning/references`（**Bearer + SCHOOL_ADMIN / SUPER_ADMIN**，201）
 
-> **权限变更（2026-11-07）**：该接口会让服务端向外抓取用户提交的任意 URL，属于高风险外发动作，已从“仅登录”收紧为 **管理员专属**。未登录 401 / `20001`，非管理员 403 / `20008`。前端按 `role === 'ADMIN'` 隐藏入口只是体验层兜底，**权限判定由后端 `require_admin` 强制**。
+> **权限变更（2026-11-07）**：该接口会让服务端向外抓取用户提交的任意 URL，属于高风险外发动作，已从“仅登录”收紧为 **管理员专属**。未登录 401 / `20001`，非管理员 403 / `20008`。前端按 `role === 'SCHOOL_ADMIN' || role === 'SUPER_ADMIN'` 隐藏入口只是体验层兜底，**权限判定由后端 `require_admin` 强制**。
 >
 > 本接口没有公开读接口；`GET /api/v1/learning/references` 未实现（会返回 405），不要调用。
 

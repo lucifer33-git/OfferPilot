@@ -27,7 +27,7 @@ from app.models import User, UserRole  # noqa: E402
 
 
 async def run(student_id: str, *, revoke: bool) -> dict:
-    role = UserRole.USER if revoke else UserRole.ADMIN
+    role = UserRole.USER if revoke else UserRole.SUPER_ADMIN
     async with SessionLocal() as session:
         user = await session.scalar(select(User).where(User.student_id == student_id))
         if user is None:

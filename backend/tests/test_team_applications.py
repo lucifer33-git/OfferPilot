@@ -30,7 +30,7 @@ async def _make_admin(client: AsyncClient, session_factory, phone: str) -> dict:
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.id == identity["id"]))
         assert user is not None
-        user.role = UserRole.ADMIN
+        user.role = UserRole.SUPER_ADMIN
         await session.commit()
     return identity
 

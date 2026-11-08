@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import timedelta
 from typing import Any
 
@@ -13,6 +12,7 @@ from app.core.config import settings
 from app.core.errors import ApiError
 from app.models import TeamApplication, User
 from app.utils.context import iso_now, utcnow
+from app.utils.spam import looks_like_spam
 
 STATUS_LABELS = {
     "PENDING": "待处理",
@@ -20,20 +20,11 @@ STATUS_LABELS = {
     "REJECTED": "不合适",
 }
 
-_URL_PATTERN = re.compile(r"https?://", re.IGNORECASE)
-_SPAM_MARKERS = (
-    "代写代发",
-    "刷单",
-    "博彩",
-    "贷款秒批",
-    "办证",
-    "高额返利",
-)
 
-
-def _text_blob(payload) -> str:
-    return " ".join(
-        [
+def _looks_like_spam(payload) -> bool:
+    """保守的垃圾内容识别：只拦明显机器灌水，避免误伤正常申请。"""
+    return looks_like_spam(
+        blob_fields=[
             payload.name,
             payload.student_id_or_department,
             " ".join(payload.roles),
@@ -42,27 +33,9 @@ def _text_blob(payload) -> str:
             payload.contact,
             payload.portfolio_url or "",
             payload.extra_notes or "",
-        ]
+        ],
+        repeat_check_fields=[payload.skills_experience, payload.extra_notes or ""],
     )
-
-
-def _looks_like_spam(payload) -> bool:
-    """保守的垃圾内容识别：只拦明显机器灌水，避免误伤正常申请。"""
-    blob = _text_blob(payload)
-    if len(_URL_PATTERN.findall(blob)) > 5:
-        return True
-    lowered = blob.casefold()
-    if any(marker in lowered for marker in _SPAM_MARKERS):
-        return True
-    for value in (payload.skills_experience, payload.extra_notes or ""):
-        text = value.strip()
-        if len(text) >= 30 and len(set(text)) <= max(4, len(text) // 30):
-            return True
-        if len(text) >= 30:
-            lines = [line.strip() for line in text.splitlines() if line.strip()]
-            if len(lines) >= 4 and len(set(lines)) == 1:
-                return True
-    return False
 
 
 def _application_payload(application: TeamApplication, *, include_admin: bool = False):

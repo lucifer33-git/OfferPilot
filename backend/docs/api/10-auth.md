@@ -137,7 +137,7 @@ POST /api/v1/auth/register
 | `code` | string | 是 | 6 位数字验证码 |
 | `password` | string | 是 | 8–64 位，**必须同时含字母与数字**，不得与手机号相同 |
 | `nickname` | string | 否 | 2–20 字符；不填则「同学_」+ 手机号后 4 位 |
-| `invite_code` | string | **是** | 公测邀请码，≤64；大小写不敏感，不存在/停用返回 `403 / 30012` |
+| `invite_code` | string | **是** | 公测邀请码，≤64；大小写不敏感且**决定学校**；不存在 `30012`、停用 `30013`、本校满额 `30014` |
 | `agree_terms` | bool | 是 | 必须为 `true`，否则 422（协议版本后续在用户表记录） |
 
 - **成功 `201`**，响应头 `Location: /api/v1/users/me`
@@ -154,6 +154,7 @@ POST /api/v1/auth/register
       "avatar_url": null,
       "status": "ACTIVE",
       "role": "USER",
+      "school_code": "SUFE",
       "created_at": "2026-11-01T17:30:00+08:00"
     },
     "tokens": {
@@ -184,8 +185,11 @@ POST /api/v1/auth/register
 | 422 | 10001 | 参数校验失败 | 手机号格式、`agree_terms=false`、未知字段 |
 | 429 | 10004 | 请求过于频繁，请稍后重试 | 同 IP 注册频率超限（3 次/小时） |
 | 403 | 30010 | 公测注册暂未开放 | `REGISTRATION_OPEN=false`（验证码发送同样拒绝） |
-| 409 | 30011 | 公测名额已满 | 累计注册数达到 `BETA_SEAT_LIMIT` |
-| 403 | 30012 | 邀请码无效或已停用 | 邀请码未填写、不存在或已停用（与账号/密码错误严格区分） |
+| 409 | 30011 | 公测名额已满 | 累计注册数达到 `BETA_SEAT_LIMIT`（总量） |
+| 403 | 30012 | 邀请码无效或已停用 | 邀请码未填写或不存在 |
+| 403 | 30013 | 邀请码已停用 | 命中 `BETA_INVITE_CODES_DISABLED` |
+| 409 | 30014 | 本校公测名额已满 | 邀请码所属学校达到 `SCHOOL_SEAT_LIMITS` 上限 |
+| 422 | 30007 | 学号格式不正确 | 学号不符合邀请码所属学校的规则（跨校组合） |
 
 ---
 
@@ -210,7 +214,7 @@ POST /api/v1/auth/login
   "code": 0,
   "message": "ok",
   "data": {
-    "user": { "id": "0193...", "phone": "138****1234", "nickname": "同学_1234", "avatar_url": null, "status": "ACTIVE", "role": "USER", "created_at": "2026-11-01T17:30:00+08:00" },
+    "user": { "id": "0193...", "phone": "138****1234", "nickname": "同学_1234", "avatar_url": null, "status": "ACTIVE", "role": "USER", "school_code": "SUFE", "created_at": "2026-11-01T17:30:00+08:00" },
     "tokens": { "access_token": "eyJ...", "refresh_token": "eyJ...", "token_type": "Bearer", "expires_in": 1800 }
   },
   "request_id": "0193f0c2-...",
@@ -471,11 +475,17 @@ POST /api/v1/auth/logout
 | 环境变量 | 默认 | 含义 |
 |---|---|---|
 | `REGISTRATION_OPEN` | `true` | 注册总开关；`false` 时验证码发送与注册一律 `403 / 30010` |
-| `BETA_SEAT_LIMIT` | `1000` | 累计注册名额上限；`0` 表示不限，满额 `409 / 30011` |
+| `BETA_SEAT_LIMIT` | `1500` | 累计注册总名额；`0` 表示不限，满额 `409 / 30011` |
+| `SCHOOL_CODES` | `SUFE,BUPT,WHUT` | 学校代码集合；注册必须能由邀请码归属到其中一所 |
+| `DEFAULT_SCHOOL_CODE` | `SUFE` | 无学校前缀的历史邀请码归属学校（与存量账号一致） |
+| `SCHOOL_NAMES` | JSON | 学校名称，如 `{"SUFE": "上海财经大学", ...}` |
+| `SCHOOL_STUDENT_ID_PATTERNS` | JSON | 分学校学号正则；SUFE/BUPT 为 4 位年份 + 6 位编号，WHUT 为 `10` + 两位年份 + 6 位编号 |
+| `SCHOOL_SEAT_LIMITS` | JSON | 分学校名额，默认三校各 `500`；单校满额 `409 / 30014` |
+| `SCHOOL_INVITE_PREFIXES` | JSON | 邀请码前缀，默认 `sufe / bupt / whut`（大小写不敏感） |
 | `BETA_INVITE_CODES` | 空 | 邀请码，逗号分隔、大小写不敏感；为空时一律 `403 / 30012`（fail-closed） |
-| `BETA_INVITE_CODES_DISABLED` | 空 | 临时停用的邀请码，逗号分隔；停用项保留在主配置中便于随时恢复 |
+| `BETA_INVITE_CODES_DISABLED` | 空 | 临时停用的邀请码，逗号分隔；命中返回 `403 / 30013`，停用项保留在主配置中便于随时恢复 |
 | `REGISTRATION_MODE` | `sms` | `sms` / `student_id` / `both`；默认只开短信 |
-| `STUDENT_ID_PATTERN` | `^20(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$` | 4 位年份（2018–2035）+ 6 位编号，共 10 位 ASCII 数字；例 `2025111191` |
+| `STUDENT_ID_PATTERN` | `^20(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$` | 兼容保留的默认规则；实际校验使用 `SCHOOL_STUDENT_ID_PATTERNS` 中邀请码所属学校的规则 |
 | `STUDENT_ID_WHITELIST_FILE` | 空 | 可选白名单文件，每行一个学号；配置后仅白名单内可注册 |
 | `STUDENT_ID_PUBLIC_BETA` | `false` | 生产环境必须显式 `true` 才开放学号直注 |
 | `STUDENT_ID_ENTITLEMENT_TYPE` | `SUFE_FREE` | 学号用户额度类型 |
@@ -487,7 +497,25 @@ POST /api/v1/auth/logout
 `STUDENT_ID_PUBLIC_BETA=true`）。不满足 → `403 / 30006「当前注册方式未开放」`。
 生产漏配时为**关闭**而不是全开放。
 
-### 17.2 注册请求
+### 17.2 学校归属与学号规则（v0.7，2026-11-08）
+
+**学校只由邀请码决定，不由学号猜测**（SUFE 与 BUPT 的学号规则完全相同）：
+
+| 学校 | 邀请码前缀 | 学号规则 | 示例 |
+|---|---|---|---|
+| `SUFE` | `sufe` | `^20(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$` | `2025111191` |
+| `BUPT` | `bupt` | 同上 | `2026111902` |
+| `WHUT` | `whut` | `^10(?:1[8-9]\|2[0-9]\|3[0-5])[0-9]{6}$`（10 位） | `1026190301` |
+
+规则：
+1. 邀请码去掉空格、转小写后匹配 `BETA_INVITE_CODES`；命中 `BETA_INVITE_CODES_DISABLED` 返回 `30013`，
+   不存在返回 `30012`。
+2. 邀请码以某校前缀开头即归属该校；无前缀的历史通用码归 `DEFAULT_SCHOOL_CODE`（默认 SUFE）。
+3. 学号按**归属学校**的规则校验；跨校组合（北邮邀请码 + 武汉理工学号）一律 `422 / 30007`。
+4. 名额先判总量（`30011`），再判分校（`30014`）；单校满额不影响其它学校。
+5. `users.school_code` 在注册时写入，登录响应与 `/users/me` 均返回该字段。
+
+### 17.3 注册请求
 
 `POST /api/v1/auth/register`（无需登录）：
 
@@ -558,10 +586,37 @@ GET /api/v1/auth/registration-status
   "message": "ok",
   "data": {
     "registration_open": true,
-    "seat_limit": 1000,
+    "seat_limit": 1500,
     "registered_users": 12,
-    "seats_remaining": 988,
-    "invite_code_required": true
+    "seats_remaining": 1488,
+    "invite_code_required": true,
+    "default_school_code": "SUFE",
+    "schools": [
+      {
+        "school_code": "SUFE",
+        "school_name": "上海财经大学",
+        "seat_limit": 500,
+        "registered_users": 10,
+        "seats_remaining": 490,
+        "invite_code_prefix": "sufe"
+      },
+      {
+        "school_code": "BUPT",
+        "school_name": "北京邮电大学",
+        "seat_limit": 500,
+        "registered_users": 2,
+        "seats_remaining": 498,
+        "invite_code_prefix": "bupt"
+      },
+      {
+        "school_code": "WHUT",
+        "school_name": "武汉理工大学",
+        "seat_limit": 500,
+        "registered_users": 0,
+        "seats_remaining": 500,
+        "invite_code_prefix": "whut"
+      }
+    ]
   },
   "request_id": "req-...",
   "server_time": "2026-11-06T21:00:00+08:00"
@@ -573,12 +628,16 @@ GET /api/v1/auth/registration-status
 | `registration_open` | bool | 对应 `REGISTRATION_OPEN`；`false` 时注册与验证码发送均返回 `403/30010` |
 | `seat_limit` | int | 对应 `BETA_SEAT_LIMIT`；`0` 表示不限量 |
 | `registered_users` | int | 累计注册账号数（与注册闸门同一口径） |
-| `seats_remaining` | int \| null | `max(seat_limit - registered_users, 0)`，不会出现负数；`seat_limit=0` 时为 `null` |
+| `seats_remaining` | int \| null | 总量剩余：`max(seat_limit - registered_users, 0)`，不会出现负数；`seat_limit=0` 时为 `null` |
 | `invite_code_required` | bool | 当前公测闸门恒为 `true`（邀请码必填） |
+| `default_school_code` | string | 无学校前缀的历史邀请码归属学校 |
+| `schools` | array | 分学校名额；每项含 `school_code`、`school_name`、`seat_limit`、`registered_users`、`seats_remaining`、`invite_code_prefix` |
+
+> 前端用登录 / `/users/me` 返回的 `school_code` 在 `schools` 中找到本校，展示「本校剩余名额」。
 
 - **限流**：按 IP 60 次/分钟（`REGISTRATION_STATUS_IP_LIMIT_PER_MINUTE`），超限 `429/10004` 并附
   `Retry-After`。该限额独立，不占用注册 / 登录 / 验证码的配额。
-- **不泄露**：响应字段集合固定为以上 5 个，不含用户 ID、手机号、学号等任何明细。
+- **不泄露**：响应只含上述聚合字段与学校名额，不含用户 ID、手机号、学号等任何明细。
 - **注册已关闭 / 名额已满**：该接口仍返回 `200`（前端据此展示关闭或满额文案），
   真正的拦截发生在注册接口（`30010` / `30011`）。
 

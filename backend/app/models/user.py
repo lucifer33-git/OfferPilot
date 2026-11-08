@@ -19,10 +19,17 @@ class UserStatus:
 
 
 class UserRole:
-    """账号权限角色（`users.status`）：普通用户 / 管理员。"""
+    """账号权限角色（`users.role`）：普通用户 / 高校管理员 / 超级管理员。
+
+    历史数据中的 `ADMIN` 由迁移 0020 统一转为 `SUPER_ADMIN`；代码不再识别旧值，
+    残留旧值的账号在管理接口上按「权限不足」拒绝（403 / 20008），不会 500。
+    """
 
     USER = "USER"
-    ADMIN = "ADMIN"
+    SCHOOL_ADMIN = "SCHOOL_ADMIN"
+    SUPER_ADMIN = "SUPER_ADMIN"
+
+    ADMIN_ROLES = (SCHOOL_ADMIN, SUPER_ADMIN)
 
 
 class EntitlementType:
@@ -53,9 +60,13 @@ class User(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(16), default=UserStatus.ACTIVE, index=True, nullable=False
     )
-    # 权限角色：USER / ADMIN；后台资源管理等接口按此校验
+    # 权限角色：USER / SCHOOL_ADMIN / SUPER_ADMIN；后台资源管理等接口按此校验
     role: Mapped[str] = mapped_column(
         String(16), default=UserRole.USER, index=True, nullable=False
+    )
+    # 学校标识（SUFE / BUPT / WHUT），由注册邀请码决定；历史账号迁移回填 SUFE
+    school_code: Mapped[str | None] = mapped_column(
+        String(32), index=True, nullable=True
     )
     # 上财学生第一批用户，享有免费额度；演示账号为 UNLIMITED
     entitlement_type: Mapped[str] = mapped_column(

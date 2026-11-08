@@ -19,7 +19,20 @@ def test_apply_bootstrap_admin_promotes_matching_student(monkeypatch):
     monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "2025111191")
     user = SimpleNamespace(student_id="2025111191", role=UserRole.USER)
     assert apply_bootstrap_admin(user) is True
-    assert user.role == UserRole.ADMIN
+    assert user.role == UserRole.SUPER_ADMIN
+
+
+def test_apply_bootstrap_admin_supports_role_and_school(monkeypatch):
+    """新写法 `学号:角色:学校` 同时写入角色与学校。"""
+    monkeypatch.setattr(
+        settings, "admin_bootstrap_student_ids", "2026123456:SCHOOL_ADMIN:BUPT"
+    )
+    user = SimpleNamespace(
+        student_id="2026123456", role=UserRole.USER, school_code=None
+    )
+    assert apply_bootstrap_admin(user) is True
+    assert user.role == UserRole.SCHOOL_ADMIN
+    assert user.school_code == "BUPT"
 
 
 def test_apply_bootstrap_admin_ignores_other_or_empty(monkeypatch):
@@ -73,7 +86,7 @@ async def test_ensure_admin_bootstrap_promotes_existing_account(
     assert promoted == 1
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.student_id == "2025111191"))
-    assert user.role == UserRole.ADMIN
+    assert user.role == UserRole.SUPER_ADMIN
 
 
 async def test_student_role_exposed_in_login_and_profile(client):
@@ -93,19 +106,19 @@ async def test_student_role_exposed_in_login_and_profile(client):
 
 
 async def test_admin_role_exposed_in_login_and_profile(client, session_factory):
-    """管理员账号：登录、/users/me 的 user 对象都带 role=ADMIN。"""
+    """管理员账号：登录、/users/me 的 user 对象都带 role=SUPER_ADMIN。"""
     identity = await register_user(client, phone="13900000042")
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.id == identity["id"]))
-        user.role = UserRole.ADMIN
+        user.role = UserRole.SUPER_ADMIN
         await session.commit()
 
     login = await client.post(
         f"{API}/auth/login", json={"phone": identity["phone"], "password": PASSWORD}
     )
     assert login.status_code == 200, login.text
-    assert login.json()["data"]["user"]["role"] == UserRole.ADMIN
+    assert login.json()["data"]["user"]["role"] == UserRole.SUPER_ADMIN
 
     profile = await client.get(f"{API}/users/me", headers=identity["headers"])
     assert profile.status_code == 200, profile.text
-    assert profile.json()["data"]["user"]["role"] == UserRole.ADMIN
+    assert profile.json()["data"]["user"]["role"] == UserRole.SUPER_ADMIN

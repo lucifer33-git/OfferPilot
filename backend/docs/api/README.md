@@ -17,6 +17,8 @@
 | [32-learning.md](./32-learning.md) | 学习资源库：公开列表/详情/推荐、URL 参考导入、管理员运营与审计 | 做学习规划页、后台资源管理时 |
 | [33-ai-config.md](./33-ai-config.md) | BYOK 配置读写/清除/连通性测试；`base_url` 的 SSRF 防护限制与错误码 | 做「模型设置」页、部署与安全评审时 |
 | [34-team.md](./34-team.md) | 团队招募申请：公开提交（限流/防刷）+ 管理员读取与状态流转 | 做「加入我们」页、运营后台时 |
+| [36-admin-roles.md](./36-admin-roles.md) | 三档角色、配置引导、管理员列表/授予/撤销、最后超管保护与审计 | 做超管后台、角色迁移与权限联调时 |
+| [37-feedback.md](./37-feedback.md) | 用户反馈：游客/登录提交、防刷去重、后台学校隔离与状态流转 | 做反馈入口、运营后台反馈页时 |
 | 本文件 | 全量接口清单、对接流程、待冻结决策、实现映射 | 排期与联调时 |
 
 ## 实施进度
@@ -31,8 +33,11 @@
 | 技术前沿动态（看板） | 🟢 **已实现（2026-11-06）** | GitHub 公开仓库快照 + 只读聚合接口，见 `30-tech-frontier.md`；离线导入与真实刷新脚本分离 |
 | 智能体知识库 + 命令入口 | 🟢 **已实现（2026-11-06）** | 24 条结构化知识条目 + `/help`、`/gaps`、`/metric`、`/resources`；未配置 BYOK 也可用，见 `30-agent.md` |
 | 社区读写 + 隐式审核 | 🟢 **已实现（2026-11-06）** | 帖子列表/详情、发帖、评论；写入前 `allow/flag/block` 审核并留痕，模型失败降级规则，见 `31-community.md` |
-| 学习资源库 + URL 参考导入 | 🟢 **已实现（2026-11-06，2026-11-07 更新）** | 自有 markdown 种子、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入与审计、URL 抓取清洗（**ADMIN 专属**）、资料需求反馈（24h 去重 + 限流 + 管理员按岗位聚合）；`users.role` 权限，见 `32-learning.md` |
+| 学习资源库 + URL 参考导入 | 🟢 **已实现（2026-11-06，2026-11-07 更新）** | 自有 markdown 种子、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入与审计、URL 抓取清洗（**SCHOOL_ADMIN / SUPER_ADMIN**）、资料需求反馈（24h 去重 + 限流 + 管理员按岗位聚合）；`users.role` 权限，见 `32-learning.md` |
 | 团队招募申请 | 🟢 **已实现（2026-11-06）** | `team_applications` + 公开提交（IP 限流、重复提交、垃圾内容拦截）+ 管理员列表/状态流转；无公开查询，见 `34-team.md` |
+| 三校注册 + 分学校名额 | 🟢 **已实现（2026-11-08）** | 邀请码决定学校（SUFE/BUPT/WHUT），学号规则按校配置，三校各 500 / 总 1500；`registration-status` 返回分校剩余，见 `10-auth.md` §17–18 |
+| 三档角色 + 管理员管理 | 🟢 **已实现（2026-11-08）** | `USER / SCHOOL_ADMIN / SUPER_ADMIN`；仅超管可调管理员接口，最后超管保护 + 审计表；历史 `ADMIN` 迁移为 `SUPER_ADMIN`，见 `36-admin-roles.md` |
+| 用户反馈 | 🟢 **已实现（2026-11-08）** | `POST /feedback`（游客/登录均可，复用团队招募垃圾判定）+ 后台按学校隔离、状态流转，见 `37-feedback.md` |
 | 公测底座 | 🟢 **已实现（2026-11-06）** | 单 worker 拒绝、SQLite WAL/busy_timeout、健康检查（DB/存储/版本）、轮转日志、备份脚本、注册开关/名额/邀请码、公开名额状态查询 |
 | BYOK 模型配置 + SSRF 防护 | 🟢 **已实现（2026-11-07）** | `GET/PUT/DELETE /ai/config`、`POST /ai/config/test`、`POST /ai/test`；`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、固定连接 IP、关闭重定向与代理，见 `33-ai-config.md` |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
@@ -53,8 +58,14 @@
 | `GET /resumes/{task_id}/files/pdf`<br>`GET /resumes/{task_id}/files/tex` | Bearer；无 body | **文件流**（`FileResponse`），`Content-Type: application/pdf` / `application/x-tex`，`Cache-Control: private, no-store` | 不是签名 URL；未成功 409/`10003`；不存在或非本人 404/`10002` |
 | `POST /auth/register` | `{method:"sms"\|"student_id", phone?, code?, student_id?, password, nickname?, agree_terms:true}` | **201** `data.user` + `data.tokens`；`Location: /api/v1/users/me` | `method` 默认 `sms`；学号注册时 `phone`/`code` 必须缺省，短信注册时 `student_id` 必须缺省 |
 | `POST /auth/verification-codes` | `{phone, scene:"REGISTER"}` | `data{expires_in:300, cooldown_seconds:60, debug_code}` | `debug_code` 仅本地 + `SMS_DEBUG_MODE` 时返回；短信通道关闭时 403/`30006` |
-| `GET /auth/registration-status` | 无参数、无鉴权 | `data{registration_open, seat_limit, registered_users, seats_remaining, invite_code_required}` | 只读聚合数字，无任何用户信息；`seats_remaining` 下限 0，`seat_limit=0` 时为 `null`；IP 60 次/分钟独立限额，见 `10-auth.md` §18 |
-| `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`entitlement_type`、`quota_remaining`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56` |
+| `GET /auth/registration-status` | 无参数、无鉴权 | `data{registration_open, seat_limit, registered_users, seats_remaining, invite_code_required, default_school_code, schools[]}` | 只读聚合数字，无任何用户信息；`schools[]` 含每校 `seat_limit/registered_users/seats_remaining/invite_code_prefix`；IP 60 次/分钟独立限额，见 `10-auth.md` §18 |
+| `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`role`、`school_code`、`entitlement_type`、`quota_remaining`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56`；`role` 为 `USER/SCHOOL_ADMIN/SUPER_ADMIN` |
+| `GET /admin/admins` | Bearer（仅 `SUPER_ADMIN`）；`school_code`、`page`、`page_size` | `data{items[], page, page_size, total, has_next}` | 管理员列表；非超管 403/`20008`，见 `36-admin-roles.md` |
+| `PUT /admin/admins/{student_id}` | Bearer（仅 `SUPER_ADMIN`）；`{role, school_code?}` | `data` 管理端用户摘要 | 授予/变更；最后超管降级 409/`90003`，目标未注册 404/`30002` |
+| `DELETE /admin/admins/{student_id}` | Bearer（仅 `SUPER_ADMIN`） | `data` 管理端用户摘要（`role=USER`） | 撤销但保留账号；最后超管 409/`90003` |
+| `POST /feedback` | 可选 Bearer；`{type, content, contact?, page_path?}` | `data` 反馈对象 | 游客/登录均可；游客限额更严；垃圾 422/`11001`、重复联系 409/`11002`，见 `37-feedback.md` |
+| `GET /admin/feedback` | Bearer（`SCHOOL_ADMIN`/`SUPER_ADMIN`）；`status`、`school_code`、`page`、`page_size` | `data{items[], page, page_size, total, has_next}` | `SCHOOL_ADMIN` 仅本校提交者；`USER` 403/`20008` |
+| `PATCH /admin/feedback/{id}` | Bearer（`SCHOOL_ADMIN`/`SUPER_ADMIN`）；`{status}` | `data` 反馈对象 | 状态 `NEW/PROCESSING/RESOLVED/CLOSED`；跨校 404/`10002` |
 | `PATCH /users/me` | Bearer；字段：`nickname`、`avatar_object_key`、`real_name`、`gender`、`school`、`school_code`、`major`、`degree`、`graduation_year`、`city`、`target_industries`(≤3)、`target_job_titles`(≤3) | `data.user` | 完整度权重：学校 10 / 专业 10 / 学历 10 / 毕业年份 5 / 城市 10 / 目标行业 5 / 目标岗位 5 / 有教育经历 20 / 有项目 15 / 有技能 10，封顶 100 |
 | `PUT /users/me/skills` | `{skills:[{name, level:"BEGINNER"\|"INTERMEDIATE"\|"ADVANCED"}]}`，≤50 | `data.skills[]` | 覆盖式更新；名称重复 422/`10001` |
 | `GET /dashboard` | 可选 Bearer；无参数 | `data{metrics{published_jobs, companies, cities, industries, skills, average_salary, total_gap, sample_size}, market_meta{sample_size, collected_at, source, source_note, stat_date, dimensions[], denominator, notes}, breakdowns{city[], job_type[], identity[], education[], major[], skill[]}, recommended_jobs[], recommend_reasons{}}` | `average_salary` 无薪资时 **`null`**（不会返回 0）；`source` 是自由字符串，不是固定枚举；`breakdowns` 每维最多 10 项 |
@@ -69,10 +80,10 @@
 | `GET /learning/resources` | `category`（仅 `COMPUTER`/`FINANCE_ACCOUNTING`）、`tag`（可重复）、`audience`、`difficulty`、`q`≤64、`page`≥1、`page_size` 1–50 | `data{items[], page, page_size, total, has_next}` | 只返回 `PUBLISHED`；列表不含正文；非法分类/难度 422/`70012`；见 `32-learning.md` |
 | `GET /learning/resources/{resource_id}` | `resource_id` 即 `slug` | `data` 为资源对象，含 `body_markdown` | 草稿/归档/不存在统一 404/`70011` |
 | `GET /learning/recommendations` | Bearer；`plan_id?`、`limit` 1–30 | `data{plan, reason, items[], matched_skills[]}`；`items[].resource/matched_skills/score` | 无计划 200 + `NO_ACTIVE_PLAN`；指定他人计划 404/`10002` |
-| `POST /learning/references` | Bearer + **ADMIN**；`{url}` | **201** 资源对象（`DRAFT`/`URL_IMPORT`）+ `preview_markdown` | 2026-11-07 收紧为管理员专属（非管理员 403/`20008`）；仅返回清洗后 markdown；错误码 `70014–70019` |
+| `POST /learning/references` | Bearer + **SCHOOL_ADMIN / SUPER_ADMIN**；`{url}` | **201** 资源对象（`DRAFT`/`URL_IMPORT`）+ `preview_markdown` | 2026-11-07 收紧为管理员专属（非管理员 403/`20008`）；仅返回清洗后 markdown；错误码 `70014–70019` |
 | `POST /learning/resource-requests` | Bearer；`{target_job_title, note?}`（兼容 `targetJobTitle` / `description`） | **201** 新建 / **200** 24h 内重复（`created:false`） | 同一用户同岗位 24h 去重；5 次/小时，超出 429/`10004`；见 `32-learning.md` §9 |
-| `GET /learning/admin/resource-requests` | Bearer + ADMIN；`status?`、`page`、`page_size` | `data{items[{target_job_title, role_key, role_name, count, pending_count, latest_at}], page, page_size, total, has_next}` | 按岗位词聚合，用于排补充优先级 |
-| `GET/POST/PATCH /learning/admin/resources`<br>`GET /learning/admin/resources/{id}`<br>`POST /learning/admin/resources/import`<br>`GET /learning/admin/resources/{id}/audits` | Bearer + `users.role=ADMIN`；批量导入 multipart md | 标准分页 / 资源对象（详情含正文）/ 导入汇总 / 审计分页 | 非管理员 403/`20008`；`slug` 重复 409/`70013`；每次变更写审计 |
+| `GET /learning/admin/resource-requests` | Bearer + SCHOOL_ADMIN / SUPER_ADMIN；`status?`、`page`、`page_size` | `data{items[{target_job_title, role_key, role_name, count, pending_count, latest_at}], page, page_size, total, has_next}` | 按岗位词聚合，用于排补充优先级 |
+| `GET/POST/PATCH /learning/admin/resources`<br>`GET /learning/admin/resources/{id}`<br>`POST /learning/admin/resources/import`<br>`GET /learning/admin/resources/{id}/audits` | Bearer + `users.role` 为 `SCHOOL_ADMIN` / `SUPER_ADMIN`；批量导入 multipart md | 标准分页 / 资源对象（详情含正文）/ 导入汇总 / 审计分页 | 非管理员 403/`20008`；`slug` 重复 409/`70013`；每次变更写审计 |
 | `GET/PUT/DELETE /ai/config`<br>`POST /ai/config/test`<br>`POST /ai/test` | Bearer；`{provider, baseUrl?, model?, apiKey?}`（兼容 snake_case）；`PUT` 先探测后落库 | `data{available, configured, provider, baseUrl, model, apiKeyTail, status, usage, updatedAt}`；测试接口返回 `ok/latencyMs/models` | 只回显密钥后四位；`base_url` 仅 https（`AI_HTTP_ALLOWED_HOSTS` 可放行指定 http 域名）；私网/回环/链路本地/元数据地址与重定向统一 422/`60008`；见 `33-ai-config.md` |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
@@ -312,5 +323,6 @@
 | v0.3.6 | 2026-11-06 | 新增 `30-agent.md`（知识库 + 命令入口，`/help` 无 BYOK 可用）与 `31-community.md`（社区读写 + 隐式审核 `allow/flag/block` 与留痕）；迁移 `0015` 新增 4 张表；通用错误码补 `10010` |
 | v0.3.7 | 2026-11-06 | 新增 `32-learning.md`：学习资源库（`learning_resources` + 审计）、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入、URL 参考抓取清洗；迁移 `0016` 新增 `users.role` 与 2 张表；错误码补 `70011–70019` |
 | v0.3.8 | 2026-11-06 | 公测收口：单 worker 硬约束、健康检查扩存储、轮转日志、`scripts/backup_db.py`、注册开关/名额/邀请码（`30010–30012`）、社区待审帖作者可见、求职报告 PDF 导出；新增 `34-team.md` 与迁移 `0017_team_applications`（`11001/11002/11004`） |
-| v0.3.9 | 2026-11-07 | 模板标识统一：报告与学习规划顶层统一返回 `generated_by`（`model`/`template`）与 `is_placeholder`，保留 `generator` 追溯；`/learning/references` 收紧为 ADMIN；新增 `POST /learning/resource-requests`（24h 去重 + 限流）与 `GET /learning/admin/resource-requests`（按岗位聚合）；学习规划/岗位映射迁移 `0018`、资料需求迁移 `0019` |
+| v0.3.9 | 2026-11-07 | 模板标识统一：报告与学习规划顶层统一返回 `generated_by`（`model`/`template`）与 `is_placeholder`，保留 `generator` 追溯；`/learning/references` 收紧为 `SCHOOL_ADMIN / SUPER_ADMIN`；新增 `POST /learning/resource-requests`（24h 去重 + 限流）与 `GET /learning/admin/resource-requests`（按岗位聚合）；学习规划/岗位映射迁移 `0018`、资料需求迁移 `0019` |
 | v0.3.10 | 2026-11-07 | 新增 `33-ai-config.md`；`/ai/config` 修复 SSRF：`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、拒绝回环/私网/链路本地/保留/元数据地址、固定已校验 IP 防 DNS rebinding、关闭重定向与环境代理，统一 422/`60008`；新增 `AI_HTTP_ALLOWED_HOSTS` |
+| v0.3.11 | 2026-11-08 | 角色升级为 `USER/SCHOOL_ADMIN/SUPER_ADMIN`（历史 `ADMIN`→`SUPER_ADMIN`）；三校注册（邀请码定校、分学校名额 500×3、总 1500）；新增 `36-admin-roles.md`（管理员管理 + 审计 + 最后超管保护）与 `37-feedback.md`（反馈提交 + 后台学校隔离）；`/users/me`、登录/注册响应补 `school_code`；错误码补 `30013/30014`；迁移 `0020_school_roles_feedback` |

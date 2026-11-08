@@ -104,8 +104,10 @@ class AuthUser(BaseModel):
     nickname: str
     avatar_url: str | None = None
     status: str
-    # 权限角色：USER / ADMIN；前端按 `role === 'ADMIN'` 判断管理入口
+    # 权限角色：USER / SCHOOL_ADMIN / SUPER_ADMIN
     role: str
+    # 学校标识：SUFE / BUPT / WHUT；由注册邀请码决定，前端按它展示「本校」
+    school_code: str | None = None
     entitlement_type: str
     quota_remaining: int | None = None
     created_at: str

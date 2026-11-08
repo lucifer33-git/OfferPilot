@@ -101,7 +101,8 @@ async def serialize_profile(db: AsyncSession, user: User) -> dict:
         "real_name": profile.real_name,
         "gender": profile.gender,
         "school": profile.school,
-        "school_code": profile.school_code,
+        # 学校由注册邀请码决定，users.school_code 为权威值；画像字段仅作历史兜底
+        "school_code": user.school_code or profile.school_code,
         "major": profile.major,
         "degree": profile.degree,
         "graduation_year": profile.graduation_year,

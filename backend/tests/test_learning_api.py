@@ -58,7 +58,7 @@ async def _make_admin(client, session_factory, phone: str) -> dict:
     identity = await register_user(client, phone=phone, nickname="管理员")
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.id == identity["id"]))
-        user.role = UserRole.ADMIN
+        user.role = UserRole.SUPER_ADMIN
         await session.commit()
     return identity
 

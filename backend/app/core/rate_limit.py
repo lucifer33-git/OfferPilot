@@ -291,6 +291,15 @@ registration_status_ip_limiter = SlidingWindowLimiter(
     max_keys=settings.rate_limit_max_keys,
     sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
 )
+# 用户反馈：IP 与登录用户双窗口（游客只走更严格的 IP 窗口）
+feedback_ip_limiter = SlidingWindowLimiter(
+    max_keys=settings.rate_limit_max_keys,
+    sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
+)
+feedback_user_limiter = SlidingWindowLimiter(
+    max_keys=settings.rate_limit_max_keys,
+    sweep_interval_seconds=settings.rate_limit_sweep_interval_seconds,
+)
 # 资料需求反馈：按登录用户限流，防刷；同岗位 24h 去重由业务层负责
 learning_request_user_limiter = SlidingWindowLimiter(
     max_keys=settings.rate_limit_max_keys,
@@ -312,4 +321,6 @@ def reset_all_limiters() -> None:
     team_application_ip_limiter.reset()
     registration_status_ip_limiter.reset()
     learning_request_user_limiter.reset()
+    feedback_ip_limiter.reset()
+    feedback_user_limiter.reset()
     login_failures.reset_all()

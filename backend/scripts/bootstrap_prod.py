@@ -114,7 +114,9 @@ async def count_tables(session: AsyncSession) -> dict[str, int]:
         "admins": int(
             (
                 await session.scalar(
-                    select(func.count()).select_from(User).where(User.role == UserRole.ADMIN)
+                    select(func.count())
+                    .select_from(User)
+                    .where(User.role.in_(UserRole.ADMIN_ROLES))
                 )
             )
             or 0
@@ -284,7 +286,9 @@ async def apply(args: argparse.Namespace) -> dict[str, Any]:
             "registered_ids": sorted(item.student_id for item in admins),
             "missing_ids": sorted(set(admin_ids) - {item.student_id for item in admins}),
             "non_admin_ids": sorted(
-                item.student_id for item in admins if item.role != UserRole.ADMIN
+                item.student_id
+                for item in admins
+                if item.role not in UserRole.ADMIN_ROLES
             ),
         }
         if not admin_ids:

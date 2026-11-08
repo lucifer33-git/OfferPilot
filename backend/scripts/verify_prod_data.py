@@ -238,7 +238,9 @@ async def collect_counts(
                 set(admin_ids) - {item.student_id for item in admin_users}
             ),
             "non_admin_ids": sorted(
-                item.student_id for item in admin_users if item.role != UserRole.ADMIN
+                item.student_id
+                for item in admin_users
+                if item.role not in UserRole.ADMIN_ROLES
             ),
         },
         "users": {

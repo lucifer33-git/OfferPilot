@@ -121,7 +121,7 @@ async def test_student_id_invalid_format(
     ],
 )
 def test_student_id_default_pattern_accepts_existing_ids(student_id):
-    assert normalise_student_id(student_id) == student_id
+    assert normalise_student_id(student_id, "SUFE") == student_id
 
 
 async def test_users_student_id_has_database_unique_index(engine):
@@ -142,7 +142,14 @@ async def test_users_student_id_has_database_unique_index(engine):
 async def test_student_id_pattern_is_configurable(
     client: AsyncClient, student_id_enabled, monkeypatch
 ):
-    monkeypatch.setattr(settings, "student_id_pattern", r"^SUFE\d{8}$")
+    # 学号规则按学校配置；这里覆写 SUFE 的规则验证配置生效
+    monkeypatch.setattr(
+        settings,
+        "school_student_id_patterns",
+        '{"SUFE": "^SUFE\\\\d{8}$", '
+        '"BUPT": "^20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$", '
+        '"WHUT": "^10(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$"}',
+    )
     rejected = await client.post(f"{API}/auth/register", json=_payload("2023110456"))
     assert rejected.status_code == 422
     accepted = await client.post(f"{API}/auth/register", json=_payload("SUFE20231104"))

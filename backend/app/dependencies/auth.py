@@ -55,8 +55,18 @@ async def get_current_user_optional(
 
 
 async def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    """管理接口依赖：`users.role == ADMIN` 才放行，否则 403 / 20008。"""
-    if current_user.role != UserRole.ADMIN:
+    """普通管理接口：SCHOOL_ADMIN / SUPER_ADMIN 均可，否则 403 / 20008。
+
+    历史残留 `role=ADMIN` 不在放行集合内，按权限不足拒绝（不会 500）。
+    """
+    if current_user.role not in UserRole.ADMIN_ROLES:
         raise ApiError(20008, "仅管理员可执行该操作")
+    return current_user
+
+
+async def require_super_admin(current_user: User = Depends(get_current_user)) -> User:
+    """管理员管理接口：仅 SUPER_ADMIN，否则 403 / 20008。"""
+    if current_user.role != UserRole.SUPER_ADMIN:
+        raise ApiError(20008, "仅超级管理员可执行该操作")
     return current_user
 

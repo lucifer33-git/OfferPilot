@@ -21,11 +21,13 @@ from app.core.logging import setup_logging
 from app.core.rate_limit import ensure_single_process
 from app.db.session import SessionLocal, dispose_db, init_db
 from app.routers import (
+    admin,
     agent,
     ai,
     auth,
     community,
     dashboard,
+    feedback,
     health,
     jobs,
     learning,
@@ -132,6 +134,9 @@ app.include_router(messages.router, prefix=settings.api_v1_prefix)
 app.include_router(agent.router, prefix=settings.api_v1_prefix)
 app.include_router(community.router, prefix=settings.api_v1_prefix)
 app.include_router(team.router, prefix=settings.api_v1_prefix)
+app.include_router(admin.router, prefix=settings.api_v1_prefix)
+app.include_router(feedback.router, prefix=settings.api_v1_prefix)
+app.include_router(feedback.admin_router, prefix=settings.api_v1_prefix)
 app.include_router(health.router, prefix=settings.api_v1_prefix)
 # 根路径探针：/healthz（云平台/容器默认探测路径）
 app.include_router(health.router)

@@ -1,5 +1,6 @@
 """模型包：导入即注册到 Base.metadata，供建表与迁移使用。"""
 
+from app.models.admin_audit import AUDIT_ACTIONS, AdminRoleAudit
 from app.models.agent import (
     KNOWLEDGE_CATEGORIES,
     KNOWLEDGE_STATUSES,
@@ -13,6 +14,7 @@ from app.models.agent import (
 from app.models.ai_config import AI_CONFIG_STATUSES, AI_PROVIDERS, UserAIConfig
 from app.models.company import Company
 from app.models.dictionary import DimIndustry, DimMajor, DimSkill
+from app.models.feedback import FEEDBACK_STATUSES, FEEDBACK_TYPES, UserFeedback
 from app.models.job import Job, JobMajor, JobSkill
 from app.models.learning import (
     CATEGORY_COMPUTER,
@@ -62,6 +64,8 @@ from app.models.verification_code import VerificationCode
 __all__ = [
     "AI_CONFIG_STATUSES",
     "AI_PROVIDERS",
+    "AUDIT_ACTIONS",
+    "AdminRoleAudit",
     "CATEGORY_COMPUTER",
     "CATEGORY_FINANCE_ACCOUNTING",
     "DEMAND_DIRECTION_STATUSES",
@@ -91,6 +95,8 @@ __all__ = [
     "DimSkill",
     "Education",
     "EntitlementType",
+    "FEEDBACK_STATUSES",
+    "FEEDBACK_TYPES",
     "Job",
     "JobMajor",
     "JobMarketStat",
@@ -114,6 +120,7 @@ __all__ = [
     "TechFrontierRepo",
     "User",
     "UserAIConfig",
+    "UserFeedback",
     "UserRole",
     "UserSession",
     "UserSkill",
