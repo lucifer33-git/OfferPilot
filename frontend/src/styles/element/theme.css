@@ -84,7 +84,7 @@ html:root {
 
 /**
  * 深色模式：Element Plus 官方深色变量依赖 html.dark 类，
- * 该类由 src/styles/theme-sync.js 根据系统偏好自动切换（不提供手动开关）。
+ * 该类由 src/styles/theme-sync.js 写入（用户手动切换并持久化，首次跟随系统）。
  * 使用 html:root.dark 提升权重，确保覆盖官方 dark/css-vars.css。
  */
 html:root.dark {

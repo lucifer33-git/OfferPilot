@@ -3,7 +3,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 
-// Element Plus 官方深色变量（需要配合 html.dark；本项目由 theme-sync.js 跟随系统切换）
+// Element Plus 官方深色变量（需要配合 html.dark；本项目由 theme-sync.js 按用户选择 / 系统偏好切换）
 import 'element-plus/theme-chalk/dark/css-vars.css'
 // 全局主题：必须放在最后，确保覆盖在按需注入的 Element Plus 组件样式之后
 import '@/styles/index.css'

@@ -97,38 +97,79 @@
   --shell-page-gutter-mobile: 20px;
 }
 
-/* ========== 深色：跟随系统，不提供手动开关 ========== */
+/* ========== 夜间：深蓝 ==========
+ * 由 theme-sync.js 写入 <html data-theme="dark">，支持用户手动切换并持久化。
+ * 色值只在这里定义一份；组件不写死夜间颜色。
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 背景与表面：深蓝分层，卡片比页面亮一档，弹层再亮一档 */
+  --color-bg: #0a1526;
+  --color-surface: #111f36;
+  --color-surface-secondary: #172a47;
+  --color-surface-elevated: #182c49;
+  --color-material: rgb(13 26 45 / 0.76);
+
+  /* 文本层级：留足对比度，避免深蓝上看不清 */
+  --color-label: #e8eef8;
+  --color-label-secondary: #a9b8cc;
+  --color-label-tertiary: #7d8ea6;
+  --color-label-quaternary: #5f7189;
+
+  /* 分割线 / 填充：偏冷白，保证卡片、表格、输入框边界不塌陷 */
+  --color-separator: rgb(148 178 214 / 0.2);
+  --color-fill: rgb(130 165 210 / 0.18);
+  --color-fill-secondary: rgb(130 165 210 / 0.11);
+
+  /* 强调色：夜间提亮，保持可读 */
+  --color-accent: #4c9aff;
+  --color-accent-hover: #79b3ff;
+  --color-focus-ring: rgb(76 154 255 / 0.35);
+
+  /* 语义反馈色 */
+  --color-success: #34d399;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
+  --color-info: #94a3b8;
+
+  /* 深蓝底上用偏冷黑的阴影，形成层级 */
+  --shadow-1: 0 1px 2px rgb(2 6 14 / 0.5), 0 4px 16px rgb(2 6 14 / 0.35);
+  --shadow-2: 0 8px 32px rgb(2 6 14 / 0.5);
+}
+
+/* 首屏兜底：脚本尚未写入 data-theme 时跟随系统偏好。
+ * 注意：下面的色值需与上面 [data-theme='dark'] 保持一致。 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     color-scheme: dark;
 
-    --color-bg: #000000;
-    --color-surface: #1c1c1e;
-    --color-surface-secondary: #2c2c2e;
-    --color-surface-elevated: #2c2c2e;
-    --color-material: rgb(28 28 30 / 0.72);
+    --color-bg: #0a1526;
+    --color-surface: #111f36;
+    --color-surface-secondary: #172a47;
+    --color-surface-elevated: #182c49;
+    --color-material: rgb(13 26 45 / 0.76);
 
-    --color-label: #f5f5f7;
-    --color-label-secondary: #aeaeb2;
-    --color-label-tertiary: #8e8e93;
-    --color-label-quaternary: #636366;
+    --color-label: #e8eef8;
+    --color-label-secondary: #a9b8cc;
+    --color-label-tertiary: #7d8ea6;
+    --color-label-quaternary: #5f7189;
 
-    --color-separator: rgb(84 84 88 / 0.65);
-    --color-fill: rgb(120 120 128 / 0.24);
-    --color-fill-secondary: rgb(120 120 128 / 0.16);
+    --color-separator: rgb(148 178 214 / 0.2);
+    --color-fill: rgb(130 165 210 / 0.18);
+    --color-fill-secondary: rgb(130 165 210 / 0.11);
 
-    --color-accent: #0a84ff;
-    --color-accent-hover: #409cff;
-    --color-focus-ring: rgb(10 132 255 / 0.32);
+    --color-accent: #4c9aff;
+    --color-accent-hover: #79b3ff;
+    --color-focus-ring: rgb(76 154 255 / 0.35);
 
-    --color-success: #30d158;
-    --color-warning: #ff9f0a;
-    --color-danger: #ff453a;
-    --color-info: #8e8e93;
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+    --color-danger: #f87171;
+    --color-info: #94a3b8;
 
-    /* 深色下阴影要更重一点，才能在纯黑背景上形成层级 */
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.24);
-    --shadow-2: 0 8px 32px rgb(0 0 0 / 0.45);
+    --shadow-1: 0 1px 2px rgb(2 6 14 / 0.5), 0 4px 16px rgb(2 6 14 / 0.35);
+    --shadow-2: 0 8px 32px rgb(2 6 14 / 0.5);
   }
 }
 

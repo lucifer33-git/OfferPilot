@@ -18,8 +18,22 @@
       </RouterLink>
     </div>
 
-    <!-- 右侧：AI 助手、通知、账户 -->
+    <!-- 右侧：主题切换、AI 助手、通知、账户 -->
     <div class="app-toolbar__actions">
+      <el-tooltip :content="themeTooltip" placement="bottom">
+        <button
+          type="button"
+          class="toolbar-icon-button"
+          :class="{ 'is-active': theme === 'dark' }"
+          :aria-label="themeTooltip"
+          @click="toggleTheme"
+        >
+          <!-- 显示"将要切换到的模式"：夜间显示太阳，日间显示月亮 -->
+          <Sun v-if="theme === 'dark'" :size="20" />
+          <Moon v-else :size="20" />
+        </button>
+      </el-tooltip>
+
       <el-tooltip content="AI 助手" placement="bottom">
         <button
           type="button"
@@ -92,18 +106,22 @@
  * - 全局搜索入口已移除：后端没有统一检索接口（社区列表不支持关键词、
  *   学习资源仅在 mock 提供），保留一个只读输入框属于假控件。
  */
+import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   Bell,
   ChevronDown,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Sparkles,
+  Sun,
   User,
 } from 'lucide-vue-next'
 
 import { clearToken, currentUser } from '@/composables/useAuth'
 import { useAuthGuard } from '@/composables/useAuthGuard'
+import { useTheme } from '@/styles/theme-sync'
 
 defineProps({
   // 侧边栏当前是否处于折叠态（仅停靠模式有意义，用于切换图标语义）
@@ -117,6 +135,11 @@ const emit = defineEmits(['toggle-sidebar', 'toggle-inspector'])
 const router = useRouter()
 const route = useRoute()
 const { requireAuth } = useAuthGuard()
+const { theme, toggleTheme } = useTheme()
+
+const themeTooltip = computed(() =>
+  theme.value === 'dark' ? '切换到日间模式' : '切换到夜间模式',
+)
 
 /**
  * 通知中心尚未接入：该动作需要登录，访客点击时由统一拦截提示登录。

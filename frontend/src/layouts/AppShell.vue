@@ -24,9 +24,13 @@
         :class="['app-shell__sidebar']"
       />
 
-      <!-- 主内容：flex:1 + min-width:0，独立滚动，内部用 .page 限制 1120px 居中 -->
+      <!-- 主内容：flex:1 + min-width:0，独立滚动，内部用 .page 限制 1120px 居中
+           夜间星座背景作为绝对定位背景层，由 main 裁剪，不进入 header / sidebar -->
       <main class="app-shell__main">
-        <RouterView />
+        <StarfieldBackground :active="theme === 'dark'" />
+        <div class="app-shell__scroller">
+          <RouterView />
+        </div>
       </main>
 
       <!-- Inspector：仅宽屏停靠；宽度由 grid 列驱动，收起时列宽为 0 -->
@@ -99,8 +103,10 @@ import { RouterView } from 'vue-router'
 import AppToolbar from '@/components/shell/AppToolbar.vue'
 import AppSidebar from '@/components/shell/AppSidebar.vue'
 import InspectorPanel from '@/components/shell/InspectorPanel.vue'
+import StarfieldBackground from '@/components/shell/StarfieldBackground.vue'
 import LoginPrompt from '@/components/common/LoginPrompt.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { useTheme } from '@/styles/theme-sync'
 
 /** 场景切换条只在开发模式加载；生产构建时该分支会被静态剔除 */
 const MockScenarioBar = import.meta.env.DEV
@@ -108,6 +114,7 @@ const MockScenarioBar = import.meta.env.DEV
   : null
 
 const { breakpoint, isSidebarDocked, isInspectorDocked, isInspectorFloating } = useBreakpoint()
+const { theme } = useTheme()
 
 /** 停靠模式下侧边栏是否折叠为图标栏 */
 const sidebarCollapsed = ref(false)
@@ -191,10 +198,19 @@ function handleToggleInspector() {
   min-width: 0;
 }
 
-/* 主内容：min-width:0，独立滚动 */
+/* 主内容：背景层裁剪容器；滚动交给内部 scroller，避免星座背景随内容滚走 */
 .app-shell__main {
   grid-column: 2;
   min-width: 0;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-bg);
+}
+
+.app-shell__scroller {
+  position: relative;
+  z-index: 1;
+  height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
 }

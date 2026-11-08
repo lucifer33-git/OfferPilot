@@ -251,6 +251,11 @@ img {
   box-shadow: var(--shadow-1);
 }
 
+/* 夜间深蓝底：补一圈冷白内描边，避免卡片与背景边界塌陷（不改变布局尺寸） */
+:root[data-theme='dark'] .surface-card {
+  box-shadow: inset 0 0 0 1px var(--color-separator), var(--shadow-1);
+}
+
 /* 嵌套圆角工具类：用于卡片内部的次级面板 / 列表行，避免内外圆角互相打架 */
 .radius-nested {
   border-radius: var(--radius-nested-card);
