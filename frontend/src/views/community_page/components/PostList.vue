@@ -34,13 +34,26 @@
                 <span class="post-list__name">{{ post.author.name }}</span>
                 <span class="post-list__school">{{ post.author.school }}</span>
               </div>
-              <!-- 自己刚提交、审核结论为 flag 的帖子：列表可见但标记待审核 -->
-              <span v-if="post.status === 'PENDING'" class="post-list__badge">待审核</span>
+              <!-- 自己提交后进入审核 / 被处置的内容：保留条目并说明处理进度 -->
+              <span
+                v-if="post.status !== 'PUBLISHED'"
+                class="post-list__badge"
+                :class="`post-list__badge--${post.status.toLowerCase()}`"
+              >
+                {{ statusLabel(post) }}
+              </span>
               <span class="post-list__time">{{ post.createdAt }}</span>
             </div>
 
             <p class="post-list__title">{{ post.title }}</p>
             <p class="post-list__summary">{{ post.summary }}</p>
+            <p
+              v-if="post.status !== 'PUBLISHED'"
+              class="post-list__review"
+              :class="`post-list__review--${post.status.toLowerCase()}`"
+            >
+              {{ statusDetail(post) }}
+            </p>
 
             <div class="post-list__foot">
               <span class="post-list__tags">
@@ -85,7 +98,7 @@ import { RouterLink } from 'vue-router'
 import { MessagesSquare } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
-import { listPosts } from '@/api/community'
+import { describeReviewState, listPosts } from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
 
 const PAGE_SIZE = 5
@@ -95,6 +108,16 @@ const { data, loading, error, load } = useAsyncData(listPosts, null)
 const posts = computed(() => data.value?.list || [])
 const total = computed(() => data.value?.total || 0)
 const allPosts = computed(() => posts.value)
+
+/** 作者可见的状态：PENDING=审核中，REMOVED 再按 review.action 区分驳回/隐藏 */
+function statusLabel(post) {
+  return describeReviewState(post).label
+}
+
+/** 待审说明原因，已处置说明结果 + 理由 + 时间 */
+function statusDetail(post) {
+  return describeReviewState(post).detail
+}
 
 function loadPage() {
   load({ page: page.value, pageSize: PAGE_SIZE })
@@ -190,6 +213,22 @@ defineExpose({ refresh: loadPage })
 
 .post-list__badge + .post-list__time {
   margin-left: var(--space-2);
+}
+
+.post-list__badge--removed {
+  color: var(--color-danger);
+}
+
+.post-list__review {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-warning);
+  word-break: break-word;
+}
+
+.post-list__review--removed {
+  color: var(--color-danger);
 }
 
 .post-list__title {

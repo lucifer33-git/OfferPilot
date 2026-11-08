@@ -22,7 +22,7 @@
     <section class="community__list">
       <SectionHeader
         title="帖子"
-        description="列表展示已发布内容；你提交后进入审核的帖子会标记为「待审核」，其他同学看不到。"
+        description="列表展示已发布内容；你提交后进入审核的帖子会标记为「审核中」并说明原因，其他同学看不到。"
       />
       <PostList ref="listRef" />
     </section>
@@ -53,7 +53,7 @@
         </el-form-item>
       </el-form>
       <p class="community__hint">
-        审核结果：正常内容直接发布；疑似敏感内容进入待审核；违规内容会被拒绝并给出原因。
+        审核结果：正常内容直接发布；疑似敏感内容进入审核并给出原因；违规内容会被拒绝并给出原因。
       </p>
       <template #footer>
         <el-button @click="composerVisible = false">取消</el-button>
@@ -69,8 +69,8 @@
  * -------------------------------------------------
  * - 列表 / 详情来自 `GET /community/posts`（camelCase + data.list，适配层在 api/community.js）；
  * - 发帖走 `POST /community/posts`，按审核三态反馈：
- *   allow → 已发布并刷新列表；flag → 提示「已提交，待审核」并刷新列表（后端只把
- *   当前用户自己的待审帖返回给本人）；block → 展示 422/80003 的可读原因；
+ *   allow → 已发布并刷新列表；flag → 提示「已提交，审核中」并带上原因，刷新列表
+ *   （后端只把当前用户自己的待审帖返回给本人）；block → 展示 422/80003 的可读原因；
  * - 发帖需要登录，沿用 requireAuth 流程。
  */
 import { reactive, ref } from 'vue'
@@ -123,7 +123,8 @@ async function handlePublish() {
   try {
     const { moderation } = await createPost({ title, body, tags: parseTags(form.tags) })
     if (moderation?.decision === 'flag') {
-      ElMessage.warning('已提交，待审核')
+      const reason = moderation?.reason ? `：${moderation.reason}` : ''
+      ElMessage.warning(`已提交，审核中${reason}`)
     } else {
       ElMessage.success('已发布')
     }

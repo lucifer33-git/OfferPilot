@@ -112,6 +112,13 @@ export const routes = [
         meta: { title: '反馈管理', requiresAuth: true, requiresRole: 'SCHOOL_ADMIN' },
       },
       {
+        // 内容审核：SCHOOL_ADMIN 仅本校、SUPER_ADMIN 全部，范围由后端收敛
+        path: 'admin/moderation',
+        name: 'admin-moderation',
+        component: () => import('@/views/admin_page/ModerationAdminView.vue'),
+        meta: { title: '内容审核', requiresAuth: true, requiresRole: 'SCHOOL_ADMIN' },
+      },
+      {
         // 管理员管理：仅超级管理员
         path: 'admin/users',
         name: 'admin-users',

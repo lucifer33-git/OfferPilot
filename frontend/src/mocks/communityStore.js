@@ -11,8 +11,84 @@ import userCenterFixture from './fixtures/user-center.json'
 import { currentUser } from '@/composables/useAuth'
 
 const posts = JSON.parse(JSON.stringify(communityFixture.posts))
+const profile = userCenterFixture.profile || {}
 /** 待审核内容只对作者本人可见，随列表返回但单独存储 */
-const pendingPosts = []
+const pendingPosts = [
+  {
+    id: 'mock-pending-post-001',
+    title: '简历里的课程项目可以写成实习经历吗',
+    author: { name: profile.name, school: profile.school, avatarText: (profile.name || '演').slice(0, 1) },
+    tags: ['简历'],
+    createdAt: '2026-11-06 21:10',
+    repliesCount: 0,
+    likes: 0,
+    summary: '课程里做过的数据分析项目，想写进简历的实习经历部分，但担心面试被追问。',
+    body: '课程里做过的数据分析项目，想写进简历的实习经历部分，但担心面试被追问。大家一般怎么处理这段经历？',
+    status: 'PENDING',
+    review: null,
+    replies: [],
+  },
+]
+/** 作者本人被驳回 / 隐藏的内容：列表与详情仍可见，并带 review 结果 */
+const removedPosts = [
+  {
+    id: 'mock-removed-post-001',
+    title: '求推荐：付费内推进大厂真的靠谱吗',
+    author: { name: profile.name, school: profile.school, avatarText: (profile.name || '演').slice(0, 1) },
+    tags: ['求职'],
+    createdAt: '2026-11-05 09:42',
+    repliesCount: 1,
+    likes: 0,
+    summary: '整理了某付费内推渠道的报价和承诺，想问问大家是否值得尝试。',
+    body: '整理了某付费内推渠道的报价和承诺，想问问大家是否值得尝试。对方说可以保面试，但要先交一笔服务费。',
+    status: 'REMOVED',
+    review: {
+      action: 'HIDE',
+      reason: '内容包含付费内推引流与联系方式，已下架；修改后可重新提交。',
+      reviewed_at: '2026-11-05 10:20',
+    },
+    replies: [
+      {
+        id: 'mock-removed-reply-001',
+        author: { name: profile.name, school: profile.school, avatarText: (profile.name || '演').slice(0, 1) },
+        createdAt: '2026-11-05 10:02',
+        content: '补充一下对方的联系方式，想了解的同学可以私聊我。',
+        status: 'REMOVED',
+        review: {
+          action: 'REJECT',
+          reason: '评论包含联系方式与引流，已驳回。',
+          reviewed_at: '2026-11-05 10:21',
+        },
+      },
+      {
+        id: 'mock-pending-reply-001',
+        author: { name: profile.name, school: profile.school, avatarText: (profile.name || '演').slice(0, 1) },
+        createdAt: '2026-11-05 10:03',
+        content: '我也想了解这个渠道，蹲一个后续。',
+        status: 'PENDING',
+        review: null,
+      },
+    ],
+  },
+  {
+    id: 'mock-removed-post-002',
+    title: '转载：某课程完整资料（含下载链接）',
+    author: { name: profile.name, school: profile.school, avatarText: (profile.name || '演').slice(0, 1) },
+    tags: ['资料'],
+    createdAt: '2026-11-03 16:40',
+    repliesCount: 0,
+    likes: 0,
+    summary: '整理了一部分课程资料，网盘链接放在正文里。',
+    body: '整理了一部分课程资料，网盘链接放在正文里，需要的同学自取。',
+    status: 'REMOVED',
+    review: {
+      action: 'REJECT',
+      reason: '资料版权来源不明，且包含多个外链，驳回。',
+      reviewed_at: '2026-11-03 18:02',
+    },
+    replies: [],
+  },
+]
 
 /** 同一毫秒内连续发帖/评论时避免 id 冲突 */
 let idSeed = 0
@@ -155,8 +231,8 @@ function createCommentRoute(postId, body) {
     content,
     status: moderation.decision === 'flag' ? 'PENDING' : 'PUBLISHED',
   }
+  post.replies.push(comment)
   if (moderation.decision === 'allow') {
-    post.replies.push(comment)
     post.repliesCount += 1
   }
 
@@ -169,7 +245,7 @@ function createCommentRoute(postId, body) {
 export function handleCommunityStoreRoute(path, method, body, url, empty = false) {
   if (path === '/api/v1/community/posts' && method === 'GET') {
     // 只有登录用户能看到自己的待审帖；未登录时列表只有已发布内容
-    const visible = currentUser.value ? [...pendingPosts, ...posts] : posts
+    const visible = currentUser.value ? [...pendingPosts, ...removedPosts, ...posts] : posts
     const list = empty
       ? []
       : visible.map(({ body: _body, replies: _replies, ...summary }) => summary)
@@ -193,7 +269,9 @@ export function handleCommunityStoreRoute(path, method, body, url, empty = false
   }
 
   if (method === 'GET') {
-    const post = empty ? null : posts.find((item) => item.id === id)
+    const post = empty
+      ? null
+      : [...posts, ...pendingPosts, ...removedPosts].find((item) => item.id === id)
     if (!post) {
       return { code: 80001, message: '帖子不存在或已删除', data: null, status: 404 }
     }

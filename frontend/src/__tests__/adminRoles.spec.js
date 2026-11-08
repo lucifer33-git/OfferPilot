@@ -62,18 +62,20 @@ describe('角色归一化', () => {
 })
 
 describe('侧栏可见性', () => {
-  it('SUPER_ADMIN 可见资源管理、反馈管理与管理员管理', () => {
+  it('SUPER_ADMIN 可见资源管理、反馈管理、内容审核与管理员管理', () => {
     expect(adminRouteNames(ROLE.SUPER_ADMIN)).toEqual([
       'admin-resources',
       'admin-feedback',
+      'admin-moderation',
       'admin-users',
     ])
   })
 
-  it('SCHOOL_ADMIN 可见资源与反馈管理，但看不到管理员管理', () => {
+  it('SCHOOL_ADMIN 可见资源、反馈与内容审核，但看不到管理员管理', () => {
     const routes = adminRouteNames(ROLE.SCHOOL_ADMIN)
     expect(routes).toContain('admin-resources')
     expect(routes).toContain('admin-feedback')
+    expect(routes).toContain('admin-moderation')
     expect(routes).not.toContain('admin-users')
   })
 

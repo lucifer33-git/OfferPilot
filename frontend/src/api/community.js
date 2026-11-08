@@ -69,6 +69,7 @@ function normalizePost(post, withBody = false) {
     likes: post.likes ?? 0,
     summary: post.summary || '',
     status: post.status || 'PUBLISHED',
+    review: normalizeReview(post.review),
   }
   if (withBody) {
     model.body = post.body || ''
@@ -86,6 +87,17 @@ function normalizeComment(comment) {
     createdAt: comment.createdAt || '',
     content: comment.content || '',
     status: comment.status || 'PUBLISHED',
+    review: normalizeReview(comment.review),
+  }
+}
+
+/** 作者可见的人工处置结果：`{action, reason, reviewed_at}`；未处置时为 null */
+function normalizeReview(review) {
+  if (!review) return null
+  return {
+    action: review.action || '',
+    reason: review.reason || '',
+    reviewedAt: review.reviewed_at || '',
   }
 }
 
@@ -98,6 +110,30 @@ function normalizeModeration(moderation) {
     source: moderation.source || 'rule',
     auditContentId: moderation.audit_content_id || '',
   }
+}
+
+/**
+ * 作者端审核状态 → 统一文案
+ * - PENDING：审核中；有理由时带理由，否则说明已转人工复核；
+ * - REMOVED：按 review.action 区分「已驳回 / 已隐藏」，并带理由与处置时间。
+ */
+export function describeReviewState(item) {
+  const status = item?.status || 'PUBLISHED'
+  if (status === 'PENDING') {
+    return {
+      label: '审核中',
+      tone: 'pending',
+      detail: item.review?.reason || '内容已转人工复核，通过后其他同学可见',
+    }
+  }
+  if (status === 'REMOVED') {
+    const label = item.review?.action === 'HIDE' ? '已隐藏' : '已驳回'
+    const parts = []
+    if (item.review?.reason) parts.push(`理由：${item.review.reason}`)
+    if (item.review?.reviewedAt) parts.push(item.review.reviewedAt)
+    return { label, tone: 'removed', detail: parts.join(' · ') || '该内容已处置' }
+  }
+  return { label: '', tone: '', detail: '' }
 }
 
 /** 审核/社区错误码 → 用户可理解文案；block 直接展示后端给出的可读原因 */

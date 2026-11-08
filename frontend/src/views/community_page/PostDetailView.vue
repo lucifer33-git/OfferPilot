@@ -32,6 +32,12 @@
         </div>
       </PageTitle>
 
+      <!-- 作者本人可见的待审 / 已处置状态，避免内容静默消失 -->
+      <div v-if="post.status !== 'PUBLISHED'" class="post__review" :class="`post__review--${reviewState.tone}`">
+        <span class="post__review-badge">{{ reviewState.label }}</span>
+        <p class="post__review-text">{{ reviewState.detail }}</p>
+      </div>
+
       <!-- 正文：超长文本自动换行 -->
       <article class="surface-card post__body">
         <p>{{ post.body }}</p>
@@ -48,9 +54,23 @@
                 <p class="post__reply-name">{{ reply.author.name }}</p>
                 <p class="post__reply-school">{{ reply.author.school }}</p>
               </div>
+              <span
+                v-if="reply.status !== 'PUBLISHED'"
+                class="post__reply-badge"
+                :class="`post__reply-badge--${replyState(reply).tone}`"
+              >
+                {{ replyState(reply).label }}
+              </span>
               <span class="post__reply-time">{{ reply.createdAt }}</span>
             </div>
             <p class="post__reply-content">{{ reply.content }}</p>
+            <p
+              v-if="reply.status !== 'PUBLISHED'"
+              class="post__reply-review"
+              :class="`post__reply-review--${replyState(reply).tone}`"
+            >
+              {{ replyState(reply).detail }}
+            </p>
           </li>
         </ul>
         <div v-else class="surface-card">
@@ -100,7 +120,7 @@ import { ArrowLeft, MessageCircle } from 'lucide-vue-next'
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { createComment, describeCommunityError, getPostDetail } from '@/api/community'
+import { createComment, describeCommunityError, describeReviewState, getPostDetail } from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 
@@ -115,6 +135,14 @@ const meta = computed(() => {
   if (!post.value) return ''
   return `${post.value.author.name} · ${post.value.author.school} · ${post.value.createdAt}`
 })
+
+/** 帖子本身的审核状态（作者本人可见） */
+const reviewState = computed(() => describeReviewState(post.value || {}))
+
+/** 回复的审核状态 */
+function replyState(reply) {
+  return describeReviewState(reply)
+}
 
 const replyDraft = ref('')
 const sending = ref(false)
@@ -132,8 +160,10 @@ async function handleReply() {
   try {
     const { moderation } = await createComment(postId.value, body)
     if (moderation?.decision === 'flag') {
-      // 待审核评论不会出现在详情 replies 中，明确告知用户处理状态
-      ElMessage.warning('已提交，待审核')
+      // 待审评论只对作者本人可见；刷新后会在 replies 中带上「审核中」
+      const reason = moderation?.reason ? `：${moderation.reason}` : ''
+      ElMessage.warning(`已提交，审核中${reason}`)
+      await load(postId.value)
     } else {
       ElMessage.success('回复已发布')
       await load(postId.value)
@@ -184,6 +214,42 @@ onMounted(() => load(postId.value))
   font-size: 12px;
   color: var(--color-accent);
   background-color: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+
+.post__review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+}
+
+.post__review--removed {
+  background-color: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
+}
+
+.post__review-badge {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--color-warning);
+  background-color: var(--color-surface);
+}
+
+.post__review--removed .post__review-badge {
+  color: var(--color-danger);
+}
+
+.post__review-text {
+  flex: 1 1 260px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--color-label-secondary);
+  word-break: break-word;
 }
 
 .post__body {
@@ -253,6 +319,37 @@ onMounted(() => load(postId.value))
   font-size: 13px;
   line-height: 22px;
   color: var(--color-label-secondary);
+}
+
+.post__reply-badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--color-warning);
+  background-color: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+}
+
+.post__reply-badge--removed {
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
+}
+
+.post__reply-time {
+  margin-left: 0;
+}
+
+.post__reply-review {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-warning);
+  word-break: break-word;
+}
+
+.post__reply-review--removed {
+  color: var(--color-danger);
 }
 
 .post__composer {

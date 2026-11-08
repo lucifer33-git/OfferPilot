@@ -16,6 +16,7 @@ import {
   Library,
   MessageSquareText,
   MessagesSquare,
+  ShieldAlert,
   ShieldCheck,
   User,
 } from 'lucide-vue-next'
@@ -65,6 +66,12 @@ export const NAV_GROUPS = [
         routeName: 'admin-feedback',
         label: '反馈管理',
         icon: ClipboardList,
+        requiresRole: ROLE.SCHOOL_ADMIN,
+      },
+      {
+        routeName: 'admin-moderation',
+        label: '内容审核',
+        icon: ShieldAlert,
         requiresRole: ROLE.SCHOOL_ADMIN,
       },
       // 仅超级管理员可见
