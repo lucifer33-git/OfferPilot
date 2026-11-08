@@ -38,7 +38,7 @@ function applyTheme(value) {
   // 移动端浏览器状态栏 / 地址栏颜色跟随主题（页面无该 meta 时忽略）
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', resolved === 'dark' ? '#0a1526' : '#f5f5f7')
+    ?.setAttribute('content', resolved === 'dark' ? '#0a1526' : '#f2ede2')
 }
 
 /** 用户显式选择：写入本地存储，后续不再跟随系统 */

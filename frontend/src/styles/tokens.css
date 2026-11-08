@@ -5,39 +5,43 @@
  * 不在这里写任何具体组件样式，避免主题与业务/布局耦合。
  */
 
-/* ========== 亮色（默认） ========== */
+/* ========== 亮色（默认）：暖米白 / 纸感 ==========
+ * 底色取"纸质书内页"的米白偏暖，而不是冷白：长时间阅读不刺眼。
+ * 卡片比页面更亮一档并带一点暖调，靠明度 + 暖色阴影分层。
+ */
 :root {
   color-scheme: light;
 
-  /* 背景与表面：页面用分组背景，卡片用表面色 */
-  --color-bg: #f5f5f7;
-  --color-surface: #ffffff;
-  --color-surface-secondary: #f2f2f7;
-  --color-surface-elevated: #ffffff;
+  /* 背景与表面：页面暖米白，卡片近暖白，弹层再亮一点 */
+  --color-bg: #f2ede2;
+  --color-surface: #fffdf8;
+  --color-surface-secondary: #efe9dc;
+  --color-surface-elevated: #fffefb;
   /* 材质：仅用于工具栏 / 侧边栏 / 检查器 / 弹层 */
-  --color-material: rgb(255 255 255 / 0.72);
+  --color-material: rgb(255 253 248 / 0.78);
 
-  /* 文本层级：用灰度降级而不是一味缩小字号 */
-  --color-label: #1d1d1f;
-  --color-label-secondary: #6e6e73;
-  --color-label-tertiary: #86868b;
-  --color-label-quaternary: #a1a1a6;
+  /* 文本层级：暖黑 → 暖中灰，避免纯灰发蓝 */
+  --color-label: #262019;
+  --color-label-secondary: #6a6156;
+  --color-label-tertiary: #8a8073;
+  --color-label-quaternary: #9a8e7e;
 
-  /* 分割线 / 填充 */
-  --color-separator: rgb(60 60 67 / 0.12);
-  --color-fill: rgb(120 120 128 / 0.12);
-  --color-fill-secondary: rgb(120 120 128 / 0.08);
+  /* 分割线 / 填充：暖灰，不用冷调 rgb(60 60 67) 的老值 */
+  --color-separator: rgb(96 82 60 / 0.18);
+  --color-fill: rgb(112 96 68 / 0.12);
+  --color-fill-secondary: rgb(112 96 68 / 0.075);
 
-  /* 全站唯一强调色：系统蓝 */
-  --color-accent: #007aff;
-  --color-accent-hover: #0071e3;
-  --color-focus-ring: rgb(0 122 255 / 0.28);
+  /* 全站唯一强调色：系统蓝。色相不变，只把明度压低 5%
+   * （#007AFF → #0071E3）：白字按钮对比度 4.02 → 4.70，也减少在暖底上的跳色。 */
+  --color-accent: #0071e3;
+  --color-accent-hover: #0068d6;
+  --color-focus-ring: rgb(0 113 227 / 0.28);
 
-  /* 语义反馈色：只用于状态，不用于装饰 */
-  --color-success: #34c759;
-  --color-warning: #ff9500;
-  --color-danger: #ff3b30;
-  --color-info: #8e8e93;
+  /* 语义反馈色：只用于状态，不用于装饰；深度适配暖底，保证文字可读 */
+  --color-success: #2e7d4f;
+  --color-warning: #a35d00;
+  --color-danger: #bf3124;
+  --color-info: #75695c;
 
   /* 字体栈：不加载 SF Pro 字体文件，直接使用系统字体 */
   --font-body:
@@ -72,10 +76,10 @@
   --radius-nested-sheet: max(2px, calc(var(--radius-sheet) - var(--space-3)));
   --radius-nested-sheet-lg: max(2px, calc(var(--radius-sheet) - var(--space-4)));
 
-  /* 材质与阴影：不使用彩色阴影 */
+  /* 材质与阴影：不使用彩色阴影，阴影底色改用暖黑，避免暖底上出现冷灰边 */
   --material-blur: saturate(180%) blur(24px);
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
-  --shadow-2: 0 8px 32px rgb(0 0 0 / 0.08);
+  --shadow-1: 0 1px 2px rgb(63 52 38 / 0.05), 0 4px 16px rgb(63 52 38 / 0.06);
+  --shadow-2: 0 8px 32px rgb(63 52 38 / 0.1);
 
   /* 动效：轻、短、缓 */
   --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);

@@ -46,6 +46,9 @@ backend/backups/
 .DS_Store
 Thumbs.db
 
+# --- 本地设计验收截图（仅本地归档，不入库） ---
+docs/design/
+
 # --- 智能体/工具工作目录（仅本地过程产物，不入库） ---
 .workbuddy/
 .screenshots/

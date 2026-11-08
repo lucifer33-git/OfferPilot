@@ -12,11 +12,12 @@
 html:root {
   /* ---- 主色：替换默认 #409EFF，统一为系统蓝 ---- */
   --el-color-primary: var(--color-accent);
-  --el-color-primary-light-3: color-mix(in srgb, var(--color-accent) 70%, white);
-  --el-color-primary-light-5: color-mix(in srgb, var(--color-accent) 50%, white);
-  --el-color-primary-light-7: color-mix(in srgb, var(--color-accent) 30%, white);
-  --el-color-primary-light-8: color-mix(in srgb, var(--color-accent) 20%, white);
-  --el-color-primary-light-9: color-mix(in srgb, var(--color-accent) 10%, white);
+  /* 日间用暖白表面调和浅色阶，避免蓝色 tints 在暖底上发冷；夜间由下方 .dark 覆盖 */
+  --el-color-primary-light-3: color-mix(in srgb, var(--color-accent) 70%, var(--color-surface));
+  --el-color-primary-light-5: color-mix(in srgb, var(--color-accent) 50%, var(--color-surface));
+  --el-color-primary-light-7: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface));
+  --el-color-primary-light-8: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
+  --el-color-primary-light-9: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
   --el-color-primary-dark-2: color-mix(in srgb, var(--color-accent) 80%, black);
 
   /* ---- 语义色 ---- */
