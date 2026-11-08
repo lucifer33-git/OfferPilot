@@ -54,7 +54,7 @@
             <div class="home-highlights__track" role="presentation">
               <span class="home-highlights__bar" :style="{ width: barWidth(skill) }" />
             </div>
-            <p class="home-highlights__skill-meta">{{ countText(skill) }}提及该技能要求</p>
+            <p class="home-highlights__skill-meta">{{ skill.jobCount == null ? '数据待更新' : `${skill.jobCount.toLocaleString('zh-CN')} 个岗位提及该技能要求` }}</p>
           </li>
         </ul>
       </div>
