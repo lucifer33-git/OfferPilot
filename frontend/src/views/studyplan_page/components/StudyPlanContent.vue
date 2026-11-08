@@ -4,7 +4,7 @@
     <section class="studyplan-content__section">
       <SectionHeader
         title="我的学习计划"
-        description="共 {{ plansTotal }} 个计划，按进度跟踪；点击卡片在原地查看任务。"
+        :description="`共 ${plansTotal} 个计划，按进度跟踪；点击卡片在原地查看任务。`"
       />
 
       <div v-if="plansLoading" class="surface-card studyplan-content__state">
