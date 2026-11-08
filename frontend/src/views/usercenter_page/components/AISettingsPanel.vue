@@ -38,18 +38,33 @@
         <SectionHeader title="AI 服务配置" description="接口地址可填写官方域名、校内网关或代理地址。" />
         <el-form label-position="top">
           <el-form-item label="服务商">
-            <el-select v-model="form.provider" class="ai__control">
+            <el-select v-model="form.provider" class="ai__control" @change="handleProviderChange">
               <el-option v-for="provider in PROVIDERS" :key="provider" :label="provider" :value="provider" />
             </el-select>
           </el-form-item>
 
           <el-form-item label="接口地址 base_url">
-            <el-input v-model="form.baseUrl" placeholder="https://api.deepseek.com/v1 或 http://ai-gateway.sufe.edu.cn/v1" />
-            <p class="ai__hint">不一定是官方域名，校内网关或代理地址同样可用。</p>
+            <el-input v-model="form.baseUrl" :placeholder="baseUrlPlaceholder" />
+            <p class="ai__hint">不一定是官方域名，校内网关或代理地址同样可用；仅支持 https 公网地址。</p>
           </el-form-item>
 
           <el-form-item label="模型名">
-            <el-input v-model="form.model" placeholder="如 deepseek-chat / qwen-plus / gpt-4o-mini" />
+            <el-select
+              v-model="form.model"
+              class="ai__control"
+              filterable
+              allow-create
+              default-first-option
+              placeholder="选择官方模型，或直接输入自定义模型名"
+            >
+              <el-option
+                v-for="model in modelOptions"
+                :key="model.value"
+                :label="model.label"
+                :value="model.value"
+              />
+            </el-select>
+            <p class="ai__hint">{{ modelHint }}</p>
           </el-form-item>
 
           <el-form-item label="API Key">
@@ -115,11 +130,73 @@ import { useAuthGuard } from '@/composables/useAuthGuard'
 
 const PROVIDERS = ['OpenAI 兼容', 'DeepSeek', '百炼', 'Ollama']
 
-/** 错误码 → 可读提示（不显示服务端原始报错） */
+/**
+ * 服务商预设（与后端 `backend/ai/config.py` 的 PROVIDER_PRESETS 对齐）：
+ * - 模型下拉只给官方有效值，避免用户手填不存在的模型名；
+ * - 仍允许 filterable + allow-create 输入自定义模型（网关/代理/自建 Ollama 需要）。
+ */
+const PROVIDER_PRESETS = {
+  'OpenAI 兼容': {
+    baseUrl: '',
+    baseUrlPlaceholder: 'https://api.openai.com/v1 或网关地址',
+    models: [
+      { value: 'gpt-4o-mini', label: 'gpt-4o-mini' },
+      { value: 'gpt-4o', label: 'gpt-4o' },
+    ],
+    hint: 'OpenAI 兼容网关可自定义模型名；官方模型建议从下拉选择，手填容易写错。',
+  },
+  DeepSeek: {
+    baseUrl: 'https://api.deepseek.com/v1',
+    baseUrlPlaceholder: 'https://api.deepseek.com/v1',
+    models: [
+      { value: 'deepseek-chat', label: 'deepseek-chat（通用对话）' },
+      { value: 'deepseek-reasoner', label: 'deepseek-reasoner（推理，更慢更贵）' },
+    ],
+    hint: '普通场景选 deepseek-chat 即可；deepseek-reasoner 适合推理类问题，响应更慢、计费更高。',
+  },
+  百炼: {
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    baseUrlPlaceholder: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    models: [
+      { value: 'qwen-plus', label: 'qwen-plus' },
+      { value: 'qwen-max', label: 'qwen-max' },
+      { value: 'qwen-turbo', label: 'qwen-turbo' },
+    ],
+    hint: '百炼兼容模式官方模型：qwen-plus（默认）、qwen-max、qwen-turbo。',
+  },
+  Ollama: {
+    baseUrl: '',
+    baseUrlPlaceholder: 'https://your-ollama.example.com/v1',
+    models: [
+      { value: 'qwen2.5:7b', label: 'qwen2.5:7b' },
+      { value: 'llama3.1:8b', label: 'llama3.1:8b' },
+    ],
+    hint: 'Ollama 默认地址是回环地址，会被安全策略拒绝；必须填可公网访问的 https 域名。',
+  },
+}
+
+/**
+ * 错误码 → 可读提示（与后端 33-ai-config.md 的 60001–60008 对齐）。
+ * 不展示服务端原始报错，只展示分类后的建议。
+ */
 const TEST_ERRORS = {
-  5003: '网络不通，请检查接口地址或校内网络后重试。',
-  40102: '密钥无效，请检查 API Key 是否正确。',
-  40403: '模型不存在，请确认模型名与服务商是否匹配。',
+  60001: '配置参数不合法：请检查接口地址、模型名与 API Key 是否填写完整、格式正确。',
+  60002: '网络不通：无法连接模型服务，请检查接口地址或校内网络后重试。',
+  60003: '密钥无效：API Key 无效、已过期或没有访问权限，请重新获取后填写。',
+  60004: '模型不存在：请确认模型名与服务商匹配，优先从下拉列表选择。',
+  60005: '额度不足：模型服务当日调用或 token 已达上限，请到服务商控制台充值或调整额度后重试。',
+  60006: '配置功能未启用：本站暂未开启自带密钥配置，请联系管理员。',
+  60007: '操作过于频繁：配置修改次数超限，请稍后再试。',
+  60008: '地址不被允许：仅支持 https 公网域名，内网、回环地址与重定向地址都会被拒绝。',
+}
+
+/** 60002 同时覆盖超时与不可达，按后端文案再细分一次 */
+function describeTestError(error) {
+  const code = error?.code
+  if (code === 60002 && /超时|timeout/i.test(String(error?.message || ''))) {
+    return '请求超时：模型服务在 10 秒内未响应，请检查接口地址与网络后重试。'
+  }
+  return TEST_ERRORS[code] || '连接失败，请检查配置后重试。'
 }
 
 const { requireAuth } = useAuthGuard()
@@ -132,11 +209,31 @@ const testing = ref(false)
 const saving = ref(false)
 const testResult = ref(null)
 
-const form = ref({ provider: 'OpenAI 兼容', baseUrl: '', model: '', apiKey: '' })
+const form = ref({
+  provider: 'OpenAI 兼容',
+  baseUrl: '',
+  model: PROVIDER_PRESETS['OpenAI 兼容'].models[0].value,
+  apiKey: '',
+})
 
 const keyPlaceholder = computed(() =>
   config.value ? `已保存，密钥尾号 ${config.value.apiKeyTail}` : '请输入 API Key',
 )
+
+const currentPreset = computed(
+  () => PROVIDER_PRESETS[form.value.provider] || PROVIDER_PRESETS['OpenAI 兼容'],
+)
+const modelOptions = computed(() => currentPreset.value.models)
+const modelHint = computed(() => currentPreset.value.hint)
+const baseUrlPlaceholder = computed(() => currentPreset.value.baseUrlPlaceholder)
+
+/** 切换服务商时只重置为官方默认模型；base_url 仅在预设非空时覆盖，避免清掉用户已填的网关地址 */
+function handleProviderChange(provider) {
+  const preset = PROVIDER_PRESETS[provider]
+  if (!preset) return
+  form.value.model = preset.models[0]?.value || ''
+  if (preset.baseUrl) form.value.baseUrl = preset.baseUrl
+}
 
 /**
  * BYOK 校验状态（供后续接真实契约时复用）：
@@ -192,7 +289,7 @@ async function performTest() {
   } catch (error) {
     testResult.value = {
       ok: false,
-      message: TEST_ERRORS[error.code] || '连接失败，请检查配置后重试。',
+      message: describeTestError(error),
     }
   } finally {
     testing.value = false

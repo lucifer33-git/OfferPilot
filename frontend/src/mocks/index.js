@@ -60,9 +60,9 @@ function testAiRoute(body) {
   const baseUrl = String(body?.baseUrl || '')
   const model = String(body?.model || '')
   const apiKey = String(body?.apiKey || '')
-  if (/offline|unreachable/i.test(baseUrl)) return { code: 5003, message: '网络不通', data: null }
-  if (/invalid/i.test(apiKey)) return { code: 40102, message: '密钥无效', data: null }
-  if (/missing|unknown/i.test(model)) return { code: 40403, message: '模型不存在', data: null }
+  if (/offline|unreachable/i.test(baseUrl)) return { code: 60002, message: '网络不通', data: null }
+  if (/invalid/i.test(apiKey)) return { code: 60003, message: '密钥无效', data: null }
+  if (/missing|unknown/i.test(model)) return { code: 60004, message: '模型不存在', data: null }
   return {
     code: 0,
     message: 'ok',
