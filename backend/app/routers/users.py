@@ -22,6 +22,7 @@ from app.schemas.profile import (
     SkillsUpdate,
 )
 from app.services import profile as profile_service
+from app.services.quota import check_in as quota_check_in
 from app.services.quota import get_quota
 
 router = APIRouter(prefix="/users/me", tags=["用户"])
@@ -137,6 +138,15 @@ async def read_quota(
     db: AsyncSession = Depends(get_db),
 ):
     return success({"quota": await get_quota(db, current_user.id)})
+
+
+@router.post("/quota/check-in", summary="每日签到领取简历额度")
+async def check_in_quota(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """免费窗口外每天可签到一次；同日重复签到幂等返回首次结果。"""
+    return success({"check_in": await quota_check_in(db, current_user)})
 
 
 @router.put("/skills", summary="覆盖式更新技能")

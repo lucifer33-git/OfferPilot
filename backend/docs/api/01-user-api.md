@@ -9,14 +9,14 @@
 | 分组 | 前缀 | 数量 |
 |---|---|---|
 | 认证 | `/api/v1/auth` | 6 |
-| 个人资料 | `/api/v1/users/me` | 13 |
+| 个人资料 | `/api/v1/users/me` | 14 |
 | 岗位缺口 | `/api/v1/jobs`、`/api/v1/dictionaries` | 6 |
 | 求职报告 | `/api/v1/reports` | 4 |
 | 简历 | `/api/v1/resumes`、`/api/v1/resume-templates` | 9 |
 | 学习匹配 | `/api/v1/learning` | 5 |
 | 交流社区 | `/api/v1/community` | 11 |
 | 通用 | `/api/v1/uploads`、`/api/v1/health` | 2 |
-| **合计** | | **56** |
+| **合计** | | **57** |
 
 ---
 
@@ -568,6 +568,56 @@ PUT /api/v1/users/me/skills
 
 - **成功 `200`**：`data.skills`（写入后全量）
 - **错误**：`422/10001`
+
+### 3.14 每日签到领取简历额度
+
+```
+POST /api/v1/users/me/quota/check-in
+```
+
+- **鉴权**：必须 Bearer；无请求体，不需要 `Idempotency-Key`
+- **规则**
+  - 仅注册满 14 天（免费窗口结束后）开放；窗口内调用返回 `409/30015`，**不会静默加额度**。
+  - `entitlement_type=UNLIMITED` 账号无需签到，返回 `409/30016`。
+  - 每个自然日（`Asia/Shanghai`，固定 UTC+8）最多成功一次；同日重复调用幂等返回首次结果，`already_checked_in=true`，不重复加额度。
+  - 每次最多 **+3**，额度封顶 **20**：实发 `granted = min(3, max(20 - quota_before, 0))`。18 → +2、19 → +1、已满 20 → +0（仍记录当天签到且返回成功，`capped=true`）。
+- **成功 `200`**（`message` 为 `ok`）
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "check_in": {
+      "check_in_id": "0193...",
+      "check_in_date": "2026-11-08",
+      "already_checked_in": false,
+      "granted": 3,
+      "quota_before": 5,
+      "quota_remaining": 8,
+      "quota_cap": 20,
+      "capped": false
+    }
+  },
+  "request_id": "...",
+  "server_time": "..."
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `check_in_id` | string | 签到记录 UUID；同一自然日重复调用返回同一条 |
+| `check_in_date` | string | `YYYY-MM-DD`，按 `Asia/Shanghai` 自然日 |
+| `already_checked_in` | bool | `false` 为本次首次签到；`true` 为同日幂等重放 |
+| `granted` | int | 本次**实际**发放额度，0–3（封顶时为 0） |
+| `quota_before` | int | 签到前简历额度 |
+| `quota_remaining` | int | 签到后**实时**简历额度（重复签到时读当前值） |
+| `quota_cap` | int | 固定为 `20` |
+| `capped` | bool | `quota_after >= 20` 即 `true`；达上限后仍可签到，只是不再加额度 |
+
+- **幂等与并发**：表 `quota_check_ins` 对 `(user_id, check_in_date)` 建唯一约束，同日只会落一条；MySQL 另用 `SELECT ... FOR UPDATE` 串行化同一用户事务。并发两次签到只有一个真正发放，另一个返回首次结果（`already_checked_in=true`）。
+- **追溯**：每条签到记录保存 `quota_before / quota_granted / quota_after`，可查「这 3 次是哪次签到给的」；连续签到可直接基于 `check_in_date` 计算。
+- **错误**：`401/20001` 未登录；`409/30015` 免费窗口内；`409/30016` 不限额度账号
 
 ---
 
@@ -1208,6 +1258,7 @@ GET /api/v1/health
 | 资料不足无法生成 | 422 | 50004 / 30003 |
 | 报告任务进行中 | 409 | 50002 |
 | 当日生成配额用尽 | 429 | 50005 / 60005 |
+| 签到不可用（免费窗口内 / 不限额度） | 409 | 30015 / 30016 |
 | 简历版本冲突 | 409 | 60004 |
 | 资源不存在（含他人资源） | 404 | 40001 / 50001 / 60001 / 70001 / 80001 |
 | 违规内容拦截 | 422 | 80003 |
@@ -1219,4 +1270,5 @@ GET /api/v1/health
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | v1.0-draft | 2026-11-01 | 初稿：8 个分组共 56 个接口 |
+| v1.1-draft | 2026-11-08 | 新增 `POST /users/me/quota/check-in`（每日 +3、封顶 20、同日幂等）；补充 `30015` / `30016`，接口总数 57 |
 

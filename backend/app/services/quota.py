@@ -23,19 +23,26 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.models import User, UserStatus
+from app.models import QuotaCheckIn, User, UserStatus
 from app.utils.context import iso_now, utcnow
 
 QUOTA_MODE_UNLIMITED = "UNLIMITED"
 QUOTA_MODE_FREE_WINDOW = "FREE_WINDOW"
 QUOTA_MODE_QUOTA = "QUOTA"
+
+# 签到规则（产品已拍板）：每天 1 次、每次 3 次、总额度封顶 20 次
+# 上海无夏令时，使用固定 UTC+8 偏移，避免 Windows 缺少 tzdata 时 ZoneInfo 加载失败
+SHANGHAI_TZ = timezone(timedelta(hours=8))
+CHECK_IN_DAILY_GRANT = 3
+RESUME_QUOTA_CAP = 20
 
 
 def is_unlimited(user: User) -> bool:
@@ -132,3 +139,119 @@ async def get_quota(db: AsyncSession, user_id: str) -> dict:
     if user is None:
         raise ApiError(30002)
     return quota_payload(user)
+
+
+# ---------------------------------------------------------------- 每日签到
+
+
+def shanghai_today(now: datetime | None = None) -> date:
+    """按 Asia/Shanghai 自然日取日期；`now` 为 None 时使用当前 UTC 时刻。"""
+    if now is None:
+        moment = datetime.now(UTC)
+    elif now.tzinfo is None:
+        moment = now.replace(tzinfo=UTC)
+    else:
+        moment = now
+    return moment.astimezone(SHANGHAI_TZ).date()
+
+
+def _check_in_payload(
+    record: QuotaCheckIn, *, already_checked_in: bool, quota_remaining: int | None
+) -> dict:
+    """签到结果：首次签到与同日重复签到共用同一结构。"""
+    return {
+        "check_in_id": record.id,
+        "check_in_date": record.check_in_date.isoformat(),
+        "already_checked_in": already_checked_in,
+        "granted": record.quota_granted,
+        "quota_before": record.quota_before,
+        # 重复签到时返回实时余额；首次签到等于 record.quota_after
+        "quota_remaining": (
+            quota_remaining if quota_remaining is not None else record.quota_after
+        ),
+        "quota_cap": RESUME_QUOTA_CAP,
+        # 是否达到上限（达到后仍可签到，只是不再加额度）
+        "capped": record.quota_after >= RESUME_QUOTA_CAP,
+    }
+
+
+async def _find_check_in(
+    db: AsyncSession, user_id: str, check_in_date: date
+) -> QuotaCheckIn | None:
+    return await db.scalar(
+        select(QuotaCheckIn).where(
+            QuotaCheckIn.user_id == user_id,
+            QuotaCheckIn.check_in_date == check_in_date,
+        )
+    )
+
+
+async def _live_quota(db: AsyncSession, user_id: str) -> int | None:
+    return await db.scalar(select(User.quota_remaining).where(User.id == user_id))
+
+
+async def check_in(db: AsyncSession, user: User) -> dict:
+    """每日签到领取简历额度。
+
+    规则：
+    - 免费窗口内不开放签到（409 / 30015）；不限额度账号无需签到（409 / 30016）；
+    - 每个 Asia/Shanghai 自然日最多成功一次；重复签到幂等返回原记录，不重复加额度；
+    - 实发额度 = min(3, 20 - 当前额度)：18 → 加 2，19 → 加 1，已 20 → 加 0 但保留签到记录；
+    - 并发安全：`(user_id, check_in_date)` 唯一约束兜底，冲突时回滚并返回已有记录；
+      MySQL 下同时用 `SELECT ... FOR UPDATE` 串行化同一用户的签到事务。
+    """
+    if is_unlimited(user):
+        raise ApiError(30016)
+    if is_resume_free_active(user):
+        raise ApiError(30015)
+
+    user_id = user.id
+    today = shanghai_today()
+    existing = await _find_check_in(db, user_id, today)
+    if existing is not None:
+        return _check_in_payload(
+            existing,
+            already_checked_in=True,
+            quota_remaining=await _live_quota(db, user_id),
+        )
+
+    # SQLite 忽略 FOR UPDATE，由唯一约束兜底；MySQL 借此锁住用户行，避免并发重复发放
+    await db.refresh(user, with_for_update=True)
+    existing = await _find_check_in(db, user_id, today)
+    if existing is not None:
+        return _check_in_payload(
+            existing,
+            already_checked_in=True,
+            quota_remaining=await _live_quota(db, user_id),
+        )
+
+    quota_before = user.quota_remaining or 0
+    granted = min(CHECK_IN_DAILY_GRANT, max(RESUME_QUOTA_CAP - quota_before, 0))
+    record = QuotaCheckIn(
+        user_id=user_id,
+        check_in_date=today,
+        quota_before=quota_before,
+        quota_granted=granted,
+        quota_after=quota_before + granted,
+    )
+    db.add(record)
+    try:
+        # 唯一约束在 flush 时生效；失败说明并发请求已先插入
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        existing = await _find_check_in(db, user_id, today)
+        if existing is None:
+            raise
+        return _check_in_payload(
+            existing,
+            already_checked_in=True,
+            quota_remaining=await _live_quota(db, user_id),
+        )
+
+    if granted:
+        user.quota_remaining = quota_before + granted
+    await db.commit()
+    return _check_in_payload(
+        record, already_checked_in=False, quota_remaining=quota_before + granted
+    )

@@ -19,6 +19,7 @@
 | [34-team.md](./34-team.md) | 团队招募申请：公开提交（限流/防刷）+ 管理员读取与状态流转 | 做「加入我们」页、运营后台时 |
 | [36-admin-roles.md](./36-admin-roles.md) | 三档角色、配置引导、管理员列表/授予/撤销、最后超管保护与审计 | 做超管后台、角色迁移与权限联调时 |
 | [37-feedback.md](./37-feedback.md) | 用户反馈：游客/登录提交、防刷去重、后台学校隔离与状态流转 | 做反馈入口、运营后台反馈页时 |
+| [38-assistant.md](./38-assistant.md) | 站内 AI 助手：多轮问答、BYOK 强依赖、上下文预算、限额与错误码 | 做助手对话面板、联调与安全评审时 |
 | 本文件 | 全量接口清单、对接流程、待冻结决策、实现映射 | 排期与联调时 |
 
 ## 实施进度
@@ -38,10 +39,13 @@
 | 三校注册 + 分学校名额 | 🟢 **已实现（2026-11-08）** | 邀请码决定学校（SUFE/BUPT/WHUT），学号规则按校配置，默认名额上财 1000、北邮 500、武汉理工 500，合计 2000；`registration-status` 返回分校剩余，见 `10-auth.md` §17–18 |
 | 三档角色 + 管理员管理 | 🟢 **已实现（2026-11-08）** | `USER / SCHOOL_ADMIN / SUPER_ADMIN`；仅超管可调管理员接口，最后超管保护 + 审计表；历史 `ADMIN` 迁移为 `SUPER_ADMIN`，见 `36-admin-roles.md` |
 | 用户反馈 | 🟢 **已实现（2026-11-08）** | `POST /feedback`（游客/登录均可，复用团队招募垃圾判定）+ `GET /feedback/mine`（仅本人，鉴权 + 分页/状态筛选）+ 后台按学校隔离、状态流转，见 `37-feedback.md` |
+| 每日签到领额度 | 🟢 **已实现（2026-11-08）** | `POST /users/me/quota/check-in`：14 天免费窗口结束后每日签到 +3、封顶 20、同 `Asia/Shanghai` 自然日幂等、唯一约束兜底并发；迁移 `0023_quota_check_ins`，见 `01-user-api.md` §3.14 |
+| 管理端内容审核（人工） | 🟢 **已实现（2026-11-08）** | 帖子/评论 PENDING 队列、通过/驳回/下架、原始记录与处置留痕；`SCHOOL_ADMIN` 本校、`SUPER_ADMIN` 全部；迁移 `0021_moderation_actions`，见 `02-admin-api.md` §7 |
 | 公测底座 | 🟢 **已实现（2026-11-06）** | 单 worker 拒绝、SQLite WAL/busy_timeout、健康检查（DB/存储/版本）、轮转日志、备份脚本、注册开关/名额/邀请码、公开名额状态查询 |
 | BYOK 模型配置 + SSRF 防护 | 🟢 **已实现（2026-11-07）** | `GET/PUT/DELETE /ai/config`、`POST /ai/config/test`、`POST /ai/test`；`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、固定连接 IP、关闭重定向与代理，见 `33-ai-config.md` |
+| 站内 AI 助手（多轮问答） | 🟢 **已实现（2026-11-08）** | `POST /assistant/messages` + `GET /assistant/sessions/{id}/messages`；会话/消息持久化、最近 10 轮与 8000 字符预算、知识库上下文、BYOK 强依赖（未配置报 `100006`，不降级模板）、2000 字/每日次数/25 秒超时、规则审核；迁移 `0022_assistant_chat`，见 `38-assistant.md` |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
-| 管理端 39 个接口 | ⚪ 草案 | 见 `02-admin-api.md`，未排期 |
+| 管理端 40 个接口 | 🟡 部分实现 | 内容审核 6 个已实现（`02-admin-api.md` §7），其余仍为草案 |
 
 ## 当前实现契约对照（2026-11-05，以 `backend/app` 代码为准）
 
@@ -60,6 +64,7 @@
 | `POST /auth/verification-codes` | `{phone, scene:"REGISTER"}` | `data{expires_in:300, cooldown_seconds:60, debug_code}` | `debug_code` 仅本地 + `SMS_DEBUG_MODE` 时返回；短信通道关闭时 403/`30006` |
 | `GET /auth/registration-status` | 无参数、无鉴权 | `data{registration_open, seat_limit, registered_users, seats_remaining, invite_code_required, default_school_code, schools[]}` | 只读聚合数字，无任何用户信息；`schools[]` 含每校 `seat_limit/registered_users/seats_remaining/invite_code_prefix`；IP 60 次/分钟独立限额，见 `10-auth.md` §18 |
 | `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`role`、`school_code`、`entitlement_type`、`quota_remaining`、`resume_quota_mode`、`resume_free`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56`；`role` 为 `USER/SCHOOL_ADMIN/SUPER_ADMIN`；`resume_quota_mode=FREE_WINDOW` 时前端不要显示「已消耗 N 次」 |
+| `POST /users/me/quota/check-in` | Bearer；无 body、无需 `Idempotency-Key` | `data.check_in{check_in_id, check_in_date, already_checked_in, granted, quota_before, quota_remaining, quota_cap, capped}` | 免费窗口内 409/`30015`；不限额度账号 409/`30016`；同日重复幂等返回首次结果；已满 20 时 `granted=0` 且 `capped=true` |
 | `GET /admin/admins` | Bearer（仅 `SUPER_ADMIN`）；`school_code`、`page`、`page_size` | `data{items[], page, page_size, total, has_next}` | 管理员列表；非超管 403/`20008`，见 `36-admin-roles.md` |
 | `PUT /admin/admins/{student_id}` | Bearer（仅 `SUPER_ADMIN`）；`{role, school_code?}` | `data` 管理端用户摘要 | 授予/变更；最后超管降级 409/`90003`，目标未注册 404/`30002` |
 | `DELETE /admin/admins/{student_id}` | Bearer（仅 `SUPER_ADMIN`） | `data` 管理端用户摘要（`role=USER`） | 撤销但保留账号；最后超管 409/`90003` |
@@ -73,6 +78,8 @@
 | `GET /dashboard/tech-frontier` | 可选 Bearer；`page`≥1、`page_size` 1–**50**（默认 6）、`top_n` 1–30（默认 10） | `data{refreshed_at, window_days, new_repos_since, source, source_note, sample_size, top_n, aggregates{languages[], topics[], new_repos_30d}, items[{repo_name, language, stars, description}], page, page_size, total, has_next}` | 条目严格四字段，不返回 URL；无数据时 `refreshed_at=null`、`source=none`；来源/降级提示见 `30-tech-frontier.md` |
 | `GET /jobs` | `page`≥1、`page_size` 1–**100**（默认 20）、`q`≤64、`industry_code`/`city` 逗号分隔≤128、`education_required`（`ASSOCIATE`/`BACHELOR`/`MASTER`/`DOCTOR`/`UNLIMITED`）、`salary_min`/`salary_max` 0–1000000、`major`≤64、`skill` 可重复≤10、`gap_only`、`sort`（`-published_at`/`-salary_max`/`gap_count`/`competition_index`） | `data{items[], page, page_size, total, has_next, market_meta}`；`items` 字段：`id`、`title`、`company_id`、`company_name`、`industry_code`、`industry_name`、`city`、`salary_min`、`salary_max`、`education_required`、`majors[]`、`skills[{code, name, required_level}]`、`headcount`、`gap_count`、`competition_index`、`source`、`description`、`requirements`、`status`、`published_at`、`created_at`、`updated_at` | 访客可读；`page_size>100` 直接 422；`salary_min>salary_max` 422/`40002` |
 | `POST /agent/commands` | `{command}` 1–500 字符，以 `/` 开头；可选 Bearer | `data{command, intent, answer, entries[], data, requires_auth, authenticated, model_used:false, suggestions[]}`；`/help` 额外返回 `skills[]` | `/help` 未登录/未配置 BYOK 均可用；未知命令 422/`10010`；`/gaps` 未登录 401/`20001`；见 `30-agent.md` |
+| `POST /assistant/messages` | Bearer；`{session_id?, message}`（`session_id` 首轮为 `null`，`message` 去空白后 ≤2000） | `data{session_id, user_message, reply, model, context{history_messages, knowledge_chunks, prompt_chars}, usage{input_tokens_est, output_tokens}}`；消息对象 `id/role/content/model/created_at` | 未配置 BYOK 409/`100006`（不降级模板）；超长 422/`100007`；会话越权 404/`100008`；配置不可用 422/`100009`；上游超时 504/`100003`；失败轮次不落库、不扣次数，见 `38-assistant.md` |
+| `GET /assistant/sessions/{session_id}/messages` | Bearer；`limit` 1–50（默认 20） | `data{session{id,title,message_count,created_at,updated_at}, messages[]}`，按时间升序 | 仅本人会话；不存在或越权 404/`100008` |
 | `GET /community/posts` | `page`≥1、`pageSize` 1–50（默认 5）；无需鉴权 | `data{list[], page, pageSize, total}`；帖子字段 `id/title/author{name,school,avatarText}/tags/createdAt/repliesCount/likes/summary/status` | 仅 `PUBLISHED`；兼容前端 camelCase 契约，见 `31-community.md` |
 | `GET /community/posts/{post_id}` | 无需鉴权 | `data` 直接是帖子对象，含 `body` 与 `replies[{id,author,createdAt,content}]` | 不存在或非 `PUBLISHED` → 404/`80001` |
 | `POST /community/posts` | Bearer；`{title 2–120, body 2–2000（兼容 content）, tags≤5}` | **201** `data{post, moderation{decision,reason_code,reason,source,model,latency_ms,error_kind,audit_content_id}}` | `allow`→PUBLISHED；`flag`→PENDING；`block`→422/`80003` 且不落库；模型失败降级规则 |
@@ -238,20 +245,21 @@
 | 23 | DELETE | `/api/v1/admin/jobs/{job_id}` | `job:write` |
 | 24 | POST | `/api/v1/admin/jobs/imports` | `job:write` |
 | 25 | GET | `/api/v1/admin/jobs/imports/{import_id}` | `job:read` |
-| 26 | GET | `/api/v1/admin/moderation/posts` | `content:review` |
-| 27 | PATCH | `/api/v1/admin/moderation/posts/{post_id}` | `content:review` |
-| 28 | GET | `/api/v1/admin/moderation/reports` | `content:review` |
-| 29 | PATCH | `/api/v1/admin/moderation/reports/{report_id}` | `content:review` |
-| 30 | POST | `/api/v1/admin/moderation/batch-reviews` | `content:review` |
-| 31 | GET | `/api/v1/admin/configs` | `config:read` |
-| 32 | GET | `/api/v1/admin/configs/{key}` | `config:read` |
-| 33 | PUT | `/api/v1/admin/configs/{key}` | `config:write` |
-| 34 | GET | `/api/v1/admin/audit-logs` | `audit:read` |
-| 35 | GET | `/api/v1/admin/stats/overview` | `stats:read` |
-| 36 | GET | `/api/v1/admin/stats/users` | `stats:read` |
-| 37 | GET | `/api/v1/admin/stats/jobs` | `stats:read` |
-| 38 | GET | `/api/v1/admin/stats/community` | `stats:read` |
-| 39 | GET | `/api/v1/admin/stats/ai` | `stats:read` |
+| 26 | GET | `/api/v1/admin/moderation/posts` | `SCHOOL_ADMIN` / `SUPER_ADMIN` |
+| 27 | GET | `/api/v1/admin/moderation/comments` | `SCHOOL_ADMIN` / `SUPER_ADMIN` |
+| 28 | PATCH | `/api/v1/admin/moderation/posts/{post_id}` | `SCHOOL_ADMIN` / `SUPER_ADMIN` |
+| 29 | PATCH | `/api/v1/admin/moderation/comments/{comment_id}` | `SCHOOL_ADMIN` / `SUPER_ADMIN` |
+| 30 | GET | `/api/v1/admin/moderation/records` | `SCHOOL_ADMIN` / `SUPER_ADMIN` |
+| 31 | GET | `/api/v1/admin/moderation/actions` | `SCHOOL_ADMIN` / `SUPER_ADMIN` |
+| 32 | GET | `/api/v1/admin/configs` | `config:read` |
+| 33 | GET | `/api/v1/admin/configs/{key}` | `config:read` |
+| 34 | PUT | `/api/v1/admin/configs/{key}` | `config:write` |
+| 35 | GET | `/api/v1/admin/audit-logs` | `audit:read` |
+| 36 | GET | `/api/v1/admin/stats/overview` | `stats:read` |
+| 37 | GET | `/api/v1/admin/stats/users` | `stats:read` |
+| 38 | GET | `/api/v1/admin/stats/jobs` | `stats:read` |
+| 39 | GET | `/api/v1/admin/stats/community` | `stats:read` |
+| 40 | GET | `/api/v1/admin/stats/ai` | `stats:read` |
 
 ## 前后端对接流程（按依赖顺序）
 
@@ -327,3 +335,5 @@
 | v0.3.10 | 2026-11-07 | 新增 `33-ai-config.md`；`/ai/config` 修复 SSRF：`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、拒绝回环/私网/链路本地/保留/元数据地址、固定已校验 IP 防 DNS rebinding、关闭重定向与环境代理，统一 422/`60008`；新增 `AI_HTTP_ALLOWED_HOSTS` |
 | v0.3.11 | 2026-11-08 | 角色升级为 `USER/SCHOOL_ADMIN/SUPER_ADMIN`（历史 `ADMIN`→`SUPER_ADMIN`）；三校注册（邀请码定校、分学校名额默认 1000/500/500、总 2000）；新增 `36-admin-roles.md`（管理员管理 + 审计 + 最后超管保护）与 `37-feedback.md`（反馈提交 + 后台学校隔离）；`/users/me`、登录/注册响应补 `school_code`；错误码补 `30013/30014`；迁移 `0020_school_roles_feedback` |
 | v0.3.12 | 2026-11-08 | 新增 `GET /feedback/mine`（登录用户仅看本人反馈，分页/状态筛选）；文档明确 `PUT/DELETE /admin/admins/{student_id}` 返回裸管理员对象、`GET /admin/feedback` 只返回 `school_code` 不返回 `school_name` |
+| v0.3.13 | 2026-11-08 | 管理端内容审核落地：`GET/PATCH /admin/moderation/posts|comments` 待审队列与通过/驳回/下架，`GET /admin/moderation/records|actions` 原始记录与处置留痕；作者端可回显本人 `PENDING/REMOVED` 内容与 `review`；错误码补 `80008`；迁移 `0021_moderation_actions`；`02-admin-api.md` 第 7 章转为实现契约 |
+| v0.3.14 | 2026-11-08 | 新增 `38-assistant.md`：站内 AI 助手 `POST /assistant/messages` + `GET /assistant/sessions/{id}/messages`；多轮持久化（最近 10 轮 / 8000 字符预算）、BYOK 强依赖（未配置 409/`100006`，不降级模板）、知识库上下文（2000 字符预算）、2000 字上限（`100007`）、每日次数/token 限额（`60005`）、25 秒硬超时（`100003`）、规则审核（`80003`）；错误码补 `100006–100009`；迁移 `0022_assistant_chat` |

@@ -24,6 +24,7 @@ from app.routers import (
     admin,
     agent,
     ai,
+    assistant,
     auth,
     community,
     dashboard,
@@ -32,6 +33,7 @@ from app.routers import (
     jobs,
     learning,
     messages,
+    moderation_admin,
     reports,
     resume_templates,
     resumes,
@@ -132,7 +134,9 @@ app.include_router(resume_templates.router, prefix=settings.api_v1_prefix)
 app.include_router(resumes.router, prefix=settings.api_v1_prefix)
 app.include_router(messages.router, prefix=settings.api_v1_prefix)
 app.include_router(agent.router, prefix=settings.api_v1_prefix)
+app.include_router(assistant.router, prefix=settings.api_v1_prefix)
 app.include_router(community.router, prefix=settings.api_v1_prefix)
+app.include_router(moderation_admin.router, prefix=settings.api_v1_prefix)
 app.include_router(team.router, prefix=settings.api_v1_prefix)
 app.include_router(admin.router, prefix=settings.api_v1_prefix)
 app.include_router(feedback.router, prefix=settings.api_v1_prefix)

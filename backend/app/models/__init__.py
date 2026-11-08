@@ -12,6 +12,11 @@ from app.models.agent import (
     ModerationRecord,
 )
 from app.models.ai_config import AI_CONFIG_STATUSES, AI_PROVIDERS, UserAIConfig
+from app.models.assistant import (
+    ASSISTANT_MESSAGE_ROLES,
+    AssistantMessage,
+    AssistantSession,
+)
 from app.models.company import Company
 from app.models.dictionary import DimIndustry, DimMajor, DimSkill
 from app.models.feedback import FEEDBACK_STATUSES, FEEDBACK_TYPES, UserFeedback
@@ -35,12 +40,14 @@ from app.models.learning_profile import (
 )
 from app.models.market import JobMarketStat
 from app.models.message import Conversation, ConversationReadState, Message
+from app.models.moderation_action import MODERATION_ACTIONS, ModerationAction
 from app.models.profile import (
     Education,
     ProjectExperience,
     StudentProfile,
     UserSkill,
 )
+from app.models.quota_check_in import QuotaCheckIn
 from app.models.report import DataSnapshot, Report
 from app.models.resume import (
     RESUME_FILE_TYPES,
@@ -64,8 +71,11 @@ from app.models.verification_code import VerificationCode
 __all__ = [
     "AI_CONFIG_STATUSES",
     "AI_PROVIDERS",
+    "ASSISTANT_MESSAGE_ROLES",
     "AUDIT_ACTIONS",
     "AdminRoleAudit",
+    "AssistantMessage",
+    "AssistantSession",
     "CATEGORY_COMPUTER",
     "CATEGORY_FINANCE_ACCOUNTING",
     "DEMAND_DIRECTION_STATUSES",
@@ -77,6 +87,7 @@ __all__ = [
     "LEARNING_CATEGORIES",
     "LEARNING_DIFFICULTIES",
     "LEARNING_STATUSES",
+    "MODERATION_ACTIONS",
     "MODERATION_CONTENT_TYPES",
     "MODERATION_DECISIONS",
     "STUDY_PLAN_STATUSES",
@@ -106,8 +117,10 @@ __all__ = [
     "LearningResource",
     "LearningResourceAudit",
     "Message",
+    "ModerationAction",
     "ModerationRecord",
     "ProjectExperience",
+    "QuotaCheckIn",
     "RESUME_FILE_TYPES",
     "RESUME_TASK_STATUSES",
     "Report",
