@@ -2,10 +2,11 @@
   <div class="page guide">
     <PageTitle
       title="使用说明"
-      description="按模块说明能做什么、怎么用、开始前要准备什么。访客可以浏览，涉及生成、保存、发帖的操作需要登录。"
+      description="第一次使用？先看「公测与学校」：邀请码怎么对应学校、学号格式与名额；再按模块查看具体操作。访客可以浏览，涉及生成、保存、提交反馈的操作按页面提示登录。"
     >
       <template #actions>
-        <el-button v-if="!loggedIn" type="primary" @click="goLogin">登录后使用</el-button>
+        <el-button v-if="!loggedIn" type="primary" @click="goRegister">学号注册</el-button>
+        <el-button v-if="!loggedIn" @click="goLogin">登录后使用</el-button>
         <el-button v-else @click="router.push({ name: 'user-center' })">完善个人资料</el-button>
       </template>
     </PageTitle>
@@ -40,20 +41,64 @@
             <span v-else-if="item.authNote" class="guide__badge">{{ item.authNote }}</span>
           </header>
 
+          <p v-if="item.policy" class="guide__policy">{{ item.policy }}</p>
+
           <p class="guide__what">{{ item.what }}</p>
 
-          <div class="guide__grid">
-            <div class="guide__block">
+          <!-- 公测与学校：学校、名额、邀请码前缀、学号规则均来自公开报名状态，不在文案里写死 -->
+          <div v-if="item.type === 'schools'" class="guide__schools">
+            <template v-if="statusState === 'loading'">
+              <p class="guide__inline-text">正在读取各校名额…</p>
+            </template>
+            <template v-else-if="schools.length">
+              <article v-for="school in schools" :key="school.key" class="guide__school">
+                <header class="guide__school-head">
+                  <h3 class="guide__school-name">{{ school.name }}</h3>
+                  <span class="guide__school-quota">{{ school.quotaText }}</span>
+                </header>
+                <dl class="guide__school-facts">
+                  <div class="guide__school-fact">
+                    <dt>邀请码</dt>
+                    <dd>{{ school.prefixText }}</dd>
+                  </div>
+                  <div class="guide__school-fact">
+                    <dt>学号格式</dt>
+                    <dd>{{ school.ruleText }}</dd>
+                  </div>
+                  <div class="guide__school-fact">
+                    <dt>示例</dt>
+                    <dd class="guide__school-example">{{ school.example }}</dd>
+                  </div>
+                </dl>
+              </article>
+            </template>
+            <p v-else class="guide__inline-text">{{ schoolFallbackText }}</p>
+
+            <p v-if="overallQuotaText" class="guide__school-total">{{ overallQuotaText }}</p>
+            <p v-else-if="statusState === 'unavailable'" class="guide__inline-text">
+              实时名额暂不可用，注册页仍可提交，最终以后端校验为准。
+            </p>
+          </div>
+
+          <div v-if="item.how?.length || item.prepare?.length" class="guide__grid">
+            <div v-if="item.how?.length" class="guide__block">
               <h3 class="guide__block-title">怎么用</h3>
               <ol class="guide__steps">
                 <li v-for="(step, i) in item.how" :key="i">{{ step }}</li>
               </ol>
             </div>
-            <div class="guide__block">
+            <div v-if="item.prepare?.length" class="guide__block">
               <h3 class="guide__block-title">需要先准备</h3>
               <ul class="guide__preps">
                 <li v-for="(prep, i) in item.prepare" :key="i">{{ prep }}</li>
               </ul>
+            </div>
+          </div>
+
+          <div v-if="item.faqs?.length" class="guide__faq">
+            <div v-for="faq in item.faqs" :key="faq.q" class="guide__faq-item">
+              <h3 class="guide__faq-q">{{ faq.q }}</h3>
+              <p class="guide__faq-a">{{ faq.a }}</p>
             </div>
           </div>
 
@@ -96,41 +141,145 @@
 /**
  * 使用说明（公开页面）
  * -------------------------------------------------
- * 按功能模块组织「做什么 / 怎么用 / 需要先准备什么」，左侧为锚点目录。
+ * 面向第一次使用的外校同学：先讲清公测规则（邀请码对应学校、分校学号格式、
+ * 名额查看），再按模块说明「做什么 / 怎么用 / 需要先准备什么」，最后是常见问题。
+ * 学校名单、邀请码前缀、名额与学号规则都从 `registration-status` 与
+ * `constants/schools.js` 读取，不在文案里写死，后台调整后页面自动跟随。
  * 访客可直接阅读；需要登录的模块会标注，点击入口时走 useAuthGuard 的
  * 共享登录提示，登录后按 redirect 直接进入目标页面，不会先跳到报错。
- * 文案以当前实现为准：任务用状态下拉而不是 checkbox、链接导入仅管理员可用。
  */
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Copy } from 'lucide-vue-next'
 
 import PageTitle from '@/components/common/PageTitle.vue'
 import { isAdminUser } from '@/api/learningResources'
+import { getRegistrationStatus } from '@/api/registrationStatus'
 import { currentUser, getToken } from '@/composables/useAuth'
 import { useAuthGuard } from '@/composables/useAuthGuard'
+import { getStudentIdRule } from '@/constants/schools'
 
 const router = useRouter()
 const { requireAuth } = useAuthGuard()
 
 const loggedIn = computed(() => Boolean(currentUser.value) || Boolean(getToken()))
 
+/* ---------- 分校信息：实时读取，不在页面里写死 ---------- */
+
+const status = ref(null)
+/** loading：读取中 / ready：已拿到 / unavailable：接口失败或字段缺失 */
+const statusState = ref('loading')
+
+const schools = computed(() => {
+  const list = status.value?.schools || []
+  return list.map((school) => {
+    const rule = getStudentIdRule(school.key)
+    return {
+      key: school.key || school.name,
+      name: school.name || school.key,
+      quotaText: quotaText(school),
+      // 邀请码只展示接口下发的前缀；完整邀请码由本校组织者发放
+      prefixText: school.inviteCodePrefix
+        ? `以 ${school.inviteCodePrefix} 开头的邀请码`
+        : '以本校发放的邀请码为准',
+      ruleText: rule.ruleText,
+      example: rule.example,
+    }
+  })
+})
+
+const overallQuotaText = computed(() => {
+  const data = status.value
+  if (!data) return ''
+  if (data.unlimited) return '全部学校名额不限量'
+  if (data.seatLimit != null && data.seatsRemaining != null) {
+    return `全部学校合计：剩余 ${data.seatsRemaining} / ${data.seatLimit}`
+  }
+  return ''
+})
+
+const schoolFallbackText = computed(() =>
+  statusState.value === 'loading'
+    ? '正在读取各校名额…'
+    : '当前报名状态未下发分校信息，学校识别与名额以注册页显示为准。',
+)
+
+function quotaText(school) {
+  if (school.unlimited) return '名额不限量'
+  if (school.seatLimit != null && school.seatsRemaining != null) {
+    return `剩余 ${school.seatsRemaining} / ${school.seatLimit}`
+  }
+  if (school.seatsRemaining != null) return `剩余 ${school.seatsRemaining}`
+  return '实时名额暂不可用'
+}
+
+async function loadRegistrationStatus() {
+  try {
+    const data = await getRegistrationStatus()
+    status.value = data
+    statusState.value = data ? 'ready' : 'unavailable'
+  } catch {
+    status.value = null
+    statusState.value = 'unavailable'
+  }
+}
+
+onMounted(loadRegistrationStatus)
+
+/* ---------- 模块说明 ---------- */
+
 const MODULES = [
   {
-    id: 'dashboard',
-    title: '数据看板',
-    routeName: 'dashboard',
-    ctaLabel: '打开数据看板',
-    requiresAuth: true,
+    id: 'beta',
+    title: '公测与学校',
+    type: 'schools',
+    authNote: '实时读取',
     what:
-      '查看岗位市场的聚合分布：岗位类型、实习 / 应届 / 社招占比、学历与专业分布、技能需求 Top 10，以及样本量与数据口径。',
+      '本轮公测按学校独立开放：邀请码决定你注册到哪所学校，每所学校有独立名额。下面的学校、邀请码前缀、名额与学号格式都从公开报名状态实时读取，不写死在文案里。',
     how: [
-      '从侧栏「数据仪表盘」进入，页面自动加载聚合数据。',
-      '查看指标卡与分布图；某个维度没有数据时会自动隐藏，不会把缺失显示成 0。',
-      '页面底部「数据来源」条说明样本来源、样本量、企业覆盖范围与统计口径。',
+      '打开「学号注册」，先填本校发放的邀请码；页面按邀请码前缀识别学校，并显示本校剩余名额。',
+      '再填学号：页面按识别到的学校即时提示格式和位数；最终以后端校验为准。',
+      '名额看两处：注册页顶部是全部学校合计，输入邀请码后显示本校余量；名额用完会提示「本校名额已满」或「本轮公测名额已满」。',
     ],
-    prepare: ['登录账号后即可查看，不需要先填个人资料。'],
-    note: '只提供聚合统计，不展示具体岗位或公司，也不提供投递入口；薪资字段未采集时全页不显示薪资统计。',
+    prepare: ['本校发放的邀请码', '本人学号（10 位数字，各校格式见上方卡片）'],
+    note:
+      '无学校前缀的老邀请码会按默认学校识别；邀请码是否有效仍以后端提交结果为准，页面只负责展示对应学校与名额。',
+  },
+  {
+    id: 'register',
+    title: '注册流程',
+    authNote: '无需短信验证码',
+    routeName: 'register',
+    ctaLabel: '去注册',
+    what: '凭邀请码 + 学号注册，不需要短信验证码；注册成功后自动登录。',
+    how: [
+      '打开「学号注册」，先填邀请码，确认页面识别出的学校与本校名额正确。',
+      '填学号：位数不足时提示还差几位；跨校组合（用一所学校的邀请码配另一所学校的学号）会在提交前被拦下。',
+      '设置密码：8–64 位，同时包含字母和数字，且不能与学号相同；昵称可选。',
+      '勾选同意《用户协议与隐私政策》后提交；成功会自动登录并回到原页面。',
+    ],
+    prepare: ['本校发放的邀请码', '本人学号', '一个能记住的密码'],
+    note:
+      '「该学号已注册或不在本次公测名单」是同一条提示，后端刻意不区分原因以避免学号枚举；已注册请直接登录，确认未注册再联系本校管理员核对名单。',
+  },
+  {
+    id: 'resume',
+    title: '简历生成',
+    routeName: 'resume-layout',
+    ctaLabel: '打开简历排版',
+    requiresAuth: true,
+    policy: '注册后 14 天内生成简历免费，不消耗额度（额度以用户中心与简历页显示为准）。',
+    what:
+      '用个人资料生成可导出的简历：选模板 → 生成 → 下载 PDF 或 LaTeX 源文件（.tex）。',
+    how: [
+      '先在「个人中心」补齐学校、专业、经历、项目与技能；目标岗位也在个人中心维护。',
+      '进入「简历排版」，在「选择模板」里点选一张模板卡片。',
+      '点右上角「生成简历」，状态会显示排队中、生成中、已完成；超过 60 秒会提示超时，可重试。',
+      '完成后点「导出 PDF」或「下载 .tex」，两个文件各自独立下载。',
+    ],
+    prepare: ['登录账号', '至少填写学校与专业'],
+    note:
+      '资料完整度低于 60% 时，生成按钮上方会提示「简历内容可能不完整」；点生成会弹一次确认，确认后仍可继续，不会被拦截。重试会使用新的幂等键，不会重复扣额度。.tex 可以用本地 LaTeX 环境编译，也可以自己微调后重新导出。',
   },
   {
     id: 'study-plan',
@@ -141,28 +290,49 @@ const MODULES = [
     what:
       '按规划周期和目标岗位生成分阶段的周任务；任务可以标记进度，计划详情会给出按目标匹配的推荐学习资源。',
     how: [
-      '在「学习规划」页填写目标岗位，选择 2 / 4 / 6 / 8 周周期，点创建（会消耗一次生成额度）。',
+      '建议先在「个人中心」完善画像与目标岗位，任务会按技能差距生成。',
+      '在「学习规划」页填写目标岗位，选择 2 / 4 / 6 / 8 周周期，点创建。',
       '创建后打开计划详情，按周查看任务；在任务右侧的状态下拉里标为「进行中」或「已完成」，整份进度条会自动更新。',
       '计划详情底部的「推荐资源」区按计划目标匹配资源，点卡片可查看详情。',
     ],
-    prepare: ['登录账号', '建议先在个人中心完善画像与目标岗位，任务会按技能差距生成。'],
-    note: '未配置模型密钥时，后端会降级为模板化的分阶段任务，正文仍然完整，不会得到空白计划。',
+    prepare: ['登录账号', '推荐先完善个人画像与目标岗位'],
+    note:
+      '创建计划会消耗一次生成额度，具体以页面显示的额度为准；未配置模型密钥时，后端会降级为模板化的分阶段任务，正文仍然完整。',
   },
   {
-    id: 'resume',
-    title: '简历生成',
-    routeName: 'resume-layout',
-    ctaLabel: '打开简历排版',
-    requiresAuth: true,
-    what: '用个人资料生成可导出的简历：选模板 → 生成 → 导出 PDF 或下载 LaTeX 源文件。',
+    id: 'resources',
+    title: '学习资源',
+    routeName: 'study-plan',
+    ctaLabel: '去学习规划页看资源',
+    requiresAuth: false,
+    authNote: '游客可浏览',
+    what:
+      '按分类、标签和关键词浏览站内原创学习文档与外部链接资源；管理员可以把公开网页导入成学习资源。',
     how: [
-      '先在「个人中心」补齐学校、专业、经历、项目与技能。',
-      '进入「简历排版」，在「选择模板」里点选一张模板卡片。',
-      '点右上角「生成简历」，等待排队与编译状态；完成后可「导出 PDF」或「下载 .tex」。',
+      '在「学习规划」页的资源区或计划详情的「推荐资源」里浏览。',
+      '用分类、标签、关键词筛选，点卡片打开详情，阅读正文与原文链接。',
+      '管理员在资源区点「从链接导入」，粘贴 http(s) 公开页面地址，后端会抓取正文并转为 markdown。',
     ],
-    prepare: ['登录账号', '至少填写学校与专业'],
+    prepare: ['游客可直接浏览', '从链接导入需要管理员角色'],
     note:
-      '资料完整度低于 60% 时，生成按钮上方会提示「简历内容可能不完整」；点生成会弹一次确认，确认后仍可继续，不会被拦截。',
+      '「从链接导入」仅管理员可见可用；导入仅支持公开可访问页面，需登录或付费的内容无法抓取。导入结果先保存为「待整理」草稿，管理员发布后才出现在资源列表。',
+  },
+  {
+    id: 'dashboard',
+    title: '数据看板与口径',
+    routeName: 'dashboard',
+    ctaLabel: '打开数据看板',
+    requiresAuth: true,
+    what:
+      '查看岗位市场的聚合分布：岗位类型、实习 / 应届 / 社招占比、学历与专业分布、技能需求 Top 10。',
+    how: [
+      '从侧栏「数据仪表盘」进入，页面自动加载聚合数据。',
+      '查看指标卡与分布图；某个维度没有数据时会自动隐藏，不会把缺失显示成 0。',
+      '页面底部「数据来源」条说明样本来源、样本量、企业覆盖范围与统计时间；以来源条为准，本文不写死具体数字。',
+    ],
+    prepare: ['登录账号后即可查看，不需要先填个人资料。'],
+    note:
+      '数据来自公开校招岗位信息的聚合统计，只展示分布与结构，不展示具体岗位或公司，也不提供投递入口；薪资字段未采集时全页不显示薪资统计。',
   },
   {
     id: 'job-report',
@@ -177,23 +347,6 @@ const MODULES = [
       '在报告页点「导出 PDF」；报告还在生成时会提示「报告正在生成中，请稍后再试」。',
     ],
     prepare: ['登录账号', '想提高匹配准确度，先完善个人资料与目标岗位'],
-  },
-  {
-    id: 'resources',
-    title: '学习资源',
-    routeName: 'study-plan',
-    ctaLabel: '去学习规划页看资源',
-    requiresAuth: false,
-    authNote: '从链接导入仅管理员',
-    what: '按分类、标签和关键词浏览站内文档与外部链接资源；管理员可以把公开网页导入成学习资源。',
-    how: [
-      '在「学习规划」页的资源区或计划详情的「推荐资源」里浏览。',
-      '用分类、标签、关键词筛选，点卡片打开详情抽屉，阅读正文与原文链接。',
-      '管理员在资源区点「从链接导入」，粘贴 http(s) 公开页面地址，后端会抓取正文并转为 markdown；普通账号看不到该入口。',
-    ],
-    prepare: ['从链接导入需要 ADMIN 角色', '导入仅支持公开可访问页面，需登录或付费的内容无法抓取'],
-    note:
-      '「从链接导入」仅管理员可见可用，普通账号不会看到入口；即使绕过入口调用接口，也会提示「需要管理员权限」。导入结果先保存为「待整理」草稿，管理员发布后才会出现在资源列表。',
   },
   {
     id: 'community',
@@ -229,6 +382,77 @@ const MODULES = [
     ],
   },
   {
+    id: 'feedback',
+    title: '反馈入口',
+    routeName: 'feedback',
+    ctaLabel: '去提交反馈',
+    requiresAuth: false,
+    authNote: '游客可提交',
+    what:
+      '功能建议、问题反馈、内容纠错都欢迎；提交时会自动记录你当时所在的页面路径，便于定位问题。',
+    how: [
+      '从侧栏「反馈」进入，选择类型并填写内容（至少 5 个字）；联系方式可选。',
+      '游客提交后只显示回执编号；登录后可在同页「我的反馈」查看处理状态。',
+      '同一联系方式短时间重复提交会被去重，提示「请勿重复操作」。',
+    ],
+    prepare: ['无需登录即可提交', '想查看处理进度需要先登录'],
+    note:
+      '处理状态为待处理 / 处理中 / 已解决 / 已关闭；内容疑似垃圾信息会被拦截并给出可读原因。',
+  },
+  {
+    id: 'faq',
+    title: '常见问题',
+    type: 'faq',
+    authNote: '外校同学常见',
+    what: '按页面实际提示对照排查；这里的文案与注册页、简历页保持一致。',
+    faqs: [
+      {
+        q: '提示「邀请码无效」怎么办？',
+        a: '先核对邀请码是否为本校组织者发放、有没有多余空格。邀请码前缀决定学校；仍无法识别时请联系发放人确认是否为本轮有效的邀请码。',
+      },
+      {
+        q: '提示「邀请码已停用」怎么办？',
+        a: '该邀请码已失效，请向发放人索取新的邀请码；重复提交同一个已停用的码不会成功。',
+      },
+      {
+        q: '提示「本校名额已满」或「本轮公测名额已满」怎么办？',
+        a: '名额按学校独立计算。看到「本校名额已满」说明你所在学校这一批已用完；「本轮公测名额已满」说明全部学校合计已用完。两者都需要等下一批开放。',
+      },
+      {
+        q: '提示「学号格式不正确」怎么办？',
+        a: '学号格式按邀请码识别出的学校判定，各校规则不同（见「公测与学校」卡片）。常见原因是用了别的学校的学号，或位数不对：位数不足时页面会提示还差几位，补满后重新检查。',
+      },
+      {
+        q: '为什么我的学号不被识别？',
+        a: '先确认邀请码对应的学校与你的学号是否属于同一所学校；学校由邀请码决定，不能跨校组合。若邀请码与学校都对，仍提示不通过，请联系本校管理员核对名单。',
+      },
+      {
+        q: '提示「该学号已注册或不在本次公测名单」怎么办？',
+        a: '如果之前注册过，请直接回登录页用学号登录；如果确认没注册过，请联系本校管理员核对该学号是否在本轮名单内。',
+      },
+      {
+        q: '注册成功后没有自动登录？',
+        a: '正常情况下注册成功会自动登录。若浏览器拦截了跳转或页面停在注册页，回登录页用学号 + 密码登录即可。',
+      },
+      {
+        q: '生成简历一直在排队 / 生成中？',
+        a: '生成是异步任务：排队中说明在等编译资源，生成中是 LaTeX 正在编译，通常很快完成。超过 60 秒仍未完成会提示超时，可以点「重新生成」；重试不会重复扣额度。',
+      },
+      {
+        q: '简历生成了，但下载没有反应？',
+        a: 'PDF 与 .tex 需要生成成功后才能下载，两个入口各自独立。若点击没反应，检查浏览器是否拦截了下载，或换一个浏览器重试。',
+      },
+      {
+        q: '简历生成真的免费吗？',
+        a: '注册后 14 天内生成简历免费、不消耗额度；14 天之后按页面显示的额度执行。以用户中心与简历页的额度提示为准。',
+      },
+      {
+        q: '为什么数据看板没有具体岗位？',
+        a: '平台只做岗位市场的聚合统计，不发布岗位、不接收投递，也不提供企业联系方式；看板展示的是分布与结构，不是岗位列表。',
+      },
+    ],
+  },
+  {
     id: 'admin',
     title: '管理员：资源管理',
     routeName: 'admin-resources',
@@ -238,11 +462,11 @@ const MODULES = [
     what:
       '管理员专用页面：查看草稿 / 已发布 / 已归档资源，新建、编辑、发布、下架，并支持从 md 文件批量导入。',
     how: [
-      '用 ADMIN 角色账号登录后，侧栏「账户」分组会出现「资源管理」入口。',
+      '用管理员角色（SCHOOL_ADMIN / SUPER_ADMIN）登录后，侧栏「账户」分组会出现「资源管理」入口。',
       '草稿只在管理页可见；点「发布」后立即出现在前台资源列表。',
       '点「下架」后立即从前台移除，资源仍保留在管理页，可以再次发布。',
     ],
-    prepare: ['ADMIN 角色账号；普通账号看不到入口，路由也会二次校验'],
+    prepare: ['管理员角色账号；普通账号看不到入口，路由也会二次校验'],
   },
 ]
 
@@ -286,10 +510,18 @@ function goLogin() {
   router.push({ name: 'login', query: { redirect: '/guide' } })
 }
 
-/** 需要登录的入口走共享提示；已登录直接跳转，管理员入口再做一次角色判断 */
+function goRegister() {
+  router.push({ name: 'register', query: { redirect: '/guide' } })
+}
+
+/** 无需登录的入口直接进入；需要登录的走共享提示；管理员入口再做一次角色判断 */
 function openModule(item) {
   if (item.adminOnly && loggedIn.value && !isAdminUser(currentUser.value)) {
     ElMessage.info('「资源管理」仅对管理员开放')
+    return
+  }
+  if (!item.requiresAuth) {
+    router.push({ name: item.routeName })
     return
   }
   requireAuth(
@@ -319,7 +551,9 @@ function openModule(item) {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: calc(100vh - var(--space-4) * 2);
   padding: var(--space-2);
+  overflow-y: auto;
 }
 
 .guide__nav-link {
@@ -409,11 +643,107 @@ function openModule(item) {
   color: var(--color-accent);
 }
 
+.guide__policy {
+  margin: 0 0 var(--space-3);
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background-color: color-mix(in srgb, var(--color-accent) 9%, transparent);
+  color: var(--color-label);
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .guide__what {
   margin: 0 0 var(--space-4);
   font-size: 14px;
   line-height: 22px;
   color: var(--color-label);
+}
+
+/* ---------- 公测与学校（实时读取） ---------- */
+
+.guide__schools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.guide__school {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-nested-card);
+}
+
+.guide__school-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.guide__school-name {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.guide__school-quota {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--color-fill-secondary);
+  color: var(--color-label-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.guide__school-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.guide__school-fact {
+  display: flex;
+  gap: var(--space-2);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.guide__school-fact dt {
+  flex-shrink: 0;
+  width: 64px;
+  color: var(--color-label-tertiary);
+}
+
+.guide__school-fact dd {
+  margin: 0;
+  color: var(--color-label-secondary);
+}
+
+.guide__school-example {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.guide__school-total {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-label-tertiary);
+}
+
+.guide__inline-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-label-secondary);
 }
 
 .guide__grid {
@@ -455,6 +785,35 @@ function openModule(item) {
 .guide__steps li::marker,
 .guide__preps li::marker {
   color: var(--color-label-tertiary);
+}
+
+/* ---------- 常见问题 ---------- */
+
+.guide__faq {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guide__faq-item {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-nested-card);
+  background-color: var(--color-fill-secondary);
+}
+
+.guide__faq-q {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.guide__faq-a {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-label-secondary);
 }
 
 .guide__commands {
@@ -564,7 +923,9 @@ function openModule(item) {
   .guide__nav {
     position: static;
     flex-direction: row;
+    max-height: none;
     overflow-x: auto;
+    overflow-y: visible;
   }
 
   .guide__nav-link {

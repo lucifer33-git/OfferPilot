@@ -379,8 +379,11 @@ onMounted(async () => {
 
 .admin-users__form-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: flex-end;
+  /* 独占一整行，右对齐到字段右边缘；不再作为第 4 个网格项落到下一行左侧 */
+  grid-column: 1 / -1;
 }
 
 .admin-users__select {
