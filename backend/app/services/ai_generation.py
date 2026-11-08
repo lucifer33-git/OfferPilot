@@ -75,12 +75,16 @@ def _runtime_settings() -> AISettings:
 
 
 async def create_pipeline(
-    db: AsyncSession, user_id: str
+    db: AsyncSession,
+    user_id: str,
+    *,
+    settings_override: AISettings | None = None,
 ) -> tuple[AIPipeline | None, str | None]:
     """按当前用户配置实例化编排器；返回 (pipeline, 可读原因码)。
 
     未配置 / 解密失败 / 缺少服务端加密密钥时返回 `None` + 原因码，
     由调用方决定是否展示降级提示；不会抛异常打断报告或规划生成。
+    `settings_override` 供自由问答等场景收紧超时与重试，其余场景保持默认。
     """
     try:
         runtime = await ai_config_service.resolve_runtime_config(db, user_id)
@@ -114,7 +118,7 @@ async def create_pipeline(
     return (
         AIPipeline(
             source=DatabaseJobMarketSource(db),
-            settings=_runtime_settings(),
+            settings=settings_override or _runtime_settings(),
             model_config=model_config,
         ),
         None,

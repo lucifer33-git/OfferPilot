@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import ValidationError
 
 from .cache import TTLCache
@@ -75,6 +76,18 @@ class GenerationOutcome:
             "is_degraded": self.degraded,
             "degrade_reason": self.degrade_reason,
         }
+
+
+@dataclass
+class ChatOutcome:
+    """自由问答的单轮结果：无预生成、无模板降级，失败即抛 ProviderError。"""
+
+    text: str
+    model_id: str
+    latency_ms: int
+    prompt_chars: int
+    output_chars: int
+    call_log: CallLog
 
 
 def _prompt_token_estimate(prompt_text: str) -> int:
@@ -223,6 +236,126 @@ class AIPipeline:
             status=log.status,
             latency_ms=log.latency_ms,
             cache_hit=log.cache_hit,
+        )
+
+    # ------------------------------------------------------------------
+    # 自由问答（站内助手）
+    # ------------------------------------------------------------------
+    def chat(
+        self,
+        *,
+        history: Sequence[dict[str, str]],
+        system_prompt: str,
+        prompt_version: str,
+        request_id: str | None = None,
+    ) -> ChatOutcome:
+        """单轮自由问答：失败直接抛 ProviderError，不降级成模板回答。"""
+        model = self._resolve_model()
+        if model is None:
+            raise ProviderError(self._model_error or "no_user_model_config")
+
+        messages = [SystemMessage(content=system_prompt)]
+        for item in history:
+            role = item.get("role")
+            content = item.get("content") or ""
+            if role == "assistant":
+                messages.append(AIMessage(content=content))
+            else:
+                messages.append(HumanMessage(content=content))
+
+        prompt_chars = sum(len(getattr(item, "content", "") or "") for item in messages)
+        hash_value = input_hash([system_prompt, *history])
+        start = time.perf_counter()
+        try:
+            with self._semaphore:
+                result = model.invoke(messages)
+        except ProviderError as exc:
+            self._record(
+                log=CallLog(
+                    chain="assistant",
+                    prompt_version=prompt_version,
+                    provider="",
+                    model=self._model_id(model),
+                    source_tier="llm",
+                    input_hash=hash_value,
+                    prompt_chars=prompt_chars,
+                    output_chars=0,
+                    latency_ms=0,
+                    attempts=0,
+                    status="failed",
+                    error_kind=exc.kind,
+                    request_id=request_id,
+                ),
+                start=start,
+            )
+            raise
+        except Exception as exc:  # noqa: BLE001 上游异常统一转可读错误
+            self._record(
+                log=CallLog(
+                    chain="assistant",
+                    prompt_version=prompt_version,
+                    provider="",
+                    model=self._model_id(model),
+                    source_tier="llm",
+                    input_hash=hash_value,
+                    prompt_chars=prompt_chars,
+                    output_chars=0,
+                    latency_ms=0,
+                    attempts=0,
+                    status="failed",
+                    error_kind="bad_response",
+                    request_id=request_id,
+                ),
+                start=start,
+            )
+            raise ProviderError("bad_response") from exc
+
+        text = _message_text(result).strip()
+        if not text:
+            self._record(
+                log=CallLog(
+                    chain="assistant",
+                    prompt_version=prompt_version,
+                    provider="",
+                    model=self._model_id(model),
+                    source_tier="llm",
+                    input_hash=hash_value,
+                    prompt_chars=prompt_chars,
+                    output_chars=0,
+                    latency_ms=0,
+                    attempts=0,
+                    status="failed",
+                    error_kind="empty_response",
+                    request_id=request_id,
+                ),
+                start=start,
+            )
+            raise ProviderError("bad_response")
+
+        model_id = self._model_id(model)
+        provider = model_id.split(":", 1)[0]
+        log = CallLog(
+            chain="assistant",
+            prompt_version=prompt_version,
+            provider=provider,
+            model=model_id,
+            source_tier="llm",
+            input_hash=hash_value,
+            prompt_chars=prompt_chars,
+            output_chars=len(text),
+            latency_ms=0,
+            attempts=1,
+            status="success",
+            request_id=request_id,
+        )
+        self._record(log=log, start=start)
+        return ChatOutcome(
+            text=text,
+            model_id=model_id,
+            latency_ms=log.latency_ms,
+            prompt_chars=prompt_chars,
+            output_chars=len(text),
+            call_log=log,
         )
 
     def _precomputed_outcome(
