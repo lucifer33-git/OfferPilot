@@ -2,7 +2,7 @@
   <div class="report-list">
     <SectionHeader
       title="匹配报告"
-      description="共 {{ total }} 份报告；点击任意一条进入报告详情。"
+      :description="`共 ${total} 份报告；点击任意一条进入报告详情。`"
     />
 
     <div v-if="loading" class="surface-card report-list__state">
