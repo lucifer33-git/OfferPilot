@@ -146,6 +146,8 @@ export async function request(
     body,
     headers: extraHeaders,
     skipUnauthorized = false,
+    // 单次请求超时：默认 10s；AI 助手等长耗时接口可单独放宽
+    timeoutMs = REQUEST_TIMEOUT_MS,
     // 内部标记：401 刷新后只重试一次，避免死循环
     retried = false,
   } = {},
@@ -168,7 +170,7 @@ export async function request(
   let timeoutId
   if (controller) {
     init.signal = controller.signal
-    timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    timeoutId = setTimeout(() => controller.abort(), timeoutMs)
   }
 
   let response
@@ -194,7 +196,15 @@ export async function request(
     payload = null
   }
 
-  const options = { params, method, body, headers: extraHeaders, skipUnauthorized, retried }
+  const options = {
+    params,
+    method,
+    body,
+    headers: extraHeaders,
+    skipUnauthorized,
+    timeoutMs,
+    retried,
+  }
 
   if (response.status === 401) {
     if (!skipUnauthorized && !retried) {

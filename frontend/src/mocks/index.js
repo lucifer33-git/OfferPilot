@@ -20,6 +20,7 @@ import studyFixture from './fixtures/study-plan.json'
 import techFrontierFixture from './fixtures/tech-frontier.json'
 import userCenterFixture from './fixtures/user-center.json'
 import { handleAgentCommandRoute } from './agentStore'
+import { handleAssistantStoreRoute } from './assistantStore'
 import {
   assignRole as mockAssignRole,
   listUsers as mockListUsers,
@@ -33,6 +34,7 @@ import {
   updateStatus as mockUpdateFeedbackStatus,
 } from './feedbackStore'
 import { handleLearningStoreRoute } from './learningStore'
+import { handleModerationStoreRoute } from './moderationStore'
 import { handleProfileStoreRoute, mockSkills } from './profileStore'
 import { getStudentIdRule } from '@/constants/schools'
 import { getScenario } from './scenario'
@@ -163,6 +165,125 @@ const PROFILE_PATCH_KEYS = [
   'target_industries',
   'target_job_titles',
 ]
+
+/* ---------------- 每日签到（mock 内存态，北京时间自然日判重） ---------------- */
+
+const CHECK_IN_STORAGE_KEY = 'offerpilot_mock_quota_case'
+const CHECK_IN_STATE_KEY = 'offerpilot_mock_check_in'
+let quotaCheckIn = null
+let quotaNetworkFailed = false
+
+/** 签到状态写入 sessionStorage：刷新页面后仍保持「今日已签到」的演示效果 */
+function saveQuotaCheckIn(state) {
+  try {
+    sessionStorage.setItem(
+      CHECK_IN_STATE_KEY,
+      JSON.stringify({ date: state.date, remaining: state.remaining }),
+    )
+  } catch {
+    // 隐私模式下不可写，忽略即可
+  }
+}
+
+function getQuotaCheckIn() {
+  if (quotaCheckIn) return quotaCheckIn
+  const quota = userCenterFixture.quota || {}
+  quotaCheckIn = {
+    remaining: quota.remaining ?? 20,
+    cap: quota.total ?? 20,
+    date: '',
+  }
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(CHECK_IN_STATE_KEY) || 'null')
+    if (saved && typeof saved.date === 'string') {
+      quotaCheckIn.date = saved.date
+      if (Number.isInteger(saved.remaining)) quotaCheckIn.remaining = saved.remaining
+    }
+  } catch {
+    // 解析失败按未签到处理
+  }
+  // 演示「额度已满」：初始就给到上限
+  if (getQuotaCase() === 'full') quotaCheckIn.remaining = quotaCheckIn.cap
+  return quotaCheckIn
+}
+
+/**
+ * 仅用于本地演示三种特殊分支，不影响正常流程：
+ * sessionStorage / URL 参数 `offerpilot_mock_quota_case` 取 full | free | unlimited | network
+ */
+function getQuotaCase() {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('__quota')
+    return (fromUrl || sessionStorage.getItem(CHECK_IN_STORAGE_KEY) || '').trim()
+  } catch {
+    return ''
+  }
+}
+
+/** 北京时间自然日（mock 与后端同口径，仅用于判重） */
+function beijingDate() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+}
+
+function checkInRoute() {
+  const quotaCase = getQuotaCase()
+  if (quotaCase === 'free') {
+    return { code: 30015, message: '当前处于免费窗口，无需签到', data: null }
+  }
+  if (quotaCase === 'unlimited') {
+    return { code: 30016, message: '该账号不限额度', data: null }
+  }
+  // 网络失败可重试：首次失败、再点成功，便于本地验证按钮不会卡死
+  if (quotaCase === 'network' && !quotaNetworkFailed) {
+    quotaNetworkFailed = true
+    return { code: 5001, message: '网络异常（mock 演示），请点击重试', data: null }
+  }
+
+  const state = getQuotaCheckIn()
+  const today = beijingDate()
+
+  // 同一天重复调用：返回 already_checked_in，不重复加额度
+  if (state.date === today) {
+    return {
+      code: 0,
+      message: 'ok',
+      data: {
+        check_in: {
+          check_in_id: `mock-check-in-${today}`,
+          check_in_date: today,
+          already_checked_in: true,
+          granted: 0,
+          quota_before: state.remaining,
+          quota_remaining: state.remaining,
+          quota_cap: state.cap,
+          capped: state.remaining >= state.cap,
+        },
+      },
+    }
+  }
+
+  const before = state.remaining
+  const granted = Math.max(Math.min(3, state.cap - before), 0)
+  state.remaining = before + granted
+  state.date = today
+  saveQuotaCheckIn(state)
+  return {
+    code: 0,
+    message: 'ok',
+    data: {
+      check_in: {
+        check_in_id: `mock-check-in-${today}`,
+        check_in_date: today,
+        already_checked_in: false,
+        granted,
+        quota_before: before,
+        quota_remaining: state.remaining,
+        quota_cap: state.cap,
+        capped: granted === 0,
+      },
+    },
+  }
+}
 
 /* ---------------- 简历生成任务（mock 内存态，按轮询推进） ---------------- */
 
@@ -681,6 +802,14 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
   const communityResult = handleCommunityStoreRoute(path, method, body, url, empty)
   if (communityResult) return communityResult
 
+  // 管理端内容审核：待审队列与人工处置（内存态）
+  const moderationResult = handleModerationStoreRoute(path, method, body, url, empty)
+  if (moderationResult) return moderationResult
+
+  // 站内 AI 助手：自由问答（会话内存态，刷新后可按 session_id 恢复）
+  const assistantResult = handleAssistantStoreRoute(path, method, body, url)
+  if (assistantResult) return assistantResult
+
   if (path === '/api/v1/agent/commands' && method === 'POST') {
     return handleAgentCommandRoute(body)
   }
@@ -786,9 +915,20 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
     return testAiRoute(body)
   }
 
+  // 每日签到：无请求体，北京时间一天一次
+  if (path === '/api/v1/users/me/quota/check-in' && method === 'POST') {
+    return checkInRoute()
+  }
+
   // 真实模式个人中心走 /users/me（mock 也实现，便于 mock 与真实同一套面板）
   if (path === '/api/v1/users/me' && method === 'GET') {
-    return { code: 0, message: 'ok', data: empty ? { user: null } : { user: getUsersMe() } }
+    return {
+      code: 0,
+      message: 'ok',
+      data: empty
+        ? { user: null }
+        : { user: { ...getUsersMe(), quota_remaining: getQuotaCheckIn().remaining } },
+    }
   }
 
   if (path === '/api/v1/users/me' && method === 'PATCH') {
@@ -816,6 +956,17 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
           notifications: [],
           friends: [],
           entitlement: userCenterFixture.entitlement,
+        },
+      }
+    }
+    // 签到后剩余额度即时变化，避免必须刷新页面才能看到新数字
+    if (userCenterFixture.quota) {
+      return {
+        code: 0,
+        message: 'ok',
+        data: {
+          ...userCenterFixture,
+          quota: { ...userCenterFixture.quota, remaining: getQuotaCheckIn().remaining },
         },
       }
     }

@@ -1,22 +1,22 @@
 <template>
   <section class="conv" aria-label="助手会话">
-    <!-- 空态：提示命令入口由后端知识库提供 -->
-    <div v-if="!messages.length" class="conv__empty">
+    <!-- 空态：命令入口与自由问答都由后端提供，本地不编造答案 -->
+    <div v-if="!messages.length && !pending" class="conv__empty">
       <span class="conv__empty-icon">
         <Sparkles :size="22" />
       </span>
       <p class="conv__empty-title">还没有对话</p>
       <p class="conv__empty-desc">
-        输入 /help 查看可用命令；命令由后端知识库返回，不需要配置模型密钥。
+        输入问题即可对话，由你在「模型设置」中配置的模型回答；发送 /help 查看命令。
       </p>
     </div>
 
-    <div v-else class="conv__list">
+    <div v-if="messages.length" class="conv__list">
       <div
         v-for="message in messages"
         :key="message.id"
         class="conv__message"
-        :class="`is-${message.role}`"
+        :class="[`is-${message.role}`, { 'is-error': message.isError }]"
       >
         <p v-if="message.role === 'user'" class="conv__text">{{ message.text }}</p>
 
@@ -31,8 +31,35 @@
           <p v-else class="conv__answer">{{ message.answer }}</p>
 
           <p v-if="message.footer" class="conv__footer">{{ message.footer }}</p>
+
+          <!-- 可重试的失败轮次与「前往模型设置」等引导入口 -->
+          <div v-if="message.retryable || message.action" class="conv__actions">
+            <el-button
+              v-if="message.retryable"
+              link
+              type="primary"
+              size="small"
+              @click="emit('retry', message)"
+            >
+              重试
+            </el-button>
+            <el-button
+              v-if="message.action"
+              link
+              type="primary"
+              size="small"
+              @click="emit('action', message)"
+            >
+              {{ message.action.label }}
+            </el-button>
+          </div>
         </template>
       </div>
+    </div>
+
+    <!-- 等待态：后端硬超时 25 秒，这里只做占位提示，不伪造回复 -->
+    <div v-if="pending" class="conv__message is-assistant conv__pending" role="status">
+      正在思考…
     </div>
   </section>
 </template>
@@ -41,14 +68,18 @@
 /**
  * Inspector · 助手会话区
  * -------------------------------------------------
- * 只负责渲染消息：用户输入、助手 answer（保留换行）、`/help` 的结构化命令清单。
- * 命令识别与请求由 InspectorPanel 负责，本组件不做任何业务判断。
+ * 只负责渲染消息：用户输入、助手 answer（保留换行）、`/help` 的结构化命令清单，
+ * 以及失败轮的「重试 / 前往模型设置」入口与等待态。
+ * 命令识别、请求与会话管理由 InspectorPanel 负责，本组件不做任何业务判断。
  */
 import { Sparkles } from 'lucide-vue-next'
 
 defineProps({
   messages: { type: Array, default: () => [] },
+  pending: { type: Boolean, default: false },
 })
+
+const emit = defineEmits(['retry', 'action'])
 </script>
 
 <style scoped>
@@ -112,6 +143,26 @@ defineProps({
 
 .conv__message.is-assistant {
   color: var(--color-label);
+  background-color: var(--color-fill-secondary);
+}
+
+/* 失败轮次：只展示错误文案，不混入助手回复样式 */
+.conv__message.is-error {
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
+}
+
+.conv__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.conv__pending {
+  align-self: flex-start;
+  font-style: italic;
+  color: var(--color-label-tertiary);
   background-color: var(--color-fill-secondary);
 }
 

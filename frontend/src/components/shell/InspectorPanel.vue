@@ -28,8 +28,14 @@
         </div>
       </section>
 
-      <!-- 会话区：本地命令（/help）可用；自由问答接口待接入 -->
-      <InspectorConversation :messages="messages" class="inspector__conversation" />
+      <!-- 会话区：本地命令（/help）与自由问答共用同一条消息流 -->
+      <InspectorConversation
+        :messages="messages"
+        :pending="sending"
+        class="inspector__conversation"
+        @retry="handleRetry"
+        @action="handleAction"
+      />
     </div>
 
     <footer class="inspector__composer">
@@ -47,7 +53,7 @@
           type="primary"
           aria-label="发送"
           :loading="sending"
-          :disabled="sending"
+          :disabled="sending || restoring"
           @click="handleSend"
         >
           <SendHorizontal :size="18" />
@@ -63,34 +69,103 @@
  * -------------------------------------------------
  * 位置由外壳决定：≥1440 停靠、1200–1439 浮层、<1200 Sheet 抽屉。
  * 本组件只渲染内容，不关心自己是哪种形态；只有"关闭"事件需要外壳处理。
- * 命令入口：输入以 `/` 开头时提交后端 `POST /agent/commands`，
- * 由后端解析 `/help`、`/gaps`、`/metric`、`/resources` 并返回知识库内容；
- * `/gaps` 需要登录，先走现有的 requireAuth 流程，未登录不发起请求。
- * 自由问答接口仍未发布，非命令输入只提示待接入，不编造回答。
+ * - 命令入口：输入以 `/` 开头时提交 `POST /agent/commands`，由后端解析
+ *   `/help`、`/gaps`、`/metric`、`/resources`；`/gaps` 需要登录。
+ * - 自由问答：`POST /assistant/messages`，首轮不传 session_id，之后回传；
+ *   会话 ID 存 localStorage，刷新后用 `GET /assistant/sessions/{id}/messages` 恢复。
+ * - 失败轮次只展示错误文案（可重试的给按钮），不本地补历史、不伪造回复。
  */
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { SendHorizontal, Sparkles, X } from 'lucide-vue-next'
 
 import { describeAgentError, runAgentCommand } from '@/api/agent'
+import {
+  describeAssistantError,
+  fetchAssistantMessages,
+  sendAssistantMessage,
+} from '@/api/assistant'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import InspectorConversation from './InspectorConversation.vue'
+
+/** 刷新恢复上一次会话：与后端带入的最近 10 轮（20 条）对齐 */
+const SESSION_KEY = 'offerpilot_assistant_session_id'
+const RESTORE_LIMIT = 20
 
 const emit = defineEmits(['close'])
 
 const route = useRoute()
+const router = useRouter()
 const draft = ref('')
 const messages = ref([])
 const sending = ref(false)
+const restoring = ref(false)
+const sessionId = ref('')
 let messageSeq = 0
 const { requireAuth } = useAuthGuard()
 
 /** 当前页标题，作为最基础的上下文提示（meta 已在路由表中维护） */
 const pageTitle = computed(() => route.meta.title || '当前页面')
 
-function appendMessage(message) {
+function nextMessageId() {
   messageSeq += 1
-  messages.value.push({ id: `msg-${messageSeq}`, ...message })
+  return `msg-${messageSeq}`
+}
+
+function appendMessage(message) {
+  messages.value.push({ ...message, id: nextMessageId() })
+}
+
+function removeMessage(id) {
+  messages.value = messages.value.filter((message) => message.id !== id)
+}
+
+function readStoredSession() {
+  try {
+    return localStorage.getItem(SESSION_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function persistSession(id) {
+  try {
+    if (id) localStorage.setItem(SESSION_KEY, id)
+    else localStorage.removeItem(SESSION_KEY)
+  } catch {
+    // 存储不可写时只在本次页面内有效
+  }
+}
+
+function resetSession() {
+  sessionId.value = ''
+  persistSession('')
+}
+
+/** 刷新后恢复上一次会话；会话失效（100008）时清掉本地记录并重新开始 */
+async function restoreSession() {
+  const stored = readStoredSession()
+  if (!stored) return
+  sessionId.value = stored
+  restoring.value = true
+  try {
+    const history = await fetchAssistantMessages(stored, { limit: RESTORE_LIMIT })
+    messages.value = history.messages.map((message) => ({
+      id: nextMessageId(),
+      role: message.role,
+      ...(message.role === 'user'
+        ? { text: message.content }
+        : { answer: message.content, model: message.model }),
+    }))
+  } catch (error) {
+    if (error?.code === 100008) {
+      resetSession()
+      appendMessage({ role: 'assistant', answer: '上一次会话已失效，已为你重新开始。' })
+    }
+    // 网络/超时等失败保留会话 ID，下次发送继续尝试
+  } finally {
+    restoring.value = false
+  }
 }
 
 /** 取命令名（不含参数），仅用于判断是否需要先登录 */
@@ -118,26 +193,68 @@ async function sendCommand(text) {
       footer: result.suggestions.length ? `推荐命令：${result.suggestions.join('、')}` : '',
     })
   } catch (err) {
-    appendMessage({ role: 'assistant', answer: describeAgentError(err) })
+    appendMessage({ role: 'assistant', answer: describeAgentError(err), isError: true })
   } finally {
     sending.value = false
   }
 }
 
+/** 自由问答：首轮 session_id 为空，成功后保存响应里的会话 ID */
+async function sendFreeForm(text, { appendUser = true } = {}) {
+  if (sending.value || restoring.value) return
+  if (appendUser) appendMessage({ role: 'user', text })
+  sending.value = true
+  try {
+    const result = await sendAssistantMessage({ sessionId: sessionId.value, message: text })
+    if (result.sessionId) {
+      sessionId.value = result.sessionId
+      persistSession(result.sessionId)
+    }
+    appendMessage({
+      role: 'assistant',
+      answer: result.reply.content,
+      model: result.model,
+    })
+  } catch (error) {
+    const info = describeAssistantError(error)
+    if (info.resetSession) resetSession()
+    appendMessage({
+      role: 'assistant',
+      answer: info.text,
+      isError: true,
+      retryable: info.retryable,
+      retryText: text,
+      action: info.action || null,
+    })
+  } finally {
+    sending.value = false
+  }
+}
+
+/** 重试失败轮次：移除错误气泡后重新发送同一条消息，不重复插入用户消息 */
+function handleRetry(message) {
+  if (sending.value || !message?.retryText) return
+  removeMessage(message.id)
+  sendFreeForm(message.retryText, { appendUser: false })
+}
+
+/** 「前往模型设置」等入口：跳到个人中心的 AI 设置并收起检查器 */
+function handleAction(message) {
+  const tab = message?.action?.tab
+  if (!tab) return
+  router.push({ name: 'user-center', query: { tab } })
+  emit('close')
+}
+
 /** 命令入口：/gaps 需要登录；其余命令连同未知命令都交给后端判定（10010） */
 async function handleSend() {
   const text = draft.value.trim()
-  if (!text || sending.value) return
+  if (!text || sending.value || restoring.value) return
 
   if (!text.startsWith('/')) {
-    // 自由问答需要登录；后端 AI 会话接口未发布前不编造回复
     requireAuth(() => {
       draft.value = ''
-      appendMessage({ role: 'user', text })
-      appendMessage({
-        role: 'assistant',
-        answer: '自由问答需要后端 AI 助手接口，当前版本尚未发布；可先使用 /help 查看现有能力。',
-      })
+      sendFreeForm(text)
     })
     return
   }
@@ -145,6 +262,8 @@ async function handleSend() {
   if (commandName(text) === 'gaps' && !requireAuth()) return
   await sendCommand(text)
 }
+
+onMounted(restoreSession)
 </script>
 
 <style scoped>
