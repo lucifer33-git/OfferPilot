@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -96,6 +96,30 @@ class CommunityPost(TimestampMixin, Base):
     like_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
+class CommunityPostLike(TimestampMixin, Base):
+    """帖子点赞：一人一帖最多一条记录。
+
+    唯一约束是并发幂等的最终保障：重复点赞不会产生第二行，
+    也不会把 `community_posts.like_count` 多加一次。
+    """
+
+    __tablename__ = "community_post_likes"
+    __table_args__ = (
+        UniqueConstraint("post_id", "user_id", name="uq_community_post_likes_post_user"),
+        Index("ix_community_post_likes_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    post_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("community_posts.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+
+
 class CommunityComment(TimestampMixin, Base):
     __tablename__ = "community_comments"
     __table_args__ = (
@@ -123,5 +147,6 @@ __all__ = [
     "AgentKnowledgeEntry",
     "CommunityComment",
     "CommunityPost",
+    "CommunityPostLike",
     "ModerationRecord",
 ]

@@ -32,6 +32,28 @@
         </div>
       </PageTitle>
 
+      <!-- 点赞：仅已发布帖子可操作；待审 / 已下架帖子只展示计数 -->
+      <div class="post__actions">
+        <button
+          v-if="post.status === 'PUBLISHED'"
+          type="button"
+          class="post__like"
+          :class="{ 'is-liked': post.likedByMe }"
+          :aria-pressed="post.likedByMe"
+          :aria-label="post.likedByMe ? '取消点赞' : '点赞'"
+          :disabled="liking"
+          @click="toggleLike"
+        >
+          <Heart
+            :size="16"
+            :stroke-width="2"
+            :fill="post.likedByMe ? 'currentColor' : 'none'"
+          />
+          <span>{{ post.likes }} 赞</span>
+        </button>
+        <span v-else class="post__like post__like--static">{{ post.likes }} 赞</span>
+      </div>
+
       <!-- 作者本人可见的待审 / 已处置状态，避免内容静默消失 -->
       <div v-if="post.status !== 'PUBLISHED'" class="post__review" :class="`post__review--${reviewState.tone}`">
         <span class="post__review-badge">{{ reviewState.label }}</span>
@@ -115,12 +137,19 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft, MessageCircle } from 'lucide-vue-next'
+import { ArrowLeft, Heart, MessageCircle } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageTitle from '@/components/common/PageTitle.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
-import { createComment, describeCommunityError, describeReviewState, getPostDetail } from '@/api/community'
+import {
+  createComment,
+  describeCommunityError,
+  describeReviewState,
+  getPostDetail,
+  likePost,
+  unlikePost,
+} from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 
@@ -146,7 +175,33 @@ function replyState(reply) {
 
 const replyDraft = ref('')
 const sending = ref(false)
+const liking = ref(false)
 const { requireAuth } = useAuthGuard()
+
+/** 点赞 / 取消点赞：乐观更新 + 用接口返回值校准，失败回滚 */
+async function toggleLike() {
+  const current = post.value
+  if (!current || current.status !== 'PUBLISHED' || liking.value) return
+  if (!requireAuth()) return
+
+  const nextLiked = !current.likedByMe
+  const previousLikes = current.likes
+  liking.value = true
+  current.likedByMe = nextLiked
+  current.likes = Math.max(0, previousLikes + (nextLiked ? 1 : -1))
+
+  try {
+    const result = nextLiked ? await likePost(current.id) : await unlikePost(current.id)
+    current.likedByMe = result.liked
+    current.likes = result.likes
+  } catch (err) {
+    current.likedByMe = !nextLiked
+    current.likes = previousLikes
+    ElMessage.error(describeCommunityError(err, '点赞'))
+  } finally {
+    liking.value = false
+  }
+}
 
 async function handleReply() {
   if (!requireAuth()) return
@@ -214,6 +269,57 @@ onMounted(() => load(postId.value))
   font-size: 12px;
   color: var(--color-accent);
   background-color: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+
+.post__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.post__like {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-label-secondary);
+  background-color: var(--color-surface);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.post__like:hover {
+  color: var(--color-danger);
+  border-color: currentColor;
+}
+
+.post__like.is-liked {
+  color: var(--color-danger);
+  border-color: currentColor;
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.post__like:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.post__like--static {
+  cursor: default;
+}
+
+.post__like:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .post__review {

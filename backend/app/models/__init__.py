@@ -9,6 +9,7 @@ from app.models.agent import (
     AgentKnowledgeEntry,
     CommunityComment,
     CommunityPost,
+    CommunityPostLike,
     ModerationRecord,
 )
 from app.models.ai_config import AI_CONFIG_STATUSES, AI_PROVIDERS, UserAIConfig
@@ -98,6 +99,7 @@ __all__ = [
     "Company",
     "CommunityComment",
     "CommunityPost",
+    "CommunityPostLike",
     "Conversation",
     "ConversationReadState",
     "DataSnapshot",

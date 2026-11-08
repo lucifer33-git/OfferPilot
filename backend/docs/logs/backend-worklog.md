@@ -231,3 +231,37 @@
 - **验证**：`pytest backend` 全量通过；`ruff check backend/app backend/tests` All checks passed。
 - **PDF 导出错误码核对**：`50002` = 409「报告正在生成中，暂不能导出 PDF」；`50003` = 503「报告生成失败 / 尚未成功生成 / 缺 LaTeX 编译器」；`50001` = 404 报告不存在。前端映射与实现一致。
 - **边界**：未改 `frontend/`；未 push。
+
+## 2026-11-08 — 全项目本地环境配置（人类指令）
+
+- **产出者**：环境配置会话（DeepSeek Harness）
+- **指令来源**：用户要求「浏览工作区中的整个项目，完成环境配置」；Node 26 兼容问题的处置方式由用户选择「安装 Node 24 LTS 专用于本项目」。
+- **产出内容**：
+  - 后端：`backend/.venv`（Python 3.13.9）+ `requirements.txt` 全量安装（fastapi 0.162.0 / sqlalchemy 2.1.6 / alembic 1.20.1 / langchain 1.4.7 / pytest 9.2.0 等）。
+  - 配置：`backend/.env`（`APP_ENV=local`、SQLite、本机随机 48 字符 `JWT_SECRET`、随机 Fernet `AI_CONFIG_ENCRYPTION_KEY`、CORS 白名单、邀请码、`LATEX_ENGINE` 指向本机 TinyTeX）；`frontend/.env.local`（`VITE_USE_MOCK=false`、代理 `127.0.0.1:8000`）。两者均被 `.gitignore` 忽略。
+  - 运行时：Node 24.22.2 LTS 便携版落 `D:\Offer-Pilot\.tools\node24`，专用于本项目、不改系统 PATH。原因：Node 26 内置不可用的全局 `localStorage` 遮蔽 jsdom 注入，导致 40 项前端单测失败。
+  - 数据：`backend/app.db` 迁移 `0001 → 0023`；导入岗位 1252（含 1 条 OFFLINE）、市场聚合 88 行、学习资源 28 篇、技术前沿 30 条、岗位技能映射 9 条；`seed_demo_data.py` 演示账号与验证码。
+  - 文档：新增 `docs/develop/本地环境配置-2026-11-08.md`（版本矩阵、复现步骤、启动命令、实测结论、踩坑记录、边界与安全提醒）。
+- **验证**：
+  1. `pytest -q` → **364 passed**；`ruff check .` → All checks passed。
+  2. 前端（Node 24）`vitest run` → **98 passed / 14 files**；`npm run build` 通过；`oxlint .` 0 warnings。
+  3. 真实链路自检：学号注册 `201`（quota 20）→ 登录 `200` → 模板 4 套 → 创建任务 `202` → `SUCCEEDED` → PDF **52,845 字节**；`seed_demo_resume.py` 输出 `profile_completeness=100，education=2，project=2，skills=8`。
+  4. Vite 代理 `http://localhost:5173/api/v1/healthz` → 200（`database.ok` / `storage.ok` / `env=local`）。
+- **边界**：未改任何业务代码与依赖清单；未配置 MySQL、短信、COS、真实模型密钥（均需外部资源）；未执行 git 提交与 push。
+
+## 2026-11-08 — 社区帖子点赞（人类指令）
+
+- **产出者**：环境配置 / 社区功能会话（DeepSeek Harness）
+- **指令来源**：用户指出「交流社区显示点赞数但没有点赞功能」，要求补实并每实现一个功能推送到 Gitee `Ver.Wang`。
+- **产出内容**：
+  - 迁移 `0024_community_post_likes`：新增 `community_post_likes`，`(post_id, user_id)` 唯一约束兜底并发重复点赞，`(user_id, created_at)` 索引支撑「我点过赞」查询；不动既有帖子表。
+  - 接口：`PUT /api/v1/community/posts/{id}/like` 与 `DELETE .../like`，均为幂等；仅 `PUBLISHED` 帖子可点赞，待审 / 已下架返回 `80006`；列表与详情按当前 Bearer 返回 `likedByMe`。
+  - 服务层：点赞先写关系行、插入成功才 `like_count + 1`；取消按删除影响行数决定是否 `-1`，不会重复计数或减成负数；返回以数据库为准的 `{postId, liked, likes}`。
+  - 前端：帖子列表与详情新增点赞按钮（乐观更新、失败回滚、未登录走 `requireAuth` 登录提示、键盘可达），接口适配层归一化 `likedByMe`，mock 数据源同口径支持 `PUT/DELETE /like`。
+  - 契约：`docs/api/31-community.md` 新增第 6 章「点赞 / 取消点赞」，`likes` 字段改为真实计数并新增 `likedByMe`，从「未实现」边界中移除点赞。
+  - 测试：`tests/test_community_likes.py`（5 例：幂等、双人独立、待审不可赞、404、未登录 401）；`src/__tests__/communityLikes.spec.js`（7 例：适配层 + mock 行为）。
+- **验证**：
+  1. 后端 `pytest -q` → **369 passed**（原 364 + 5）；`ruff check .` All checks passed。
+  2. 前端（Node 24）`vitest run` → **105 passed / 15 files**（原 98 + 7）；`oxlint .` 0 告警；`npm run build` 通过。
+  3. 真实接口冒烟：登录 → 发帖 `201` → 点赞 `200 {liked:true,likes:1}` → 重复点赞仍 `1` → 详情 / 列表 `likedByMe=true` → 取消 `likes:0` → 重复取消仍 `0`，结果 **PASS**。
+- **边界**：未做评论点赞、点赞人列表、点赞频次限流（与社区现状保持一致）；未改动内容审核链路。

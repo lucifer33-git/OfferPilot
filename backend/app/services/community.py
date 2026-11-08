@@ -15,11 +15,18 @@ from __future__ import annotations
 import re
 import uuid
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
-from app.models import CommunityComment, CommunityPost, StudentProfile, User
+from app.models import (
+    CommunityComment,
+    CommunityPost,
+    CommunityPostLike,
+    StudentProfile,
+    User,
+)
 from app.services import moderation as moderation_service
 from app.services.moderation import latest_reviews, review_payload
 from app.utils.context import iso_now
@@ -75,6 +82,7 @@ def _post_payload(
     include_body: bool = False,
     replies: list[dict] | None = None,
     review: dict | None = None,
+    liked_by_me: bool = False,
 ) -> dict:
     payload = {
         "id": post.id,
@@ -84,6 +92,7 @@ def _post_payload(
         "createdAt": _display_time(post.created_at),
         "repliesCount": post.reply_count,
         "likes": post.like_count,
+        "likedByMe": liked_by_me,
         "summary": _summary(post.body),
         "status": post.status,
         "review": review,
@@ -93,6 +102,24 @@ def _post_payload(
     if replies is not None:
         payload["replies"] = replies
     return payload
+
+
+async def _liked_post_ids(
+    db: AsyncSession, user_id: str | None, post_ids: list[str]
+) -> set[str]:
+    """当前用户在这批帖子里点过赞的 ID 集合；未登录或空列表时为空。
+
+    一次 `IN` 查询覆盖整页，避免逐条判断产生 N+1。
+    """
+    if not user_id or not post_ids:
+        return set()
+    rows = await db.scalars(
+        select(CommunityPostLike.post_id).where(
+            CommunityPostLike.user_id == user_id,
+            CommunityPostLike.post_id.in_(post_ids),
+        )
+    )
+    return set(rows.all())
 
 
 async def list_posts(
@@ -128,6 +155,7 @@ async def list_posts(
         )
     ).all()
     authors = await _author_map(db, {item.user_id for item in posts})
+    liked_ids = await _liked_post_ids(db, viewer_id, [item.id for item in posts])
     reviews = await latest_reviews(
         db, content_type="POST", content_ids=[item.id for item in posts]
     )
@@ -136,6 +164,7 @@ async def list_posts(
             item,
             authors.get(item.user_id, _author_payload(None, None)),
             review=review_payload(reviews.get(item.id)),
+            liked_by_me=item.id in liked_ids,
         )
         for item in posts
     ]
@@ -209,12 +238,23 @@ async def get_post_detail(
     post_reviews = await latest_reviews(
         db, content_type="POST", content_ids=[post.id]
     )
+    liked_by_me = False
+    if viewer_id:
+        liked_by_me = (
+            await db.scalar(
+                select(CommunityPostLike.id).where(
+                    CommunityPostLike.post_id == post.id,
+                    CommunityPostLike.user_id == viewer_id,
+                )
+            )
+        ) is not None
     return _post_payload(
         post,
         authors.get(post.user_id, _author_payload(None, None)),
         include_body=True,
         replies=replies,
         review=review_payload(post_reviews.get(post.id)),
+        liked_by_me=liked_by_me,
     )
 
 
@@ -301,6 +341,83 @@ async def create_comment(db: AsyncSession, user: User, post_id: str, payload) ->
     }
 
 
+async def _like_payload(db: AsyncSession, post_id: str, user_id: str) -> dict:
+    """点赞后的权威状态：以数据库为准，避免返回内存中的旧计数。"""
+    likes = await db.scalar(
+        select(CommunityPost.like_count).where(CommunityPost.id == post_id)
+    )
+    if likes is None:
+        raise ApiError(80001)
+    liked = (
+        await db.scalar(
+            select(CommunityPostLike.id).where(
+                CommunityPostLike.post_id == post_id,
+                CommunityPostLike.user_id == user_id,
+            )
+        )
+    ) is not None
+    return {"postId": post_id, "liked": liked, "likes": int(likes)}
+
+
+async def set_post_like(
+    db: AsyncSession, user: User, post_id: str, *, liked: bool
+) -> dict:
+    """点赞 / 取消点赞：幂等，重复调用不重复计数。
+
+    - 仅 `PUBLISHED` 帖子可点赞；待审 / 已下架的帖子返回 `80006`；
+    - 点赞先写关系行，唯一约束 `(post_id, user_id)` 兜底并发重复；只有真正
+      插入成功才 `like_count + 1`，因此并发重复点赞不会把计数加多；
+    - 取消点赞按删除影响行数决定是否 `like_count - 1`，重复取消不会减成负数；
+    - 返回以数据库为准的 `{postId, liked, likes}`。
+    """
+    post = await db.scalar(select(CommunityPost).where(CommunityPost.id == post_id))
+    if post is None:
+        raise ApiError(80001)
+    if post.status != STATUS_PUBLISHED:
+        raise ApiError(80006, "帖子当前不可点赞")
+
+    if liked:
+        exists = await db.scalar(
+            select(CommunityPostLike.id).where(
+                CommunityPostLike.post_id == post.id,
+                CommunityPostLike.user_id == user.id,
+            )
+        )
+        if exists is None:
+            db.add(CommunityPostLike(post_id=post.id, user_id=user.id))
+            try:
+                await db.flush()
+            except IntegrityError:
+                # 并发重复点赞：唯一约束拦住第二条插入，回滚后按「已点赞」返回
+                await db.rollback()
+                return await _like_payload(db, post_id, user.id)
+            await db.execute(
+                update(CommunityPost)
+                .where(CommunityPost.id == post.id)
+                .values(like_count=CommunityPost.like_count + 1)
+            )
+        await db.commit()
+    else:
+        result = await db.execute(
+            delete(CommunityPostLike).where(
+                CommunityPostLike.post_id == post.id,
+                CommunityPostLike.user_id == user.id,
+            )
+        )
+        if (result.rowcount or 0) > 0:
+            await db.execute(
+                update(CommunityPost)
+                .where(
+                    CommunityPost.id == post.id,
+                    CommunityPost.like_count > 0,
+                )
+                .values(like_count=CommunityPost.like_count - 1)
+            )
+        await db.commit()
+
+    return await _like_payload(db, post_id, user.id)
+
+
 __all__ = [
     "STATUS_PENDING",
     "STATUS_PUBLISHED",
@@ -309,4 +426,5 @@ __all__ = [
     "create_post",
     "get_post_detail",
     "list_posts",
+    "set_post_like",
 ]

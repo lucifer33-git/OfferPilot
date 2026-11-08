@@ -49,6 +49,32 @@ export async function createComment(postId, body) {
   }
 }
 
+/**
+ * 点赞 / 取消点赞（幂等）
+ * -------------------------------------------------
+ * 后端 `PUT|DELETE /community/posts/{id}/like` 返回权威状态 `{ postId, liked, likes }`，
+ * 页面先乐观更新，再用返回值校准，避免并发点赞时本地计数与服务器不一致。
+ */
+export async function likePost(postId) {
+  return normalizeLike(
+    await request(`/community/posts/${postId}/like`, { method: 'PUT' }),
+  )
+}
+
+export async function unlikePost(postId) {
+  return normalizeLike(
+    await request(`/community/posts/${postId}/like`, { method: 'DELETE' }),
+  )
+}
+
+function normalizeLike(data) {
+  return {
+    postId: data?.postId || '',
+    liked: data?.liked === true,
+    likes: Number.isFinite(data?.likes) ? data.likes : 0,
+  }
+}
+
 function normalizeAuthor(author) {
   return {
     name: author?.name || '匿名用户',
@@ -67,6 +93,7 @@ function normalizePost(post, withBody = false) {
     createdAt: post.createdAt || '',
     repliesCount: post.repliesCount ?? 0,
     likes: post.likes ?? 0,
+    likedByMe: post.likedByMe === true,
     summary: post.summary || '',
     status: post.status || 'PUBLISHED',
     review: normalizeReview(post.review),
@@ -137,12 +164,12 @@ export function describeReviewState(item) {
 }
 
 /** 审核/社区错误码 → 用户可理解文案；block 直接展示后端给出的可读原因 */
-export function describeCommunityError(error) {
+export function describeCommunityError(error, action = '评论') {
   if (error?.code === 80003) {
     return error.message || '内容未通过审核，请修改后重新提交'
   }
   if (error?.code === 80001) return '帖子不存在或已被删除'
-  if (error?.code === 80006) return '帖子当前不可评论'
+  if (error?.code === 80006) return `帖子当前不可${action}`
   if (error?.code === 10001) return error.message || '标题或正文不符合长度要求'
   if (error?.code === 20001) return '请先登录后再操作'
   return error?.message || '操作失败，请稍后重试'

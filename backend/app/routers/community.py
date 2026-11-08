@@ -1,8 +1,9 @@
-"""交流社区接口：帖子列表 / 详情 / 发帖 / 评论。
+"""交流社区接口：帖子列表 / 详情 / 发帖 / 评论 / 点赞。
 
 写入前经过隐式内容审核（`app/services/moderation.py`）：
 - allow 直接发布；flag 写入但置为 PENDING；block 返回 80003 且不落库。
 列表与详情只返回 PUBLISHED 内容，字段按前端现有契约使用 camelCase。
+点赞 / 取消点赞均为幂等操作，不触发内容审核。
 """
 
 from __future__ import annotations
@@ -73,3 +74,27 @@ async def create_comment(
 ):
     data = await community_service.create_comment(db, current_user, post_id, payload)
     return success(data, message="created", status_code=201)
+
+
+@router.put("/posts/{post_id}/like", summary="点赞帖子（幂等）")
+async def like_post(
+    post_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """重复点赞返回当前状态，不重复计数；待审 / 已下架帖子不可点赞。"""
+    return success(
+        await community_service.set_post_like(db, current_user, post_id, liked=True)
+    )
+
+
+@router.delete("/posts/{post_id}/like", summary="取消点赞（幂等）")
+async def unlike_post(
+    post_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """重复取消返回当前状态，计数不会减成负数。"""
+    return success(
+        await community_service.set_post_like(db, current_user, post_id, liked=False)
+    )

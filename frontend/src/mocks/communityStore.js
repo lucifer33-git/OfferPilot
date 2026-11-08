@@ -240,6 +240,39 @@ function createCommentRoute(postId, body) {
 }
 
 /**
+ * 点赞 / 取消点赞（mock 单用户视角）：与后端一致地幂等，
+ * 仅 PUBLISHED 帖子可点赞，返回 { postId, liked, likes }。
+ */
+function toggleLikeRoute(postId, liked) {
+  const post = [...posts, ...pendingPosts, ...removedPosts].find(
+    (item) => item.id === postId,
+  )
+  if (!post) {
+    return { code: 80001, message: '帖子不存在或已删除', data: null, status: 404 }
+  }
+  if ((post.status || 'PUBLISHED') !== 'PUBLISHED') {
+    return { code: 80006, message: '帖子当前不可点赞', data: null, status: 403 }
+  }
+
+  const current = post.likedByMe === true
+  if (liked && !current) {
+    post.likedByMe = true
+    post.likes = (post.likes || 0) + 1
+  } else if (!liked && current) {
+    post.likedByMe = false
+    post.likes = Math.max(0, (post.likes || 0) - 1)
+  } else {
+    post.likedByMe = liked
+  }
+
+  return {
+    code: 0,
+    message: 'ok',
+    data: { postId, liked: post.likedByMe === true, likes: post.likes || 0 },
+  }
+}
+
+/**
  * 处理 `/api/v1/community/**`；未命中返回 null 交给其它 mock 路由。
  */
 export function handleCommunityStoreRoute(path, method, body, url, empty = false) {
@@ -260,12 +293,18 @@ export function handleCommunityStoreRoute(path, method, body, url, empty = false
     return createPostRoute(body)
   }
 
-  const match = /^\/api\/v1\/community\/posts\/([^/]+)(\/comments)?$/.exec(path)
+  const match = /^\/api\/v1\/community\/posts\/([^/]+)(\/comments|\/like)?$/.exec(path)
   if (!match) return null
 
   const id = match[1]
   if (method === 'POST' && match[2] === '/comments') {
     return createCommentRoute(id, body)
+  }
+
+  if (match[2] === '/like') {
+    if (method === 'PUT') return toggleLikeRoute(id, true)
+    if (method === 'DELETE') return toggleLikeRoute(id, false)
+    return null
   }
 
   if (method === 'GET') {

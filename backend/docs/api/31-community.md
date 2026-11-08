@@ -1,6 +1,6 @@
 # 31 · 交流社区与隐式内容审核
 
-> 状态：**已实现（2026-11-06）** · 代码：`app/routers/community.py`、`app/services/community.py`、`app/services/moderation.py`
+> 状态：**已实现（2026-11-06；点赞 2026-11-08 补齐）** · 代码：`app/routers/community.py`、`app/services/community.py`、`app/services/moderation.py`
 > 适用范围：用户端 `/api/v1/community/**`
 
 ## 1 与通用约定的已知例外
@@ -70,7 +70,8 @@
 | `tags` | string[] | 最多 5 个 |
 | `createdAt` | string | CST 展示时间 |
 | `repliesCount` | int | 已发布评论数；本人待审 / 已处置评论不计入 |
-| `likes` | int | 当前恒为 `0`（点赞未实现） |
+| `likes` | int | 该帖累计点赞数（冗余在 `community_posts.like_count`） |
+| `likedByMe` | boolean | 当前 Bearer 用户是否已点赞；未登录恒为 `false` |
 | `summary` | string | 正文压缩空白后截断 80 字 |
 | `status` | string | `PUBLISHED` / `PENDING` / `REMOVED`；本人 `PENDING` / `REMOVED` 可见，其余待审内容不可见 |
 | `review` | object \| null | 最近一次人工处置 `{action, reason, reviewed_at}` |
@@ -184,9 +185,44 @@
 只有 `PUBLISHED` 评论会累加 `repliesCount` 并对所有读者展示；
 评论作者本人额外能在详情 `replies` 中看到自己 `PENDING` / `REMOVED` 的评论及 `review`。
 
-## 6 隐式审核
+## 6 点赞 / 取消点赞
 
-### 6.1 三类结论
+`PUT /api/v1/community/posts/{post_id}/like`（点赞）、`DELETE /api/v1/community/posts/{post_id}/like`（取消）
+
+鉴权：必须 Bearer。两个接口都是**幂等**的：重复点赞不会重复计数，重复取消不会把计数减成负数；
+并发重复点赞由 `(post_id, user_id)` 唯一约束兜底，只有真正插入成功的那次才 `like_count + 1`。
+
+前置状态：
+
+- 帖子不存在 / 对当前用户不可见 → `404 / 80001`；
+- 帖子非 `PUBLISHED` → `403 / 80006`（待审 / 已下架的帖子不可点赞）。
+
+响应：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": { "postId": "…", "liked": true, "likes": 12 }
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `postId` | string | 帖子 ID |
+| `liked` | boolean | 当前用户是否已点赞（以数据库为准） |
+| `likes` | int | 该帖当前点赞总数 |
+
+实现口径：
+
+- 关系表 `community_post_likes`（迁移 `0024`），`(post_id, user_id)` 唯一，删除帖子/用户级联清理；
+- 点赞总数冗余在 `community_posts.like_count`，写入方在事务内 `+1 / -1`，取消时用删除影响行数防止重复扣减；
+- 列表与详情按当前 Bearer 返回 `likedByMe`，一次 `IN` 查询覆盖整页，不做逐条查询；
+- 点赞不触发内容审核（它不产生可展示文本，不进入审核链路）。
+
+## 7 隐式审核
+
+### 7.1 三类结论
 
 | decision | 业务处理 | HTTP |
 |---|---|---|
@@ -194,7 +230,7 @@
 | `flag` | 写入但置为待审核，`status=PENDING`，仅作者本人列表/详情可见；等待管理员人工复核 | `201` |
 | `block` | 拒绝写入，返回 `422 / 80003`；内容不落库 | `422` |
 
-### 6.2 审核链路
+### 7.2 审核链路
 
 1. **平台不提供审核算力，模型层不参与放行决策**：默认只跑本地规则；
 2. **规则审核先行**（始终执行）：关键词、长度、链接数量、手机号 / 邮箱 / 身份证 / 疑似学号；
@@ -202,7 +238,7 @@
 4. **降级**：模型未配置、超时、上游失败、输出格式不合法时，一律采用规则结论，**不会阻断正常发帖**；
 5. **隐私硬底线**：即使模型放行，规则命中手机号 / 邮箱 / 身份证 / 疑似学号时，至少升级为 `flag`（`source=hybrid`）。
 
-### 6.3 常见原因码
+### 7.3 常见原因码
 
 | reason_code | 来源 | 含义 |
 |---|---|---|
@@ -217,7 +253,7 @@
 | `AD` | 规则 | 疑似广告或引流（加微信、扫码、付费内推等） |
 | 模型返回码 | 模型 | 由模型给出并转大写，最多 32 字符 |
 
-### 6.4 `moderation` 字段
+### 7.4 `moderation` 字段
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -230,7 +266,7 @@
 | `error_kind` | string \| null | 模型降级原因，如 `output_validation_failed` / `llm_timeout` / `llm_error` |
 | `audit_content_id` | string | 审核留痕对应的内容 ID；`block` 时也可用它申诉 |
 
-## 7 审核留痕
+## 8 审核留痕
 
 每次审核写入 `moderation_records`（与业务内容同库）：
 
@@ -247,23 +283,22 @@
 
 留痕在业务写入前独立提交，因此 `block` 的内容即使没有落库，也有可追溯记录，便于申诉与统计。
 
-## 8 错误码
+## 9 错误码
 
 | HTTP | code | 场景 |
 |---|---|---|
 | `422` | `10001` | 字段校验失败（标题/正文长度、标签数量、未知字段） |
-| `401` | `20001` | 未登录发帖 / 评论 |
+| `401` | `20001` | 未登录发帖 / 评论 / 点赞 |
 | `403` | `20006` | 账号被禁用 |
 | `404` | `80001` | 帖子不存在或已删除 |
 | `422` | `80003` | 内容审核未通过（`decision=block`） |
-| `403` | `80006` | 帖子非 `PUBLISHED`，当前不可评论 |
+| `403` | `80006` | 帖子非 `PUBLISHED`，当前不可评论 / 点赞 |
 
-## 9 当前未实现（边界）
+## 10 当前未实现（边界）
 
 以下接口在 `01-user-api.md` 中仍是草案，本模块**未实现**：
 
 - 编辑 / 删除帖子、删除评论；
-- 点赞 / 取消点赞（`likes` 恒为 `0`）；
 - 举报帖子。
 
 管理端人工复核入口**已实现**，见

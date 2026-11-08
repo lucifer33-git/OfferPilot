@@ -61,7 +61,24 @@
               </span>
               <span class="post-list__stats">
                 <span>{{ post.repliesCount }} 回复</span>
-                <span>{{ post.likes }} 赞</span>
+                <button
+                  v-if="post.status === 'PUBLISHED'"
+                  type="button"
+                  class="post-list__like"
+                  :class="{ 'is-liked': post.likedByMe }"
+                  :aria-pressed="post.likedByMe"
+                  :aria-label="post.likedByMe ? '取消点赞' : '点赞'"
+                  :disabled="likingId === post.id"
+                  @click.prevent.stop="toggleLike(post)"
+                >
+                  <Heart
+                    :size="14"
+                    :stroke-width="2"
+                    :fill="post.likedByMe ? 'currentColor' : 'none'"
+                  />
+                  <span>{{ post.likes }}</span>
+                </button>
+                <span v-else>{{ post.likes }} 赞</span>
               </span>
             </div>
           </component>
@@ -95,19 +112,55 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { MessagesSquare } from 'lucide-vue-next'
+import { Heart, MessagesSquare } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
-import { describeReviewState, listPosts } from '@/api/community'
+import {
+  describeCommunityError,
+  describeReviewState,
+  likePost,
+  listPosts,
+  unlikePost,
+} from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { useAuthGuard } from '@/composables/useAuthGuard'
 
 const PAGE_SIZE = 5
 const page = ref(1)
+const likingId = ref('')
+const { requireAuth } = useAuthGuard()
 
 const { data, loading, error, load } = useAsyncData(listPosts, null)
 const posts = computed(() => data.value?.list || [])
 const total = computed(() => data.value?.total || 0)
 const allPosts = computed(() => posts.value)
+
+/**
+ * 点赞 / 取消点赞：先乐观更新，再用接口返回值校准；
+ * 失败回滚到点击前的状态，并提示可读原因。
+ */
+async function toggleLike(post) {
+  if (post.status !== 'PUBLISHED' || likingId.value === post.id) return
+  if (!requireAuth()) return
+
+  const nextLiked = !post.likedByMe
+  const previousLikes = post.likes
+  likingId.value = post.id
+  post.likedByMe = nextLiked
+  post.likes = Math.max(0, previousLikes + (nextLiked ? 1 : -1))
+
+  try {
+    const result = nextLiked ? await likePost(post.id) : await unlikePost(post.id)
+    post.likedByMe = result.liked
+    post.likes = result.likes
+  } catch (err) {
+    post.likedByMe = !nextLiked
+    post.likes = previousLikes
+    ElMessage.error(describeCommunityError(err, '点赞'))
+  } finally {
+    likingId.value = ''
+  }
+}
 
 /** 作者可见的状态：PENDING=审核中，REMOVED 再按 review.action 区分驳回/隐藏 */
 function statusLabel(post) {
@@ -274,10 +327,48 @@ defineExpose({ refresh: loadPage })
 
 .post-list__stats {
   display: inline-flex;
+  align-items: center;
   gap: var(--space-3);
   margin-left: auto;
   font-size: 12px;
   color: var(--color-label-tertiary);
+}
+
+.post-list__like {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-label-tertiary);
+  background-color: transparent;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.post-list__like:hover {
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.post-list__like.is-liked {
+  color: var(--color-danger);
+}
+
+.post-list__like:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.post-list__like:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .post-list__pagination {
