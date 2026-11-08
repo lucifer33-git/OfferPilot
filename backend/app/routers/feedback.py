@@ -10,6 +10,7 @@ from app.core.errors import ApiError, success
 from app.core.rate_limit import feedback_ip_limiter, feedback_user_limiter
 from app.db.session import get_db
 from app.dependencies.auth import (
+    get_current_user,
     get_current_user_optional,
     require_admin,
 )
@@ -71,6 +72,25 @@ async def submit_feedback(
             window_seconds=3600,
         )
     return success(await feedback_service.create_feedback(db, payload=payload, user=user))
+
+
+@router.get("/mine", summary="我的反馈列表（登录用户）")
+async def list_my_feedback(
+    status: FeedbackStatus | None = Query(None),
+    page: int = Query(1, ge=1, le=100000),
+    page_size: int = Query(20, ge=1, le=50),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return success(
+        await feedback_service.list_my_feedback(
+            db,
+            user=user,
+            status=status,
+            page=page,
+            page_size=page_size,
+        )
+    )
 
 
 @admin_router.get("", summary="反馈列表（按学校隔离，状态筛选 + 分页）")

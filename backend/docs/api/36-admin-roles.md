@@ -86,7 +86,27 @@ PUT /api/v1/admin/admins/{student_id}
 | `role` | string | 是 | `SCHOOL_ADMIN` / `SUPER_ADMIN` |
 | `school_code` | string | 条件 | `SCHOOL_ADMIN` 必填；`SUPER_ADMIN` 可选 |
 
-- **成功 `200`**：返回该用户的管理端摘要（结构同列表项），`role`/`school_code` 为新值。
+- **成功 `200`**：`data` 为**裸管理员对象**（不是 `{user: ...}` 包装），字段与列表项一致，
+  `role`/`school_code` 为新值。前端按 `data.role` / `data.school_code` 直接读取，不要再兼容包装结构。
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": "0193...",
+    "student_id": "20****91",
+    "nickname": "同学_1191",
+    "role": "SCHOOL_ADMIN",
+    "school_code": "BUPT",
+    "status": "ACTIVE",
+    "created_at": "2026-11-01T17:30:00+08:00"
+  },
+  "request_id": "...",
+  "server_time": "..."
+}
+```
+
 - **幂等**：目标角色与学校均未变化时不写审计、直接返回当前值。
 
 ## 5 撤销
@@ -96,7 +116,27 @@ DELETE /api/v1/admin/admins/{student_id}
 ```
 
 - **鉴权**：Bearer，仅 `SUPER_ADMIN`
-- **成功 `200`**：`message="revoked"`，`data.role` 为 `USER`；**账号本身保留**。
+- **成功 `200`**：`message="revoked"`；`data` 为**裸管理员对象**（不是 `{user: ...}` 包装），
+  `data.role` 为 `USER`；**账号本身保留**，索引与登录不受影响。
+
+```json
+{
+  "code": 0,
+  "message": "revoked",
+  "data": {
+    "id": "0193...",
+    "student_id": "20****91",
+    "nickname": "同学_1191",
+    "role": "USER",
+    "school_code": "BUPT",
+    "status": "ACTIVE",
+    "created_at": "2026-11-01T17:30:00+08:00"
+  },
+  "request_id": "...",
+  "server_time": "..."
+}
+```
+
 - 已是 `USER` 时幂等返回。
 
 ## 6 硬约束

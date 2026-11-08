@@ -49,6 +49,100 @@ async def test_guest_and_logged_user_can_submit(client, session_factory, user_fa
     assert sorted(row.user_id is None for row in rows) == [False, True]
 
 
+async def test_my_feedback_requires_login(client):
+    response = await client.get(f"{API}/feedback/mine")
+    assert response.status_code == 401
+    assert response.json()["code"] == 20001
+
+
+async def test_my_feedback_only_returns_own_records(client, user_factory):
+    alice = await user_factory(phone="13900000430")
+    bob = await user_factory(phone="13900000431")
+
+    await client.post(
+        f"{API}/feedback",
+        json={"type": "OTHER", "content": "用户甲的反馈内容"},
+        headers=alice["headers"],
+    )
+    await client.post(
+        f"{API}/feedback",
+        json={"type": "OTHER", "content": "用户乙的反馈内容"},
+        headers=bob["headers"],
+    )
+    # 游客反馈不属于任何账号，不能出现在登录用户的「我的反馈」中
+    await client.post(
+        f"{API}/feedback",
+        json={"type": "OTHER", "content": "游客提交的反馈内容"},
+    )
+
+    alice_list = await client.get(f"{API}/feedback/mine", headers=alice["headers"])
+    assert alice_list.status_code == 200, alice_list.text
+    data = alice_list.json()["data"]
+    assert data["total"] == 1
+    assert all(item["user_id"] == alice["id"] for item in data["items"])
+    assert [item["content"] for item in data["items"]] == ["用户甲的反馈内容"]
+
+    bob_list = await client.get(f"{API}/feedback/mine", headers=bob["headers"])
+    bob_data = bob_list.json()["data"]
+    assert bob_data["total"] == 1
+    assert [item["content"] for item in bob_data["items"]] == ["用户乙的反馈内容"]
+
+
+async def test_my_feedback_pagination_and_status_filter(
+    client, session_factory, user_factory
+):
+    identity = await user_factory(phone="13900000432")
+    for index in range(3):
+        created = await client.post(
+            f"{API}/feedback",
+            json={"type": "OTHER", "content": f"分页测试反馈内容第 {index} 条"},
+            headers=identity["headers"],
+        )
+        assert created.status_code == 200, created.text
+
+    first = await client.get(
+        f"{API}/feedback/mine?page=1&page_size=2", headers=identity["headers"]
+    )
+    data = first.json()["data"]
+    assert data["total"] == 3
+    assert len(data["items"]) == 2
+    assert data["has_next"] is True
+
+    second = await client.get(
+        f"{API}/feedback/mine?page=2&page_size=2", headers=identity["headers"]
+    )
+    second_data = second.json()["data"]
+    assert len(second_data["items"]) == 1
+    assert second_data["has_next"] is False
+
+    beyond = await client.get(
+        f"{API}/feedback/mine?page=3&page_size=2", headers=identity["headers"]
+    )
+    beyond_data = beyond.json()["data"]
+    assert beyond_data["items"] == []
+    assert beyond_data["total"] == 3
+    assert beyond_data["has_next"] is False
+
+    # 把其中一条改为已解决，状态筛选只影响本人数据
+    async with session_factory() as session:
+        row = await session.scalar(
+            select(UserFeedback).where(UserFeedback.user_id == identity["id"])
+        )
+        row.status = "RESOLVED"
+        await session.commit()
+
+    filtered = await client.get(
+        f"{API}/feedback/mine?status=NEW", headers=identity["headers"]
+    )
+    assert filtered.json()["data"]["total"] == 2
+
+    for query in ("page=0", "page_size=51", "page_size=0"):
+        invalid = await client.get(
+            f"{API}/feedback/mine?{query}", headers=identity["headers"]
+        )
+        assert invalid.status_code == 422, query
+
+
 async def test_duplicate_contact_is_rejected(client, user_factory):
     identity = await user_factory(phone="13900000402")
     payload = {

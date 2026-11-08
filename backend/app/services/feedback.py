@@ -163,6 +163,47 @@ async def list_feedback(
     }
 
 
+async def list_my_feedback(
+    db: AsyncSession,
+    *,
+    user: User,
+    status: str | None,
+    page: int,
+    page_size: int,
+) -> dict[str, Any]:
+    """登录用户查看自己提交过的反馈（游客提交的记录不归属账号）。"""
+    conditions = [UserFeedback.user_id == user.id]
+    if status:
+        conditions.append(UserFeedback.status == status)
+
+    total = int(
+        (
+            await db.scalar(
+                select(func.count()).select_from(UserFeedback).where(*conditions)
+            )
+        )
+        or 0
+    )
+    rows = list(
+        (
+            await db.scalars(
+                select(UserFeedback)
+                .where(*conditions)
+                .order_by(UserFeedback.created_at.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        ).all()
+    )
+    return {
+        "items": [_payload(row) for row in rows],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "has_next": page * page_size < total,
+    }
+
+
 async def update_feedback_status(
     db: AsyncSession,
     *,
@@ -193,5 +234,6 @@ __all__ = [
     "TYPE_LABELS",
     "create_feedback",
     "list_feedback",
+    "list_my_feedback",
     "update_feedback_status",
 ]
