@@ -71,8 +71,8 @@ class Settings(BaseSettings):
     # 公测注册总开关：关闭后短信/学号通道一律拒绝，返回 30010
     registration_open: bool = True
     # 公测名额上限（累计注册账号数）；0 表示不限制，满额返回 30011
-    # 默认 1500 = 三所学校各 500；分学校名额见 school_seat_limits
-    beta_seat_limit: int = 1500
+    # 默认 2000 = 上财 1000 + 北邮 500 + 武汉理工 500；分学校名额见 school_seat_limits
+    beta_seat_limit: int = 2000
     # 学校维度：代码、名称、学号规则、分学校名额、邀请码前缀，全部走配置
     school_codes: str = "SUFE,BUPT,WHUT"
     # 未带学校前缀的邀请码（历史写法）归属学校
@@ -86,7 +86,7 @@ class Settings(BaseSettings):
         '"BUPT": "^20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$", '
         '"WHUT": "^10(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}$"}'
     )
-    school_seat_limits: str = '{"SUFE": 500, "BUPT": 500, "WHUT": 500}'
+    school_seat_limits: str = '{"SUFE": 1000, "BUPT": 500, "WHUT": 500}'
     # 邀请码前缀：以该前缀开头的邀请码归属对应学校（大小写不敏感）
     school_invite_prefixes: str = '{"SUFE": "sufe", "BUPT": "bupt", "WHUT": "whut"}'
     # 名额状态查询（公开只读）：按 IP 每分钟上限，只防高频刷，不与注册/登录限流共用

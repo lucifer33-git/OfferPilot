@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.models import User
 from tests.helpers import API, PASSWORD
 
@@ -20,9 +20,9 @@ def _setup_codes(monkeypatch):
     monkeypatch.setattr(settings, "beta_invite_codes", SCHOOL_CODES)
     monkeypatch.setattr(settings, "registration_mode", "both")
     monkeypatch.setattr(
-        settings, "school_seat_limits", '{"SUFE": 500, "BUPT": 500, "WHUT": 500}'
+        settings, "school_seat_limits", '{"SUFE": 1000, "BUPT": 500, "WHUT": 500}'
     )
-    monkeypatch.setattr(settings, "beta_seat_limit", 1500)
+    monkeypatch.setattr(settings, "beta_seat_limit", 2000)
 
 
 def _payload(student_id: str, invite_code: str) -> dict:
@@ -39,6 +39,29 @@ def _payload(student_id: str, invite_code: str) -> dict:
 async def _student_user(session_factory, user_id: str) -> User:
     async with session_factory() as session:
         return await session.scalar(select(User).where(User.id == user_id))
+
+
+def test_default_seat_limits_are_1000_500_500():
+    """海报口径：上财 1000 + 北邮 500 + 武汉理工 500，总计 2000。"""
+    assert Settings.model_fields["beta_seat_limit"].default == 2000
+    assert (
+        Settings.model_fields["school_seat_limits"].default
+        == '{"SUFE": 1000, "BUPT": 500, "WHUT": 500}'
+    )
+
+
+async def test_registration_status_reports_new_quota_boundary(client, monkeypatch):
+    _setup_codes(monkeypatch)
+    response = await client.get(f"{API}/auth/registration-status")
+    data = response.json()["data"]
+    assert data["seat_limit"] == 2000
+    schools = {item["school_code"]: item for item in data["schools"]}
+    assert schools["SUFE"]["seat_limit"] == 1000
+    assert schools["SUFE"]["seats_remaining"] == 1000
+    assert schools["BUPT"]["seat_limit"] == 500
+    assert schools["BUPT"]["seats_remaining"] == 500
+    assert schools["WHUT"]["seat_limit"] == 500
+    assert schools["WHUT"]["seats_remaining"] == 500
 
 
 async def test_three_schools_register_with_own_rules(client, session_factory, monkeypatch):

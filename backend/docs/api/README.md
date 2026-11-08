@@ -35,7 +35,7 @@
 | 社区读写 + 隐式审核 | 🟢 **已实现（2026-11-06）** | 帖子列表/详情、发帖、评论；写入前 `allow/flag/block` 审核并留痕，模型失败降级规则，见 `31-community.md` |
 | 学习资源库 + URL 参考导入 | 🟢 **已实现（2026-11-06，2026-11-07 更新）** | 自有 markdown 种子、公开列表/详情/推荐、管理员 CRUD/发布/归档/排序/批量导入与审计、URL 抓取清洗（**SCHOOL_ADMIN / SUPER_ADMIN**）、资料需求反馈（24h 去重 + 限流 + 管理员按岗位聚合）；`users.role` 权限，见 `32-learning.md` |
 | 团队招募申请 | 🟢 **已实现（2026-11-06）** | `team_applications` + 公开提交（IP 限流、重复提交、垃圾内容拦截）+ 管理员列表/状态流转；无公开查询，见 `34-team.md` |
-| 三校注册 + 分学校名额 | 🟢 **已实现（2026-11-08）** | 邀请码决定学校（SUFE/BUPT/WHUT），学号规则按校配置，三校各 500 / 总 1500；`registration-status` 返回分校剩余，见 `10-auth.md` §17–18 |
+| 三校注册 + 分学校名额 | 🟢 **已实现（2026-11-08）** | 邀请码决定学校（SUFE/BUPT/WHUT），学号规则按校配置，默认名额上财 1000、北邮 500、武汉理工 500，合计 2000；`registration-status` 返回分校剩余，见 `10-auth.md` §17–18 |
 | 三档角色 + 管理员管理 | 🟢 **已实现（2026-11-08）** | `USER / SCHOOL_ADMIN / SUPER_ADMIN`；仅超管可调管理员接口，最后超管保护 + 审计表；历史 `ADMIN` 迁移为 `SUPER_ADMIN`，见 `36-admin-roles.md` |
 | 用户反馈 | 🟢 **已实现（2026-11-08）** | `POST /feedback`（游客/登录均可，复用团队招募垃圾判定）+ 后台按学校隔离、状态流转，见 `37-feedback.md` |
 | 公测底座 | 🟢 **已实现（2026-11-06）** | 单 worker 拒绝、SQLite WAL/busy_timeout、健康检查（DB/存储/版本）、轮转日志、备份脚本、注册开关/名额/邀请码、公开名额状态查询 |
@@ -325,4 +325,4 @@
 | v0.3.8 | 2026-11-06 | 公测收口：单 worker 硬约束、健康检查扩存储、轮转日志、`scripts/backup_db.py`、注册开关/名额/邀请码（`30010–30012`）、社区待审帖作者可见、求职报告 PDF 导出；新增 `34-team.md` 与迁移 `0017_team_applications`（`11001/11002/11004`） |
 | v0.3.9 | 2026-11-07 | 模板标识统一：报告与学习规划顶层统一返回 `generated_by`（`model`/`template`）与 `is_placeholder`，保留 `generator` 追溯；`/learning/references` 收紧为 `SCHOOL_ADMIN / SUPER_ADMIN`；新增 `POST /learning/resource-requests`（24h 去重 + 限流）与 `GET /learning/admin/resource-requests`（按岗位聚合）；学习规划/岗位映射迁移 `0018`、资料需求迁移 `0019` |
 | v0.3.10 | 2026-11-07 | 新增 `33-ai-config.md`；`/ai/config` 修复 SSRF：`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、拒绝回环/私网/链路本地/保留/元数据地址、固定已校验 IP 防 DNS rebinding、关闭重定向与环境代理，统一 422/`60008`；新增 `AI_HTTP_ALLOWED_HOSTS` |
-| v0.3.11 | 2026-11-08 | 角色升级为 `USER/SCHOOL_ADMIN/SUPER_ADMIN`（历史 `ADMIN`→`SUPER_ADMIN`）；三校注册（邀请码定校、分学校名额 500×3、总 1500）；新增 `36-admin-roles.md`（管理员管理 + 审计 + 最后超管保护）与 `37-feedback.md`（反馈提交 + 后台学校隔离）；`/users/me`、登录/注册响应补 `school_code`；错误码补 `30013/30014`；迁移 `0020_school_roles_feedback` |
+| v0.3.11 | 2026-11-08 | 角色升级为 `USER/SCHOOL_ADMIN/SUPER_ADMIN`（历史 `ADMIN`→`SUPER_ADMIN`）；三校注册（邀请码定校、分学校名额默认 1000/500/500、总 2000）；新增 `36-admin-roles.md`（管理员管理 + 审计 + 最后超管保护）与 `37-feedback.md`（反馈提交 + 后台学校隔离）；`/users/me`、登录/注册响应补 `school_code`；错误码补 `30013/30014`；迁移 `0020_school_roles_feedback` |

@@ -475,12 +475,12 @@ POST /api/v1/auth/logout
 | 环境变量 | 默认 | 含义 |
 |---|---|---|
 | `REGISTRATION_OPEN` | `true` | 注册总开关；`false` 时验证码发送与注册一律 `403 / 30010` |
-| `BETA_SEAT_LIMIT` | `1500` | 累计注册总名额；`0` 表示不限，满额 `409 / 30011` |
+| `BETA_SEAT_LIMIT` | `2000` | 累计注册总名额（默认 2000 = 上财 1000 + 北邮 500 + 武汉理工 500）；`0` 表示不限，满额 `409 / 30011` |
 | `SCHOOL_CODES` | `SUFE,BUPT,WHUT` | 学校代码集合；注册必须能由邀请码归属到其中一所 |
 | `DEFAULT_SCHOOL_CODE` | `SUFE` | 无学校前缀的历史邀请码归属学校（与存量账号一致） |
 | `SCHOOL_NAMES` | JSON | 学校名称，如 `{"SUFE": "上海财经大学", ...}` |
 | `SCHOOL_STUDENT_ID_PATTERNS` | JSON | 分学校学号正则；SUFE/BUPT 为 4 位年份 + 6 位编号，WHUT 为 `10` + 两位年份 + 6 位编号 |
-| `SCHOOL_SEAT_LIMITS` | JSON | 分学校名额，默认三校各 `500`；单校满额 `409 / 30014` |
+| `SCHOOL_SEAT_LIMITS` | JSON | 分学校名额，默认 `{"SUFE": 1000, "BUPT": 500, "WHUT": 500}`；单校满额 `409 / 30014`，可单独覆盖某校 |
 | `SCHOOL_INVITE_PREFIXES` | JSON | 邀请码前缀，默认 `sufe / bupt / whut`（大小写不敏感） |
 | `BETA_INVITE_CODES` | 空 | 邀请码，逗号分隔、大小写不敏感；为空时一律 `403 / 30012`（fail-closed） |
 | `BETA_INVITE_CODES_DISABLED` | 空 | 临时停用的邀请码，逗号分隔；命中返回 `403 / 30013`，停用项保留在主配置中便于随时恢复 |
@@ -586,18 +586,18 @@ GET /api/v1/auth/registration-status
   "message": "ok",
   "data": {
     "registration_open": true,
-    "seat_limit": 1500,
+    "seat_limit": 2000,
     "registered_users": 12,
-    "seats_remaining": 1488,
+    "seats_remaining": 1988,
     "invite_code_required": true,
     "default_school_code": "SUFE",
     "schools": [
       {
         "school_code": "SUFE",
         "school_name": "上海财经大学",
-        "seat_limit": 500,
+        "seat_limit": 1000,
         "registered_users": 10,
-        "seats_remaining": 490,
+        "seats_remaining": 990,
         "invite_code_prefix": "sufe"
       },
       {
