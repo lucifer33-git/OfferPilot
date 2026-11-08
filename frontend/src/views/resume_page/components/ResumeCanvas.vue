@@ -74,7 +74,7 @@ defineProps({
 
 /** 缩放按钮可点击，能力未接入时只给提示，不改变实际比例 */
 function handleZoom(label) {
-  ElMessage.info(`${label}能力待接入`)
+  ElMessage.info(`${label}暂未开放`)
 }
 </script>
 

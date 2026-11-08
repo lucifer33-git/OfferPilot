@@ -98,11 +98,32 @@ export const routes = [
         meta: { title: '个人中心', requiresAuth: true },
       },
       {
-        // 管理员专用：入口按 users.role=ADMIN 显示，路由再做一次 fail-closed 校验
+        // 学校管理员及以上：入口按 role 显示，路由再按同一角色模型 fail-closed 校验
         path: 'admin/resources',
         name: 'admin-resources',
         component: () => import('@/views/admin_page/ResourceAdminView.vue'),
-        meta: { title: '资源管理', requiresAuth: true, requiresAdmin: true },
+        meta: { title: '资源管理', requiresAuth: true, requiresRole: 'SCHOOL_ADMIN' },
+      },
+      {
+        // 反馈管理：SCHOOL_ADMIN 只看本校、SUPER_ADMIN 看全部，范围由后端收敛
+        path: 'admin/feedback',
+        name: 'admin-feedback',
+        component: () => import('@/views/admin_page/FeedbackAdminView.vue'),
+        meta: { title: '反馈管理', requiresAuth: true, requiresRole: 'SCHOOL_ADMIN' },
+      },
+      {
+        // 管理员管理：仅超级管理员
+        path: 'admin/users',
+        name: 'admin-users',
+        component: () => import('@/views/admin_page/AdminUsersView.vue'),
+        meta: { title: '管理员管理', requiresAuth: true, requiresRole: 'SUPER_ADMIN' },
+      },
+      {
+        // 用户反馈：游客可提交（仅回执），登录用户额外可查看自己的历史
+        path: 'feedback',
+        name: 'feedback',
+        component: () => import('@/views/feedback_page/FeedbackView.vue'),
+        meta: { title: '反馈', requiresAuth: false },
       },
       {
         path: 'join-us',

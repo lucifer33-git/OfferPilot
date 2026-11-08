@@ -26,12 +26,6 @@
         </ul>
       </li>
     </ul>
-
-    <!-- 底部说明：当前为骨架阶段，提示数据与接口尚未接入 -->
-    <p v-if="!collapsed" class="app-sidebar__footnote">
-      <!-- TODO: 接口接入后移除此提示 -->
-      骨架预览 · 未接入真实数据
-    </p>
   </nav>
 </template>
 
@@ -46,7 +40,7 @@
 import { computed, onMounted } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { useAdminAccess } from '@/composables/useAdminAccess'
+import { filterNavGroups, useAdminAccess } from '@/composables/useAdminAccess'
 import { NAV_GROUPS } from '@/constants/nav'
 
 defineProps({
@@ -59,15 +53,10 @@ const emit = defineEmits(['navigate'])
 const route = useRoute()
 const router = useRouter()
 
-const { isAdmin, checkAdminAccess } = useAdminAccess()
+const { role, checkAdminAccess } = useAdminAccess()
 
-// 管理员项按 /users/me 的 role 过滤；未确认前不显示，避免普通用户看到入口
-const visibleGroups = computed(() =>
-  NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => !item.requiresAdmin || isAdmin.value),
-  })).filter((group) => group.items.length),
-)
+// 管理入口按三档角色过滤；未确认角色前不显示，避免普通用户看到入口
+const visibleGroups = computed(() => filterNavGroups(NAV_GROUPS, role.value))
 
 onMounted(() => {
   checkAdminAccess()
@@ -153,21 +142,12 @@ function isActive(routeName) {
 
 /* 折叠为图标栏：隐藏分组标题与文字，图标居中 */
 .is-collapsed .app-sidebar__group-title,
-.is-collapsed .app-sidebar__label,
-.is-collapsed .app-sidebar__footnote {
+.is-collapsed .app-sidebar__label {
   display: none;
 }
 
 .is-collapsed .app-sidebar__item {
   justify-content: center;
   padding: 0;
-}
-
-.app-sidebar__footnote {
-  margin-top: auto;
-  padding: 0 var(--space-2);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-label-tertiary);
 }
 </style>

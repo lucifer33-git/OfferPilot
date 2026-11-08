@@ -20,10 +20,21 @@ import studyFixture from './fixtures/study-plan.json'
 import techFrontierFixture from './fixtures/tech-frontier.json'
 import userCenterFixture from './fixtures/user-center.json'
 import { handleAgentCommandRoute } from './agentStore'
+import {
+  assignRole as mockAssignRole,
+  listUsers as mockListUsers,
+  revokeRole as mockRevokeRole,
+} from './adminUsersStore'
 import { handleCommunityStoreRoute } from './communityStore'
+import {
+  createFeedback as mockCreateFeedback,
+  listAdmin as mockListAdminFeedback,
+  listMine as mockListMineFeedback,
+  updateStatus as mockUpdateFeedbackStatus,
+} from './feedbackStore'
 import { handleLearningStoreRoute } from './learningStore'
 import { handleProfileStoreRoute, mockSkills } from './profileStore'
-import { STUDENT_ID_REGEX } from '@/constants/register'
+import { getStudentIdRule } from '@/constants/schools'
 import { getScenario } from './scenario'
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -123,8 +134,9 @@ function getUsersMe() {
     target_industries: ['券商', '互联网'],
     target_job_titles: ['券商研究所', '数据分析实习生'],
     skills: mockSkills(),
-    // role 决定管理员入口；status 仅表示账号生命周期
-    role: getScenario() === 'admin' ? 'ADMIN' : 'USER',
+    // role 决定管理入口（三档）；status 仅表示账号生命周期
+    role:
+      { admin: 'SUPER_ADMIN', 'school-admin': 'SCHOOL_ADMIN' }[getScenario()] || 'USER',
     status: 'ACTIVE',
     entitlement_type: 'SUFE_FREE',
     quota_remaining: userCenterFixture.quota?.remaining ?? 12,
@@ -308,7 +320,22 @@ function registerByStudentId(body) {
   if (!String(body?.invite_code || '').trim()) {
     return { code: 10001, message: '本次公测必须填写邀请码', data: null, status: 422 }
   }
-  if (!STUDENT_ID_REGEX.test(studentId)) {
+  const inviteCode = String(body?.invite_code || '').trim().toUpperCase()
+  if (inviteCode === 'DISABLED2026') {
+    return { code: 30013, message: '邀请码已停用', data: null }
+  }
+  if (inviteCode === 'WHUTFULL') {
+    return { code: 30014, message: '本校名额已满', data: null }
+  }
+  const inviteEntry = INVITE_CODE_MOCK[inviteCode]
+  if (!inviteEntry) {
+    return { code: 30012, message: '邀请码无效', data: null }
+  }
+  if (inviteEntry.seats_remaining === 0) {
+    return { code: 30011, message: '名额已满', data: null }
+  }
+  // 学校由邀请码决定，学号格式按对应学校校验
+  if (!getStudentIdRule(inviteEntry.school_key).regex.test(studentId)) {
     return { code: 30007, message: '学号格式不正确', data: null }
   }
   if (studentId.endsWith('0000')) {
@@ -423,6 +450,59 @@ function emptyPage() {
   return { list: [], page: 1, pageSize: 5, total: 0 }
 }
 
+/** 邀请码 Mock：学校由邀请码决定，名额为各校独立口径 */
+const INVITE_CODE_MOCK = {
+  SUFE2026: {
+    school_key: 'SUFE',
+    school_name: '上海财经大学',
+    status: 'ACTIVE',
+    seat_limit: 500,
+    registered_users: 380,
+    seats_remaining: 120,
+  },
+  BUPT2026: {
+    school_key: 'BUPT',
+    school_name: '北京邮电大学',
+    status: 'ACTIVE',
+    seat_limit: 500,
+    registered_users: 0,
+    seats_remaining: 500,
+  },
+  WHUT2026: {
+    school_key: 'WHUT',
+    school_name: '武汉理工大学',
+    status: 'ACTIVE',
+    seat_limit: 300,
+    registered_users: 100,
+    seats_remaining: 200,
+  },
+  WHUTFULL: {
+    school_key: 'WHUT',
+    school_name: '武汉理工大学',
+    status: 'ACTIVE',
+    seat_limit: 300,
+    registered_users: 300,
+    seats_remaining: 0,
+  },
+  DISABLED2026: {
+    school_key: 'SUFE',
+    school_name: '上海财经大学',
+    status: 'DISABLED',
+    seat_limit: 500,
+    registered_users: 380,
+    seats_remaining: 120,
+  },
+  // 直属名额已满：用于演示「本轮公测名额已满」（30011）
+  BETA2026: {
+    school_key: 'SUFE',
+    school_name: '上海财经大学',
+    status: 'ACTIVE',
+    seat_limit: 1000,
+    registered_users: 1000,
+    seats_remaining: 0,
+  },
+}
+
 function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
   const path = url.pathname
   const empty = scenario === 'empty'
@@ -443,15 +523,84 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
             registered_users: 12,
             seats_remaining: null,
             invite_code_required: true,
+            default_school_code: 'SUFE',
+            schools: [
+              { school_code: 'SUFE', school_name: '上海财经大学', invite_code_prefix: 'sufe', seat_limit: 0, seats_remaining: null },
+              { school_code: 'BUPT', school_name: '北京邮电大学', invite_code_prefix: 'bupt', seat_limit: 0, seats_remaining: null },
+              { school_code: 'WHUT', school_name: '武汉理工大学', invite_code_prefix: 'whut', seat_limit: 0, seats_remaining: null },
+            ],
           }
         : {
             registration_open: true,
-            seat_limit: 1000,
-            registered_users: 812,
-            seats_remaining: 188,
+            seat_limit: 1300,
+            registered_users: 480,
+            seats_remaining: 820,
             invite_code_required: true,
+            default_school_code: 'SUFE',
+            schools: [
+              {
+                school_code: 'SUFE',
+                school_name: '上海财经大学',
+                invite_code_prefix: 'sufe',
+                seat_limit: 500,
+                registered_users: 380,
+                seats_remaining: 120,
+              },
+              {
+                school_code: 'BUPT',
+                school_name: '北京邮电大学',
+                invite_code_prefix: 'bupt',
+                seat_limit: 500,
+                registered_users: 0,
+                seats_remaining: 500,
+              },
+              {
+                school_code: 'WHUT',
+                school_name: '武汉理工大学',
+                invite_code_prefix: 'whut',
+                seat_limit: 300,
+                registered_users: 100,
+                seats_remaining: 200,
+              },
+            ],
           },
     }
+  }
+
+  // 用户反馈：提交 / 我的列表 / 管理端列表与状态变更（对齐后端 37-feedback.md）
+  if (path === '/api/v1/feedback' && method === 'POST') {
+    return { code: 0, message: 'created', data: mockCreateFeedback(body) }
+  }
+  if (path === '/api/v1/feedback/mine' && method === 'GET') {
+    return { code: 0, message: 'ok', data: mockListMineFeedback(url) }
+  }
+  if (path === '/api/v1/admin/feedback' && method === 'GET') {
+    return { code: 0, message: 'ok', data: mockListAdminFeedback(url) }
+  }
+  const feedbackStatusMatch = /^\/api\/v1\/admin\/feedback\/([^/]+)$/.exec(path)
+  if (feedbackStatusMatch && method === 'PATCH') {
+    const updated = mockUpdateFeedbackStatus(decodeURIComponent(feedbackStatusMatch[1]), body)
+    if (!updated) return { code: 10002, message: '反馈不存在', data: null }
+    return { code: 0, message: 'ok', data: updated }
+  }
+
+  // 管理员管理：列表 / 按学号授予或变更 / 撤销（对齐后端 36-admin-roles.md）
+  if (path === '/api/v1/admin/admins' && method === 'GET') {
+    return { code: 0, message: 'ok', data: mockListUsers(url) }
+  }
+  const adminUserMatch = /^\/api\/v1\/admin\/admins\/([^/]+)$/.exec(path)
+  if (adminUserMatch && method === 'PUT') {
+    const updated = mockAssignRole({
+      ...body,
+      student_id: decodeURIComponent(adminUserMatch[1]),
+      school_code: body?.school_code,
+    })
+    return { code: 0, message: 'ok', data: updated }
+  }
+  if (adminUserMatch && method === 'DELETE') {
+    const updated = mockRevokeRole(decodeURIComponent(adminUserMatch[1]))
+    if (!updated) return { code: 30002, message: '该学号尚未注册', data: null }
+    return { code: 0, message: 'revoked', data: updated }
   }
 
   // 团队申请（对齐 backend/docs/api/34-team.md；与 api/joinUs.js 同一契约）

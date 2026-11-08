@@ -10,7 +10,6 @@
  * 生产安全保证：演示凭据只在 @/mocks/demoAuth 中，通过动态 import 加载，
  * 且被 import.meta.env.DEV 包住；生产包不会包含该模块。
  */
-import { STUDENT_ID_REGEX } from '@/constants/register'
 import { request } from './client'
 
 /** mock 仅限开发模式；显式设置 VITE_USE_MOCK=false 时开发环境也切到真实接口 */
@@ -25,7 +24,9 @@ export async function loginWithPassword({ account, password }) {
       // 学号注册用户没有手机号，必须按学号提交，否则登不进去。
       // TODO(auth): 邮箱登录待后端扩展契约后再接。
       const identity = account.trim()
-      const body = STUDENT_ID_REGEX.test(identity)
+      // 三校学号均为 10 位数字（上财/北邮 20xx+6 位，武汉理工 10+2 位年份+6 位）；
+      // 手机号恒为 11 位，因此按长度即可区分，不依赖某一所学校的学号前缀。
+      const body = /^\d{10}$/.test(identity)
         ? { student_id: identity, password }
         : { phone: identity, password }
       const payload = await request('/auth/login', {

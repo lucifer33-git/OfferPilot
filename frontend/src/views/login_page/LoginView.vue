@@ -9,7 +9,7 @@
           访客可以浏览全部页面；登录后可执行提交、保存、生成报告等操作。
         </p>
         <el-tag class="login__benefit" effect="plain" round>
-          上财学生专属 · 注册即享免费额度
+          公测期间 · 注册即享免费额度
         </el-tag>
       </header>
 
@@ -214,7 +214,7 @@ function fillDemoAccount({ account, password }) {
   color: var(--color-label-secondary);
 }
 
-/* 上财专属免费额度：仅提示权益，不展示具体次数 */
+/* 公测免费额度：仅提示权益，不展示具体次数 */
 .login__benefit {
   margin-top: var(--space-2);
 }

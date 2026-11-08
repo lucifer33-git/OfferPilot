@@ -20,9 +20,6 @@
         <span class="outline__item-percent">{{ section.completeness }}%</span>
       </li>
     </ul>
-
-    <!-- TODO(resume): 点击分区滚动到表单对应区块的能力待接入 -->
-    <p class="outline__hint">点击定位表单区块（待接入）</p>
   </aside>
 </template>
 
@@ -93,13 +90,6 @@ defineProps({
 
 .outline__item-percent {
   font-size: 11px;
-  color: var(--color-label-tertiary);
-}
-
-.outline__hint {
-  margin-top: var(--space-3);
-  font-size: 12px;
-  line-height: 16px;
   color: var(--color-label-tertiary);
 }
 </style>

@@ -50,9 +50,9 @@ describe('公测注册：邀请码与名额', () => {
   it('报名状态接口返回真实名额字段', async () => {
     const response = await fetch('/api/v1/auth/registration-status')
     const payload = await response.json()
-    expect(payload.data.seat_limit).toBe(1000)
-    expect(payload.data.registered_users).toBe(812)
-    expect(payload.data.seats_remaining).toBe(188)
+    expect(payload.data.seat_limit).toBe(1300)
+    expect(payload.data.registered_users).toBe(480)
+    expect(payload.data.seats_remaining).toBe(820)
     expect(payload.data.registration_open).toBe(true)
   })
 
@@ -107,6 +107,8 @@ describe('报名状态归一化', () => {
       registeredUsers: 812,
       seatsRemaining: 188,
       unlimited: false,
+      schools: [],
+      defaultSchoolCode: '',
     })
   })
 

@@ -46,16 +46,74 @@
       </div>
     </section>
 
-    <!-- 平台说明：编辑式排版，具体文案待产品确认 -->
+    <!-- 平台说明：编辑式排版，按小节组织定稿正文 -->
     <section class="home__section home__editorial">
-      <SectionHeader title="平台说明" description="文案与口径待产品确认，先保留阅读版式。" />
+      <SectionHeader title="平台说明" description="平台定位、数据口径、学习资源与联系方式。" />
       <div class="surface-card home__editorial-body">
-        <p>
-          OfferPilot
-          面向求职准备过程，把分散在能力诊断、学习计划、报告生成与简历排版中的动作组织成连续流程。
-        </p>
-        <!-- TODO(content): 平台介绍、适用场景与使用说明待补充，避免编造业务承诺 -->
-        <p class="home__todo">平台介绍正文与截图素材待补充（TODO）。</p>
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">一、这个平台是做什么的</h2>
+          <p>
+            OfferPilot
+            面向求职准备过程，把能力诊断、学习计划、岗位数据分析、求职报告和简历排版串成一条连续的流程。你不需要在五个网站之间来回切换，也不需要自己判断“下一步该学什么”。
+          </p>
+        </article>
+
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">二、我们不做什么</h2>
+          <p>
+            OfferPilot
+            不是招聘网站。我们不发布具体岗位、不接收简历投递、不提供岗位投递入口，也不收录企业联系方式。平台只使用公开岗位信息的<strong>统计结果</strong>，帮助你判断市场需要什么能力。
+          </p>
+        </article>
+
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">三、岗位数据从哪来</h2>
+          <p>
+            数据来自公开校招岗位信息的聚合统计，当前样本 1245 条，覆盖 27 个城市、71
+            个技能标签。我们只展示分布与结构——岗位类型占比、实习比例、面向的专业与人群、技能要求分布——不展示岗位本身。样本会持续更新，口径以页面上的说明为准。
+          </p>
+          <p class="home__editorial-meta">数据统计时间：2026-11-04</p>
+        </article>
+
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">四、学习资源</h2>
+          <p>
+            平台自带原创学习文档，当前 28
+            篇，分为计算机类与金融、财会类两个方向，覆盖前端、后端、数据分析、数据库、测试、Linux
+            运维、会计基础、财务报表分析、估值建模、债券基础等主题。每篇都包含前置知识、分阶段路径、可执行练习和常见误区。
+          </p>
+        </article>
+
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">五、简历怎么生成</h2>
+          <p>
+            简历用 LaTeX 排版，直接输出 PDF，同时提供
+            <code>.tex</code>
+            源文件，方便你自己微调后重新编译。中文排版经过字体与断行校验，生成结果为一页 A4。
+          </p>
+        </article>
+
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">六、关于模型能力</h2>
+          <p>
+            平台不转售算力。你可以使用自己学校的免费 token 或自己的模型密钥，配置后由模型生成报告与学习规划的正文；不配置时使用内置模板生成，内容仍然完整可用，只是不体现个性化发挥。
+          </p>
+        </article>
+
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">七、谁在做这件事</h2>
+          <p>
+            OfferPilot
+            是上海财经大学学生团队的作品，目前处于公测阶段，并与北京邮电大学、武汉理工大学开展小范围试点。我们不承诺商业服务等级，但会认真处理每一条反馈。
+          </p>
+        </article>
+
+        <article class="home__editorial-item">
+          <h2 class="home__editorial-title">八、怎么联系我们</h2>
+          <p>
+            有问题、建议或想合作，走「加入我们」页面的表单，或在「用户反馈」里提交。我们按提交顺序处理，不承诺具体回复时限。
+          </p>
+        </article>
       </div>
     </section>
 
@@ -80,7 +138,7 @@
  * 静态内容页，不包含任何数据请求：
  * - Hero（Display 大标题 + 说明 + 主 CTA）；
  * - 4 个功能入口卡片（CSS Grid，18px 圆角，轻阴影）；
- * - 平台说明（阅读式排版，正文待补充）；
+ * - 平台说明（阅读式排版，按小节组织定稿正文）；
  * - 页面索引（胶囊链接）。
  */
 import { RouterLink, useRouter } from 'vue-router'
@@ -231,7 +289,7 @@ const PAGE_LINKS = NAV_GROUPS.flatMap((group) => group.items)
 .home__editorial-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   max-width: 760px;
   padding: var(--space-5);
   font-size: 15px;
@@ -239,9 +297,30 @@ const PAGE_LINKS = NAV_GROUPS.flatMap((group) => group.items)
   color: var(--color-label-secondary);
 }
 
-.home__todo {
+.home__editorial-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.home__editorial-title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.home__editorial-meta {
   font-size: 13px;
+  line-height: 18px;
   color: var(--color-label-tertiary);
+}
+
+.home__editorial-body code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 13px;
+  background-color: var(--color-fill-secondary);
 }
 
 .home__index {

@@ -6,16 +6,16 @@
         <p class="register__brand">OfferPilot</p>
         <h1 class="text-title-1 register__title">学号注册</h1>
         <p class="register__description">
-          公测期间凭上海财经大学学号直接注册，无需短信验证码。注册成功后将自动登录。
+          凭邀请码注册，学校由邀请码决定（上海财经大学 / 北京邮电大学 / 武汉理工大学）。无需短信验证码，注册成功后将自动登录。
         </p>
         <div class="register__quota" aria-live="polite">
-          <p v-if="status?.unlimited">本轮名额不限量</p>
+          <p v-if="status?.unlimited">全部学校名额不限量</p>
           <p v-else-if="status">
-            剩余名额 {{ status.seatsRemaining }} / {{ status.seatLimit }}（已报名 {{ status.registeredUsers }} 人）
+            全部学校合计：剩余 {{ status.seatsRemaining }} / {{ status.seatLimit }}（已报名 {{ status.registeredUsers }} 人）
           </p>
-          <p v-else>本轮名额上限 {{ DEFAULT_SEAT_LIMIT }}（实时剩余名额暂不可用）</p>
+          <p v-else>名额上限 {{ DEFAULT_SEAT_LIMIT }}（实时剩余名额暂不可用）</p>
           <p v-if="seatsFull" class="register__quota-full" role="alert">
-            名额已满：本轮 {{ status.seatLimit }} 个名额已全部用完，请留意后续开放通知。
+            本轮公测名额已满：全部学校 {{ status.seatLimit }} 个名额已全部用完，请留意后续开放通知。
           </p>
           <p v-if="registrationClosed" class="register__quota-closed" role="alert">
             暂未开放：公测注册尚未开放，请留意后续通知。
@@ -31,18 +31,46 @@
         :disabled="registrationClosed"
         @submit.prevent="handleSubmit"
       >
+        <el-form-item label="邀请码" prop="inviteCode" required>
+          <el-input
+            v-model="form.inviteCode"
+            placeholder="请输入邀请码"
+            autocomplete="off"
+          />
+          <p class="register__field-hint">邀请码决定注册学校，并对应本校独立名额。</p>
+          <div v-if="inviteLookupState !== 'idle'" class="register__school" aria-live="polite">
+            <template v-if="inviteLookupState === 'loading'">
+              <span class="register__school-name">正在识别邀请码…</span>
+            </template>
+            <template v-else-if="schoolName">
+              <span class="register__school-name">{{ schoolName }}</span>
+              <span v-if="schoolQuotaText" class="register__school-quota">{{ schoolQuotaText }}</span>
+              <span v-if="inviteLookup?.viaDefault" class="register__school-hint">
+                无学校前缀的邀请码按默认学校识别
+              </span>
+            </template>
+            <span
+              v-if="inviteFailure"
+              class="register__school-error"
+              :class="{ 'is-blocking': inviteBlocked }"
+            >
+              {{ inviteFailure }}
+            </span>
+          </div>
+        </el-form-item>
+
         <el-form-item label="学号" prop="studentId" :error="studentIdError">
           <el-input
             v-model="form.studentId"
-            placeholder="4 位年份 + 6 位编号，如 2025111191"
+            :placeholder="studentIdPlaceholder"
             autocomplete="username"
             inputmode="numeric"
-            :maxlength="STUDENT_ID_LENGTH"
+            :maxlength="studentRule.length"
             @input="studentIdTouched = true"
           />
           <!-- 即时校验提示：未输完只提示位数，格式错误由 el-form-item 展示 -->
           <p v-if="!studentIdError" class="register__hint">
-            {{ studentIdFeedback?.message || `格式：4 位年份 + 6 位编号，共 10 位（如 2025111191）` }}
+            {{ studentIdFeedback?.message || studentRuleHint }}
           </p>
         </el-form-item>
 
@@ -64,15 +92,6 @@
             placeholder="请再次输入密码"
             autocomplete="new-password"
           />
-        </el-form-item>
-
-        <el-form-item label="邀请码" prop="inviteCode" required>
-          <el-input
-            v-model="form.inviteCode"
-            placeholder="本次公测必须填写邀请码"
-            autocomplete="off"
-          />
-          <p class="register__field-hint">邀请码由公测邀请人提供，没有邀请码无法完成注册。</p>
         </el-form-item>
 
         <el-form-item label="昵称（可选）" prop="nickname">
@@ -98,7 +117,7 @@
           round
           native-type="submit"
           :loading="submitting"
-          :disabled="registrationClosed"
+          :disabled="registrationClosed || inviteBlocked"
         >
           注册并登录
         </el-button>
@@ -116,22 +135,26 @@
 /**
  * 公测学号注册（独立路由，不套 AppShell）
  * -------------------------------------------------
- * - 学号正则来自 constants/register.js（可用 VITE_STUDENT_ID_PATTERN 配置），不写死位数；
- * - 错误按后端错误码逐类提示：密码策略 / 学号格式 / 已注册或不在名单 / 通道未开放；
+ * - 学校由邀请码决定：邀请码校验成功后展示对应学校与本校剩余名额；
+ * - 学号规则按学校切换（constants/schools.js），只做即时提示，最终以后端校验为准；
+ * - 错误按后端错误码逐类提示：密码策略 / 学号格式 / 邀请码无效 / 邀请码停用 / 本校名额已满；
  * - 注册接口返回 tokens 时直接写入会话并回跳，否则跳登录页带提示。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { registerWithStudentId } from '@/api/auth'
-import { DEFAULT_SEAT_LIMIT, getRegistrationStatus } from '@/api/registrationStatus'
+import {
+  DEFAULT_SEAT_LIMIT,
+  getRegistrationStatus,
+  resolveInviteSchool,
+} from '@/api/registrationStatus'
 import { setSession } from '@/composables/useAuth'
+import { getStudentIdRule, validateStudentId } from '@/constants/schools'
 import {
   NICKNAME_MAX_LENGTH,
   NICKNAME_MIN_LENGTH,
-  STUDENT_ID_HINT,
-  STUDENT_ID_LENGTH,
-  STUDENT_ID_REGEX,
+  SCHOOL_SEATS_FULL_MESSAGE,
   describeRegisterError,
   isValidPassword,
 } from '@/constants/register'
@@ -160,29 +183,82 @@ const seatsFull = computed(
   () => Boolean(status.value && !status.value.unlimited && status.value.seatsRemaining === 0),
 )
 
+/** loading：状态接口请求中 / ready：已拿到名额 / error：接口失败 */
+const statusState = ref('loading')
+
 async function loadRegistrationStatus() {
+  statusState.value = 'loading'
   try {
     status.value = await getRegistrationStatus()
+    statusState.value = status.value ? 'ready' : 'error'
   } catch {
     // 接口失败不阻塞注册：名额区块回落「实时剩余名额暂不可用」
     status.value = null
+    statusState.value = 'error'
   }
 }
 
 onMounted(loadRegistrationStatus)
 
-/** 学号：4 位年份 + 6 位编号，共 10 位；即时校验，不在输入过程中报红 */
-const studentIdTouched = ref(false)
-const studentIdFeedback = computed(() => {
-  const value = String(form.studentId || '').trim()
-  if (!value) return { error: false, message: '' }
-  if (!/^\d+$/.test(value)) return { error: true, message: '学号只能包含数字' }
-  if (value.length < STUDENT_ID_LENGTH) {
-    return { error: false, message: `还差 ${STUDENT_ID_LENGTH - value.length} 位数字` }
-  }
-  if (!STUDENT_ID_REGEX.test(value)) return { error: true, message: STUDENT_ID_HINT }
-  return { error: false, message: '' }
+/* ---------- 邀请码 → 学校 + 本校名额（来自公开报名状态） ---------- */
+
+/** 前缀匹配使用 registration-status 下发的 invite_code_prefix，不靠学号猜学校 */
+const inviteLookup = computed(() => resolveInviteSchool(form.inviteCode, status.value))
+const schoolKey = computed(() => inviteLookup.value?.key || '')
+const schoolName = computed(() => inviteLookup.value?.name || '')
+
+/** idle：未填写 / loading：状态加载中 / ready：已识别 / error：无法识别或状态不可用 */
+const inviteLookupState = computed(() => {
+  const code = String(form.inviteCode || '').trim()
+  if (!code) return 'idle'
+  if (statusState.value === 'loading') return 'loading'
+  if (!inviteLookup.value) return 'error'
+  return 'ready'
 })
+
+const inviteFailure = computed(() => {
+  if (inviteLookupState.value === 'idle' || inviteLookupState.value === 'loading') return ''
+  if (!inviteLookup.value) {
+    return statusState.value === 'error'
+      ? '实时名额暂不可用，仍可提交，最终以后端校验为准'
+      : '未能识别该邀请码对应的学校，请核对后重试'
+  }
+  if (inviteLookup.value.full) return SCHOOL_SEATS_FULL_MESSAGE
+  return ''
+})
+
+const schoolQuotaText = computed(() => {
+  const quota = inviteLookup.value
+  if (!quota) return ''
+  if (quota.unlimited) return '名额不限量'
+  if (quota.seatsRemaining != null && quota.seatLimit != null) {
+    return `剩余 ${quota.seatsRemaining} / ${quota.seatLimit}`
+  }
+  if (quota.seatsRemaining != null) return `剩余 ${quota.seatsRemaining}`
+  return ''
+})
+
+/** 只有明确「本校名额已满」才阻止提交；无效 / 停用以后端判定 */
+const inviteBlocked = computed(() => Boolean(inviteLookup.value?.full))
+
+/* ---------- 学号：按邀请码对应的学校即时校验 ---------- */
+
+const studentIdTouched = ref(false)
+const studentRule = computed(() => getStudentIdRule(schoolKey.value))
+const studentIdPlaceholder = computed(() => `如 ${studentRule.value.example}`)
+const studentRuleHint = computed(() => {
+  const suffix = schoolName.value ? '' : '；学校以邀请码校验结果为准'
+  return `格式：${studentRule.value.ruleText}（如 ${studentRule.value.example}）${suffix}`
+})
+
+const studentIdFeedback = computed(() => {
+  const result = validateStudentId(schoolKey.value, form.studentId)
+  return {
+    error: result.state === 'digits' || result.state === 'invalid',
+    message: result.message,
+  }
+})
+
 const studentIdError = computed(() => {
   if (!studentIdTouched.value) return ''
   const value = String(form.studentId || '').trim()
@@ -260,6 +336,12 @@ async function handleSubmit() {
   if (submitting.value || registrationClosed.value) return
   errorMessage.value = ''
 
+  // 邀请码明确停用 / 本校名额已满时不提交；网络异常仍允许提交，以后端为准
+  if (inviteBlocked.value) {
+    errorMessage.value = inviteFailure.value
+    return
+  }
+
   // 学号采用即时校验：未填 / 格式不对时由字段本身提示，不再叠加顶部错误
   studentIdTouched.value = true
   if (studentIdError.value) return
@@ -270,10 +352,10 @@ async function handleSubmit() {
   submitting.value = true
   try {
     const result = await registerWithStudentId({
-      studentId: form.studentId,
+      studentId: form.studentId.trim(),
       password: form.password,
       nickname: form.nickname,
-      inviteCode: form.inviteCode,
+      inviteCode: form.inviteCode.trim(),
     })
 
     if (result.code !== 0 || !result.data) {
@@ -396,6 +478,45 @@ async function handleSubmit() {
   font-size: 12px;
   line-height: 16px;
   color: var(--color-label-tertiary);
+}
+
+/* 邀请码校验结果：学校名 + 本校剩余名额 */
+.register__school {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-fill-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.register__school-name {
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.register__school-quota {
+  color: var(--color-accent);
+}
+
+.register__school-hint {
+  width: 100%;
+  font-size: 12px;
+  color: var(--color-label-tertiary);
+}
+
+.register__school-error {
+  width: 100%;
+  color: var(--color-label-secondary);
+}
+
+.register__school-error.is-blocking {
+  color: var(--color-danger);
+  font-weight: 600;
 }
 
 .register__footer {

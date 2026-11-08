@@ -37,7 +37,7 @@
         <button
           type="button"
           class="toolbar-icon-button"
-          aria-label="通知（待接入）"
+          aria-label="通知"
           @click="handleNotify"
         >
           <Bell :size="20" />
@@ -122,7 +122,7 @@ const { requireAuth } = useAuthGuard()
  * 通知中心尚未接入：该动作需要登录，访客点击时由统一拦截提示登录。
  */
 function handleNotify() {
-  requireAuth(() => ElMessage.info('通知中心待接入'))
+  requireAuth(() => ElMessage.info('通知中心暂未开放'))
 }
 
 /** 访客点击「登录」：带上当前地址，登录成功后回跳 */

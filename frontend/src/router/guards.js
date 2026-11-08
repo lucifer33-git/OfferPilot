@@ -10,7 +10,7 @@
  * meta.requiresAuth 的语义已改为「该页面的操作需要登录」，
  * 仅作为页面/后续请求层的标注，由 useAuthGuard 与 handleUnauthorized 负责拦截。
  */
-import { ensureAdminAccess } from '@/composables/useAdminAccess'
+import { ensureRoleAccess } from '@/composables/useAdminAccess'
 import { getToken } from '@/composables/useAuth'
 
 /** 从 query 中取出安全的站内回跳地址，避免开放重定向 */
@@ -29,9 +29,10 @@ export function registerGuards(router) {
       return resolveRedirect(to.query.redirect)
     }
 
-    // 管理员页面：以 /users/me 的 role 为准，未登录/接口失败/非 ADMIN 一律拒绝
-    if (to.meta.requiresAdmin) {
-      const allowed = await ensureAdminAccess()
+    // 管理页：按路由要求的角色（SCHOOL_ADMIN / SUPER_ADMIN）统一校验；
+    // 未登录、接口失败、角色不足一律拒绝，与侧栏显隐使用同一套判断。
+    if (to.meta.requiresRole) {
+      const allowed = await ensureRoleAccess(to.meta.requiresRole)
       if (!allowed) return { name: 'home' }
     }
 

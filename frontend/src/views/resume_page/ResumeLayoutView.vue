@@ -48,7 +48,7 @@
     <section class="surface-card resume__templates">
       <SectionHeader
         title="选择模板"
-        description="模板由接口返回；preview_url 暂为 null，缩略图用版式骨架占位。"
+        description="模板由接口返回，缩略图按版式展示。"
       />
 
       <div v-if="templatesLoading" class="resume__template-grid">

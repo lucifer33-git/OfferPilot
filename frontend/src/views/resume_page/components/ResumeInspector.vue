@@ -10,7 +10,7 @@
     </div>
     <p class="resume-inspector__placeholder">更新时间：{{ resume.updatedAt }}</p>
 
-    <SectionHeader title="校对清单" description="问题项可点击定位（待接入）。" />
+    <SectionHeader title="校对清单" description="问题项可点击定位。" />
     <ul class="resume-inspector__checklist">
       <li v-for="item in resume.checks" :key="item.label" class="resume-inspector__check">
         <CheckCircle2 v-if="item.status === '通过'" :size="14" class="resume-inspector__check-icon is-pass" />

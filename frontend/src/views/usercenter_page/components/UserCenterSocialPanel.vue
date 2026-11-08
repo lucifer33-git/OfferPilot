@@ -1,7 +1,7 @@
 <template>
   <!-- 好友 -->
   <section class="surface-card panel">
-    <SectionHeader title="好友" :description="`共 ${center.friends.length} 位好友；搜索能力待接入。`" />
+    <SectionHeader title="好友" :description="`共 ${center.friends.length} 位好友。`" />
     <div class="panel__search">
       <el-input v-model="friendId" placeholder="输入好友唯一 ID" />
       <el-button @click="emit('search-friend')">搜索</el-button>

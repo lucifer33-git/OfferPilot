@@ -7,15 +7,20 @@
 import {
   BookOpen,
   Briefcase,
+  ClipboardList,
   FileText,
   GraduationCap,
   HeartHandshake,
   House,
   LayoutDashboard,
   Library,
+  MessageSquareText,
   MessagesSquare,
+  ShieldCheck,
   User,
 } from 'lucide-vue-next'
+
+import { ROLE } from './roles'
 
 export const NAV_GROUPS = [
   {
@@ -42,8 +47,33 @@ export const NAV_GROUPS = [
     items: [
       { routeName: 'user-center', label: '个人中心', icon: User },
       { routeName: 'join-us', label: '加入我们', icon: HeartHandshake },
-      // 管理员专用：普通用户不渲染该入口
-      { routeName: 'admin-resources', label: '资源管理', icon: Library, requiresAdmin: true },
+      { routeName: 'feedback', label: '反馈', icon: MessageSquareText },
+    ],
+  },
+  {
+    key: 'admin',
+    title: '管理',
+    items: [
+      // 学校管理员及以上可见；数据范围由后端按学校收敛
+      {
+        routeName: 'admin-resources',
+        label: '资源管理',
+        icon: Library,
+        requiresRole: ROLE.SCHOOL_ADMIN,
+      },
+      {
+        routeName: 'admin-feedback',
+        label: '反馈管理',
+        icon: ClipboardList,
+        requiresRole: ROLE.SCHOOL_ADMIN,
+      },
+      // 仅超级管理员可见
+      {
+        routeName: 'admin-users',
+        label: '管理员管理',
+        icon: ShieldCheck,
+        requiresRole: ROLE.SUPER_ADMIN,
+      },
     ],
   },
 ]

@@ -8,6 +8,12 @@
  */
 import { request } from './client'
 
+/** 额度类型展示名：避免把内部枚举（如 SUFE_FREE）直接展示给三校用户 */
+const ENTITLEMENT_LABELS = {
+  SUFE_FREE: '公测免费额度',
+  STANDARD: '标准额度',
+}
+
 /** 读取当前用户画像：失败时抛出可读 ApiError，由页面展示错误态 */
 export async function getMyProfile() {
   const data = await request('/users/me')
@@ -156,7 +162,7 @@ export function toCenterModel(user) {
       remaining: user.quota_remaining ?? null,
       total: null,
       unit: '次',
-      note: user.entitlement_type ? `额度类型：${user.entitlement_type}` : '',
+      note: ENTITLEMENT_LABELS[user.entitlement_type] ? `额度类型：${ENTITLEMENT_LABELS[user.entitlement_type]}` : '',
     },
     stats: [],
     notifications: [],

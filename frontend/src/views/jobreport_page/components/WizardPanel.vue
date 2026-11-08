@@ -18,7 +18,7 @@
         <el-form-item label="目标岗位" required>
           <el-input
             v-model="targetTitle"
-            placeholder="如：数据分析师（岗位选择器待接入）"
+            placeholder="如：数据分析师"
             :maxlength="32"
             show-word-limit
           />

@@ -5,7 +5,7 @@
         <Sparkles :size="18" class="inspector__heading-icon" />
         <div>
           <p class="inspector__title">AI 助手</p>
-          <p class="inspector__subtitle">支持 /help 命令；自由问答接口待接入</p>
+          <p class="inspector__subtitle">支持 /help 命令</p>
         </div>
       </div>
       <button

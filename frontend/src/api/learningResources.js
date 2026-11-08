@@ -89,21 +89,13 @@ export function isAllowedCategory(category) {
   return ALLOWED_CATEGORIES.has(String(category || '').trim())
 }
 
-/* ---------------- 角色判断（后端已确认 role 字段，集中在这里） ---------------- */
+/* ---------------- 角色判断（统一收敛到 constants/roles.js） ---------------- */
 
 /**
- * 后端角色：`role` 为 USER / ADMIN；`status` 仍是账号生命周期，不用于角色判断。
- * 组件不得直接读取角色字段，统一走 getUserRole / isAdminUser。
+ * 兼容旧导入：角色解析与三档权限都在 `constants/roles.js`。
+ * 新代码请直接使用 `useAdminAccess` / `canAccessRole`，不要在这里加角色逻辑。
  */
-export function getUserRole(user) {
-  if (!user || typeof user !== 'object') return ''
-  return String(user.role || '').trim().toUpperCase()
-}
-
-/** fail-closed：只有明确返回 ADMIN 才放行 */
-export function isAdminUser(user) {
-  return getUserRole(user) === 'ADMIN'
-}
+export { getUserRole, isAdminUser } from '@/constants/roles'
 
 /* ---------------- 归一化 ---------------- */
 

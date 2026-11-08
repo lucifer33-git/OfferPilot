@@ -126,7 +126,7 @@ function handleEditProfile() {
 }
 
 function handleSearchFriend() {
-  requireAuth(() => ElMessage.info('好友搜索能力待接入'))
+  requireAuth(() => ElMessage.info('好友搜索暂未开放'))
 }
 
 load()

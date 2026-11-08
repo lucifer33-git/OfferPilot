@@ -2,7 +2,7 @@
   <div class="page page--editorial join">
     <PageTitle
       eyebrow="Join Us · 团队招募与合作"
-      title="上财学生做的求职辅助产品，正在公测。"
+      title="上财学生团队做的求职辅助产品，正在公测。"
       description="把岗位数据、学习规划与求职报告连成一条能执行的路径，和 OfferPilot 一起把它做完。"
     >
       <template #actions>
@@ -68,7 +68,9 @@
         <li>署名：页面、仓库与成果材料中保留你的贡献署名。</li>
         <li>可写进简历的产出：可量化的任务、上线结果与复盘记录。</li>
       </ul>
-      <p class="join__no-pay">不承诺报酬：当前为学生团队作品，没有薪资或分成，参与前请确认时间投入。</p>
+      <p class="join__no-pay">
+        不承诺报酬：当前为学生团队作品，没有薪资或分成，参与前请确认时间投入。
+      </p>
     </section>
 
     <section id="join-apply" ref="applySection" class="surface-card join__apply">
@@ -96,13 +98,19 @@
             <el-input v-model="form.name" placeholder="2–20 个字符" :maxlength="20" />
           </el-form-item>
           <el-form-item label="学号或院系" prop="identity" required>
-            <el-input v-model="form.identity" placeholder="如 2025111191 或 统计与信息学院" :maxlength="40" />
+            <el-input
+              v-model="form.identity"
+              placeholder="如 2025111191 或 统计与信息学院"
+              :maxlength="40"
+            />
           </el-form-item>
         </div>
 
         <el-form-item label="意向角色（可多选）" prop="roles" required>
           <el-checkbox-group v-model="form.roles">
-            <el-checkbox v-for="role in ROLE_OPTIONS" :key="role" :value="role">{{ role }}</el-checkbox>
+            <el-checkbox v-for="role in ROLE_OPTIONS" :key="role" :value="role">{{
+              role
+            }}</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
 
@@ -162,7 +170,7 @@
       </el-form>
     </section>
 
-    <p class="join__footer">本项目为学生团队作品。</p>
+    <p class="join__footer">通讯邮箱: 279570740@qq.com</p>
   </div>
 </template>
 

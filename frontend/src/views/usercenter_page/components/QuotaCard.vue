@@ -2,8 +2,8 @@
   <section class="surface-card quota">
     <div class="quota__main">
       <p class="quota__title">
-        <span class="quota__badge">上财专属</span>
-        {{ quota?.label || '上财专属免费额度' }}
+        <span class="quota__badge">公测福利</span>
+        {{ quota?.label || '公测免费额度' }}
       </p>
       <p class="quota__note">{{ quota?.note || '额度信息暂不可用，请稍后刷新。' }}</p>
     </div>
@@ -24,7 +24,7 @@
 
 <script setup>
 /**
- * 上财专属免费额度卡
+ * 公测免费额度卡
  * -------------------------------------------------
  * 数据来自 mock 个人中心接口的 quota 字段；缺省时展示「额度未知」。
  * MVP 只展示剩余次数，不做积分流水、充值或扣减逻辑。
