@@ -454,7 +454,7 @@ const MODULES = [
   },
   {
     id: 'admin',
-    title: '管理员：资源管理',
+    title: '资源管理',
     routeName: 'admin-resources',
     ctaLabel: '进入资源管理',
     requiresAuth: true,
