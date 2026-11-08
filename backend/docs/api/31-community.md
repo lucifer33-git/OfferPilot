@@ -21,8 +21,10 @@
 鉴权：可选 Bearer。
 
 - 未登录：仅返回 `PUBLISHED` 帖子；
-- 已登录：返回 `PUBLISHED` 帖子 + **本人**的 `PENDING` 帖子（列表项带 `status`，刷新后待审徽标不丢失）；
-- 他人的 `PENDING` / `REMOVED` 帖子一律不返回，`total` 同样不计数。
+- 已登录：返回 `PUBLISHED` 帖子 + **本人**的 `PENDING` / `REMOVED` 帖子
+  （列表项带 `status` 与 `review`，刷新后待审徽标、驳回原因都不丢失）；
+- 他人的 `PENDING` / `REMOVED` 帖子一律不返回，`total` 同样不计数；
+- `review` 为最近一次人工处置 `{action, reason, reviewed_at}`，未处置时为 `null`。
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
@@ -67,27 +69,32 @@
 | `author` | object | `name` 取昵称；`school` 取画像学校，未填为空串；`avatarText` 取昵称首字 |
 | `tags` | string[] | 最多 5 个 |
 | `createdAt` | string | CST 展示时间 |
-| `repliesCount` | int | 已发布评论数；待审核评论不计入 |
+| `repliesCount` | int | 已发布评论数；本人待审 / 已处置评论不计入 |
 | `likes` | int | 当前恒为 `0`（点赞未实现） |
 | `summary` | string | 正文压缩空白后截断 80 字 |
-| `status` | string | `PUBLISHED` / `PENDING` / `REMOVED`；本人 `PENDING` 可见，其余待审内容不可见 |
+| `status` | string | `PUBLISHED` / `PENDING` / `REMOVED`；本人 `PENDING` / `REMOVED` 可见，其余待审内容不可见 |
+| `review` | object \| null | 最近一次人工处置 `{action, reason, reviewed_at}` |
 
 ## 3 帖子详情
 
 `GET /api/v1/community/posts/{post_id}`
 
-鉴权：无需。仅返回 `PUBLISHED` 帖子；不存在或非 `PUBLISHED` 返回 `404 / 80001`。
+鉴权：可选 Bearer。未登录仅返回 `PUBLISHED` 帖子；登录用户额外可读**本人**的
+`PENDING` / `REMOVED` 帖子（带 `review`），用于查看审核状态与驳回理由。
+不存在或对当前用户不可见统一返回 `404 / 80001`。
 
 响应 `data` 直接是帖子对象（不是分页包装），在列表字段基础上增加：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `body` | string | 正文全文 |
-| `replies` | array | 已发布评论，按时间升序 |
+| `replies` | array | 已发布评论 + 本人待审 / 已处置评论，按时间升序 |
 | `replies[].id` | string | 评论 ID |
 | `replies[].author` | object | 同帖子 `author` 结构 |
 | `replies[].createdAt` | string | CST 展示时间 |
 | `replies[].content` | string | 评论正文 |
+| `replies[].status` | string | `PUBLISHED` / `PENDING` / `REMOVED` |
+| `replies[].review` | object \| null | 本人评论最近一次人工处置结果 |
 
 ## 4 发帖
 
@@ -174,7 +181,8 @@
 }
 ```
 
-只有 `PUBLISHED` 评论会累加 `repliesCount` 并出现在详情 `replies` 中。
+只有 `PUBLISHED` 评论会累加 `repliesCount` 并对所有读者展示；
+评论作者本人额外能在详情 `replies` 中看到自己 `PENDING` / `REMOVED` 的评论及 `review`。
 
 ## 6 隐式审核
 
@@ -183,15 +191,16 @@
 | decision | 业务处理 | HTTP |
 |---|---|---|
 | `allow` | 直接发布，`status=PUBLISHED` | `201` |
-| `flag` | 写入但置为待审核，`status=PENDING`，仅作者本人列表/详情可见 | `201` |
+| `flag` | 写入但置为待审核，`status=PENDING`，仅作者本人列表/详情可见；等待管理员人工复核 | `201` |
 | `block` | 拒绝写入，返回 `422 / 80003`；内容不落库 | `422` |
 
 ### 6.2 审核链路
 
-1. **规则审核先行**（始终执行）：关键词、长度、链接数量、手机号 / 邮箱 / 身份证 / 疑似学号；
-2. **BYOK 模型审核**（仅在用户已配置可用模型时）：返回 `allow / flag / block` 与原因码；
-3. **降级**：模型未配置、超时、上游失败、输出格式不合法时，一律采用规则结论，**不会阻断正常发帖**；
-4. **隐私硬底线**：即使模型放行，规则命中手机号 / 邮箱 / 身份证 / 疑似学号时，至少升级为 `flag`（`source=hybrid`）。
+1. **平台不提供审核算力，模型层不参与放行决策**：默认只跑本地规则；
+2. **规则审核先行**（始终执行）：关键词、长度、链接数量、手机号 / 邮箱 / 身份证 / 疑似学号；
+3. **BYOK 模型审核**（仅在用户已配置可用模型时）：返回 `allow / flag / block` 与原因码，仅作辅助判断；
+4. **降级**：模型未配置、超时、上游失败、输出格式不合法时，一律采用规则结论，**不会阻断正常发帖**；
+5. **隐私硬底线**：即使模型放行，规则命中手机号 / 邮箱 / 身份证 / 疑似学号时，至少升级为 `flag`（`source=hybrid`）。
 
 ### 6.3 常见原因码
 
@@ -255,5 +264,10 @@
 
 - 编辑 / 删除帖子、删除评论；
 - 点赞 / 取消点赞（`likes` 恒为 `0`）；
-- 举报帖子；
-- 管理端人工复核入口（`PENDING` 内容目前只能通过数据库人工处理）。
+- 举报帖子。
+
+管理端人工复核入口**已实现**，见
+[02-admin-api.md 第 7 章](./02-admin-api.md#7-平台内容审核adminmoderation)：
+`GET/PATCH /api/v1/admin/moderation/posts|comments` 管理待审队列与处置，
+`GET /api/v1/admin/moderation/records|actions` 查询原始审核记录与人工处置留痕；
+`SCHOOL_ADMIN` 仅限本校，`SUPER_ADMIN` 全部。

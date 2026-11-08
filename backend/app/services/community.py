@@ -5,8 +5,9 @@
 - flag → 写入但进入待审核（PENDING），仅作者本人可见，列表中带 `status`；
 - block → 抛 80003，内容不落库；审核记录已独立提交，仍可追溯。
 
-已发布内容对所有人生效；待审核帖子只对作者本人可见，评论仍只返回 PUBLISHED。
-被 flag 的内容由后续人工复核处理（当前无管理端入口）。
+作者本人可见性：自己的 `PENDING` 与 `REMOVED` 帖子/评论会额外返回，
+并带 `review`（最近一次人工处置的动作、理由与时间），避免被驳回后静默消失；
+他人的待审 / 已下架内容仍然完全不可见。
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError
 from app.models import CommunityComment, CommunityPost, StudentProfile, User
 from app.services import moderation as moderation_service
+from app.services.moderation import latest_reviews, review_payload
 from app.utils.context import iso_now
 
 STATUS_PUBLISHED = "PUBLISHED"
@@ -72,6 +74,7 @@ def _post_payload(
     *,
     include_body: bool = False,
     replies: list[dict] | None = None,
+    review: dict | None = None,
 ) -> dict:
     payload = {
         "id": post.id,
@@ -83,6 +86,7 @@ def _post_payload(
         "likes": post.like_count,
         "summary": _summary(post.body),
         "status": post.status,
+        "review": review,
     }
     if include_body:
         payload["body"] = post.body
@@ -96,15 +100,15 @@ async def list_posts(
 ) -> dict:
     """公开帖子分页；返回前端约定的 `list / page / pageSize / total`。
 
-    登录用户额外能看到**自己**的待审核帖子（`PENDING`），列表项带 `status`，
-    刷新后徽标不会消失；他人待审内容仍然完全不可见。
+    登录用户额外能看到**自己**的待审核（`PENDING`）与已驳回/下架（`REMOVED`）
+    帖子，列表项带 `status` 与 `review`，刷新后状态不会丢失；他人内容仍然不可见。
     """
     if viewer_id:
         conditions = [
             or_(
                 CommunityPost.status == STATUS_PUBLISHED,
                 and_(
-                    CommunityPost.status == STATUS_PENDING,
+                    CommunityPost.status.in_((STATUS_PENDING, STATUS_REMOVED)),
                     CommunityPost.user_id == viewer_id,
                 ),
             )
@@ -124,8 +128,15 @@ async def list_posts(
         )
     ).all()
     authors = await _author_map(db, {item.user_id for item in posts})
+    reviews = await latest_reviews(
+        db, content_type="POST", content_ids=[item.id for item in posts]
+    )
     items = [
-        _post_payload(item, authors.get(item.user_id, _author_payload(None, None)))
+        _post_payload(
+            item,
+            authors.get(item.user_id, _author_payload(None, None)),
+            review=review_payload(reviews.get(item.id)),
+        )
         for item in posts
     ]
     return {
@@ -145,7 +156,7 @@ async def get_post_detail(
             or_(
                 CommunityPost.status == STATUS_PUBLISHED,
                 and_(
-                    CommunityPost.status == STATUS_PENDING,
+                    CommunityPost.status.in_((STATUS_PENDING, STATUS_REMOVED)),
                     CommunityPost.user_id == viewer_id,
                 ),
             )
@@ -156,18 +167,33 @@ async def get_post_detail(
     if post is None:
         raise ApiError(80001)
 
+    comment_conditions = [CommunityComment.post_id == post.id]
+    if viewer_id:
+        # 作者本人能看到自己的待审 / 已处置评论，其他人只看到已发布评论
+        comment_conditions.append(
+            or_(
+                CommunityComment.status == STATUS_PUBLISHED,
+                and_(
+                    CommunityComment.status.in_((STATUS_PENDING, STATUS_REMOVED)),
+                    CommunityComment.user_id == viewer_id,
+                ),
+            )
+        )
+    else:
+        comment_conditions.append(CommunityComment.status == STATUS_PUBLISHED)
+
     comments = (
         await db.scalars(
             select(CommunityComment)
-            .where(
-                CommunityComment.post_id == post.id,
-                CommunityComment.status == STATUS_PUBLISHED,
-            )
+            .where(*comment_conditions)
             .order_by(CommunityComment.created_at.asc(), CommunityComment.id)
         )
     ).all()
     authors = await _author_map(
         db, {post.user_id} | {item.user_id for item in comments}
+    )
+    reviews = await latest_reviews(
+        db, content_type="COMMENT", content_ids=[item.id for item in comments]
     )
     replies = [
         {
@@ -175,14 +201,20 @@ async def get_post_detail(
             "author": authors.get(item.user_id, _author_payload(None, None)),
             "createdAt": _display_time(item.created_at),
             "content": item.body,
+            "status": item.status,
+            "review": review_payload(reviews.get(item.id)),
         }
         for item in comments
     ]
+    post_reviews = await latest_reviews(
+        db, content_type="POST", content_ids=[post.id]
+    )
     return _post_payload(
         post,
         authors.get(post.user_id, _author_payload(None, None)),
         include_body=True,
         replies=replies,
+        review=review_payload(post_reviews.get(post.id)),
     )
 
 
@@ -263,6 +295,7 @@ async def create_comment(db: AsyncSession, user: User, post_id: str, payload) ->
             "createdAt": _display_time(comment.created_at),
             "content": comment.body,
             "status": comment.status,
+            "review": None,
         },
         "moderation": moderation_service.moderation_payload(outcome),
     }

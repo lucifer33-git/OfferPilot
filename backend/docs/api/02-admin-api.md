@@ -1,8 +1,12 @@
 # 02 · 管理端接口契约（面向平台运营人员）
 
-> 契约版本：**v1.0-draft**（2026-11-01）· 产出者：backend-ai
+> 契约版本：**v1.1**（2026-11-08）· 产出者：backend-ai
 > 依赖：[00-conventions.md](./00-conventions.md)（信封、错误码、校验、幂等、异步任务），本文不重复定义。
-> 前缀：`/api/v1/admin/**` · 鉴权：`Authorization: Bearer <admin_access_token>`（`aud=admin`）+ RBAC。
+> 前缀：`/api/v1/admin/**` · 鉴权：`Authorization: Bearer <access_token>`（**用户身份令牌**）+ 角色校验。
+>
+> **实现状态**：第 7 章「平台内容审核」已落地并通过测试；其余章节仍为规划稿，路径与字段以对应实现章节为准。
+> 角色模型以实现为准：`USER` / `SCHOOL_ADMIN` / `SUPER_ADMIN`。本文历史章节中的 `OPERATOR` / `AUDITOR`
+> 为早期规划概念，尚未实现。内容审核接口统一使用 `require_admin`，即 `SCHOOL_ADMIN` 或 `SUPER_ADMIN`。
 
 **接口总览**
 
@@ -12,11 +16,11 @@
 | 管理员账号 | `/api/v1/admin/admins` | 6 |
 | 用户账号管理 | `/api/v1/admin/users` | 5 |
 | 岗位数据维护 | `/api/v1/admin/jobs` | 8 |
-| 平台内容审核 | `/api/v1/admin/moderation` | 5 |
+| 平台内容审核（已实现） | `/api/v1/admin/moderation` | 6 |
 | 系统配置 | `/api/v1/admin/configs` | 3 |
 | 审计日志 | `/api/v1/admin/audit-logs` | 1 |
 | 数据统计看板 | `/api/v1/admin/stats` | 5 |
-| **合计** | | **39** |
+| **合计** | | **40** |
 
 ---
 
@@ -551,94 +555,113 @@ GET /api/v1/admin/jobs/imports/{import_id}
 
 ## 7 平台内容审核（`/api/v1/admin/moderation`）
 
-### 7.1 待审内容列表
+### 7.0 定位与审核模型（实现说明）
+
+- **平台不提供审核算力，审核以人工复核为主。** 自动层仅保留本地规则（敏感词、PII、外链数量），
+  且始终同步执行；模型审核只在发帖人自己配置 BYOK 时才会追加，模型超时/失败/解析失败都会降级回规则结论，
+  不阻断发帖，也不参与放行决策。
+- 规则命中 `flag` 的内容以 `PENDING` 入库，只能由管理员通过本章接口放行或驳回/下架；
+  规则命中 `block` 的内容不落库（留痕仍写入 `moderation_records`），无需人工处理。
+- **权限**：`require_admin`，即 `SCHOOL_ADMIN` 或 `SUPER_ADMIN`。
+  - `SCHOOL_ADMIN` 仅能查看/处置**作者本校**的帖子与评论；账号未绑定合法学校一律拒绝；
+  - `SUPER_ADMIN` 可查看全部，并可按 `school_code` 筛选；
+  - 跨校访问统一返回 `403 / 20008`，不暴露他人内容是否存在。
+- **作者可见性**：作者的 `PENDING` / `REMOVED` 内容在社区接口中仍然返回本人，
+  并附带 `review`（最近一次处置动作、理由、时间），不会静默消失；其他用户不可见。
+
+### 7.1 ModerationItem（响应对象）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `content_type` | string | `POST` / `COMMENT` |
+| `id` | string | 帖子或评论 ID |
+| `title` | string | 帖子标题（评论无此字段） |
+| `excerpt` | string | 命中时的**脱敏**内容摘要（来自 `moderation_records`） |
+| `status` | string | `PENDING` / `PUBLISHED` / `REMOVED` |
+| `author` | object | `{student_id(脱敏), nickname, school_code, school_name}` |
+| `moderation` | object \| null | `{decision, reason_code, reason_text, source, model, error_kind, created_at}` |
+| `created_at` | string | ISO 时间 |
+| `review` | object \| null | `{action, reason, reviewed_at}`，未处置为 `null` |
+| `post_id` / `post_title` | string | 仅评论返回，便于定位上下文 |
+
+### 7.2 帖子审核队列
 
 ```
 GET /api/v1/admin/moderation/posts
 ```
 
-- **鉴权**：Bearer · **权限点**：`content:review`
+- **鉴权**：Bearer · `SCHOOL_ADMIN` / `SUPER_ADMIN`
 - **Query 参数**
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `status` | string | 否 | 默认 `PENDING`；也支持 `APPROVED`/`REJECTED`/`HIDDEN` |
-| `risk_label` | string | 否 | 风控标签过滤 |
-| `q` | string | 否 | 内容关键词 |
-| `submitted_from` / `submitted_to` | string | 否 | `YYYY-MM-DD` |
-| `sort` | string | 否 | `submitted_at`（默认升序，先到先审） |
-| `page` / `page_size` | int | 否 | 通用约定 |
+| `status` | string | 否 | 默认 `PENDING`；可选 `PUBLISHED` / `REMOVED` |
+| `reason_code` | string | 否 | 按命中原因过滤，如 `RULE_PII` / `RULE_LINK` |
+| `school_code` | string | 否 | 仅 `SUPER_ADMIN` 生效 |
+| `page` / `page_size` | int | 否 | 默认 1 / 20，`page_size` 上限 50 |
 
-- **成功 `200`**：`data.items`（ModerationItem[]）
+- **成功 `200`**：`data = {items: ModerationItem[], page, page_size, total, has_next}`，按提交时间升序（先到先审）
 - **错误**：`403/20008`
 
-### 7.2 审核单条内容
+### 7.3 评论审核队列
+
+```
+GET /api/v1/admin/moderation/comments
+```
+
+- Query 与响应结构同 7.2，条目额外带 `post_id` / `post_title`。
+
+### 7.4 处置帖子
 
 ```
 PATCH /api/v1/admin/moderation/posts/{post_id}
 ```
 
-- **鉴权**：Bearer · **权限点**：`content:review`
-- **路径参数**：`post_id`（帖子或评论 ID）
 - **请求体**
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `action` | string | 是 | `APPROVE` / `REJECT` / `HIDE` |
-| `reason` | string | 否 | ≤ 200；`REJECT`/`HIDE` 时必填，作为对作者的说明 |
+| `reason` | string | 否 | ≤ 200；`REJECT` / `HIDE` 时必填，展示给作者并写入留痕 |
 
-- **成功 `200`**：`data.item`（ModerationItem，`status` 已更新）
-- **错误**：`404/90004` 任务不存在；`409/90004` 已审核过（不可重复处置）；`422/90008` 动作与内容类型不匹配；`403/20008`
+- **状态流转**
 
-### 7.3 举报工单列表
+| 动作 | 允许的当前状态 | 目标状态 | 语义 |
+|---|---|---|---|
+| `APPROVE` | `PENDING`（`PUBLISHED` 幂等） | `PUBLISHED` | 通过 |
+| `REJECT` | `PENDING`（`REMOVED` 幂等） | `REMOVED` | 驳回 |
+| `HIDE` | `PUBLISHED`（`REMOVED` 幂等） | `REMOVED` | 下架 |
+
+- **成功 `200`**：`data` = 更新后的 `ModerationItem`
+- **幂等**：已处于目标状态时返回 200，不新增 `moderation_actions` 留痕
+- **错误**：`404/80001` 帖子不存在；`409/80008` 当前状态不允许该处置；`422/10001` 理由缺失；`403/20008`
+
+### 7.5 处置评论
 
 ```
-GET /api/v1/admin/moderation/reports
+PATCH /api/v1/admin/moderation/comments/{comment_id}
 ```
 
-- **鉴权**：Bearer · **权限点**：`content:review`
-- **Query**：`status`（默认 `PENDING`）、`reason`、`target_type`、`page`、`page_size`、`sort`（默认 `created_at` 升序）
-- **成功 `200`**：`data.items`（ReportTicket[]）
+- 请求体、状态流转与错误同 7.4；`404/80002` 表示评论不存在。
+- 通过待审评论时帖子 `reply_count + 1`；下架已发布评论时 `reply_count - 1`（不低于 0）。
+
+### 7.6 原始审核记录与处置留痕
+
+```
+GET /api/v1/admin/moderation/records
+GET /api/v1/admin/moderation/actions
+```
+
+- **records**：自动审核原始留痕（`moderation_records`），Query：`content_type`（`POST`/`COMMENT`）、
+  `content_id`、`decision`（`allow`/`flag`/`block`）、`page`、`page_size`；
+  返回 `id / content_type / content_id / decision / reason_code / reason_text / source / model /
+  error_kind / latency_ms / excerpt / content_hash / author / created_at`。
+- **actions**：人工处置留痕（`moderation_actions`），Query：`content_type`、`content_id`、
+  `action`（`APPROVE`/`REJECT`/`HIDE`）、`page`、`page_size`；
+  返回 `id / content_type / content_id / action / old_status / new_status / reason / school_code /
+  actor / author / created_at`。
+- 两接口均按学校隔离：`SCHOOL_ADMIN` 只能查到本校作者/本校留痕。
 - **错误**：`403/20008`
-
-### 7.4 处置举报
-
-```
-PATCH /api/v1/admin/moderation/reports/{report_id}
-```
-
-- **鉴权**：Bearer · **权限点**：`content:review`
-- **请求体**
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `action` | string | 是 | `RESOLVE`（成立）/ `DISMISS`（不成立） |
-| `resolution` | string | 是 | ≤ 200，处置说明 |
-| `punish` | string | `RESOLVE` 时必填 | `NONE` / `WARN` / `HIDE_CONTENT` / `BAN_USER_7D` / `BAN_USER_PERMANENT` |
-
-- **成功 `200`**：`data.report`（ReportTicket，`status` 已更新）；触发 `HIDE_CONTENT`/`BAN_*` 时同事务执行并写审计
-- **错误**：`404/90004`；`409/90004`；`422/10001`；`403/20008`
-
-### 7.5 批量审核
-
-```
-POST /api/v1/admin/moderation/batch-reviews
-```
-
-- **鉴权**：Bearer · **权限点**：`content:review`
-- **请求体**
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `items` | object[] | 是 | ≤ 100，`[{content_id, action, reason}]` |
-
-- **成功 `200`**（部分成功也返回 200）
-
-```json
-{ "code": 0, "message": "ok", "data": { "succeeded": 98, "failed": [ { "content_id": "0193...", "code": "90004", "message": "已审核过" } ] }, "request_id": "...", "server_time": "..." }
-```
-
-- **错误**：`422/10001` 超过 100 条；`403/20008`
 
 ---
 

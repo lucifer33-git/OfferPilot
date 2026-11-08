@@ -14,11 +14,13 @@ import logging
 import re
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai.guard import mask_pii
-from app.models import ModerationRecord, User
+from app.models import ModerationAction, ModerationRecord, User
 from app.services import ai_generation
+from app.utils.context import iso_now
 
 logger = logging.getLogger("app.moderation")
 
@@ -205,11 +207,46 @@ def moderation_payload(outcome: ModerationOutcome) -> dict:
     }
 
 
+def review_payload(action: ModerationAction | None) -> dict | None:
+    """作者端与队列共用的处置结果摘要；未处置返回 None。"""
+    if action is None:
+        return None
+    return {
+        "action": action.action,
+        "reason": action.reason,
+        "reviewed_at": iso_now(action.created_at),
+    }
+
+
+async def latest_reviews(
+    db: AsyncSession, *, content_type: str, content_ids: list[str]
+) -> dict[str, ModerationAction]:
+    """批量取每条内容最近一次处置，供作者端回显与队列展示。"""
+    if not content_ids:
+        return {}
+    rows = (
+        await db.scalars(
+            select(ModerationAction)
+            .where(
+                ModerationAction.content_type == content_type,
+                ModerationAction.content_id.in_(content_ids),
+            )
+            .order_by(ModerationAction.created_at.desc(), ModerationAction.id)
+        )
+    ).all()
+    result: dict[str, ModerationAction] = {}
+    for row in rows:
+        result.setdefault(row.content_id, row)
+    return result
+
+
 __all__ = [
     "ModerationOutcome",
     "ModerationVerdict",
     "content_hash",
+    "latest_reviews",
     "moderate_text",
     "moderation_payload",
+    "review_payload",
     "rule_moderate",
 ]
