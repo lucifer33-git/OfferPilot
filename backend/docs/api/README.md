@@ -28,7 +28,7 @@
 | 登录注册（`10-auth.md`） | 🟢 **已实现（2026-11-02）** | 5 个接口：验证码、注册、登录、刷新、登出；18 个 pytest 用例通过 |
 | JWT 鉴权体系 | 🟢 **已实现（2026-11-03）** | `get_current_user` 依赖、access 与会话绑定（登出即失效）、`GET /users/me`；10 个 pytest 用例通过 |
 | 简历模板列表 | 🟢 **已实现（2026-11-05）** | `GET /resume-templates` 公开只读，4 个真实可编译 LaTeX 模板 |
-| 简历生成（异步） | 🟢 **已实现（2026-11-05）** | `POST /resumes` 202 排队 + 轮询 + PDF/.tex 文件流下载，见 `20-resume.md` |
+| 简历生成（异步） | 🟢 **已实现（2026-11-05，2026-11-08 加排队/免费窗口）** | `POST /resumes` 202 排队 + 轮询 + PDF/.tex 文件流下载；全局并发闸门、同用户单任务、新人 14 天免费，见 `20-resume.md` 第 7 节 |
 | 学号直注（公测） | 🟢 **已实现（2026-11-05）** | `REGISTRATION_MODE` 默认 `sms`（fail-closed），见 `10-auth.md` §17 |
 | 技术前沿动态（看板） | 🟢 **已实现（2026-11-06）** | GitHub 公开仓库快照 + 只读聚合接口，见 `30-tech-frontier.md`；离线导入与真实刷新脚本分离 |
 | 智能体知识库 + 命令入口 | 🟢 **已实现（2026-11-06）** | 24 条结构化知识条目 + `/help`、`/gaps`、`/metric`、`/resources`；未配置 BYOK 也可用，见 `30-agent.md` |
@@ -53,13 +53,13 @@
 | `POST /auth/login` | `{phone \| student_id, password}`，二选一且只能一个；无 `login_type` 字段；未知字段 422 | `data.user`（`phone`/`student_id` 已脱敏）+ `data.tokens{access_token, refresh_token, token_type:"Bearer", expires_in}` | 账号或密码错误 401/`20005`；失败过多 429/`20010`；IP 限流 429/`10004` |
 | `POST /auth/refresh` | `{refresh_token}` | `data` 直接是令牌对象 `{access_token, refresh_token, token_type, expires_in}`（**不再包 `tokens`**，无 `user`） | access 30 min、refresh 7 天；refresh 轮换；无效 401/`20004` |
 | `GET /resume-templates` | 无参数、无鉴权 | `data.templates[]`：`template_id`、`name`、`scenario`、`description`、`preview_url`（本期恒为 `null`）、`recommended`、`columns` | 已挂载；4 个模板：`classic`、`compact`、`academic`、`cjk`；均为真实 LaTeX 版式 |
-| `POST /resumes` | Header `Idempotency-Key` **必填** 8–64 位；body `{title?, target_job_id?, template_id?}`（`template_id` 默认 `classic`，取值见上） | **202** `data{task_id, status:"QUEUED", poll_url, quota_remaining}` | 未知模板 422/`10001`；同键不同参 409/`10005`；同键同参返回原任务不重复扣额度；额度不足 429/`50005` |
+| `POST /resumes` | Header `Idempotency-Key` **必填** 8–64 位；body `{title?, target_job_id?, template_id?}`（`template_id` 默认 `classic`，取值见上） | **202** `data{task_id, status:"QUEUED", poll_url, quota_remaining, resume_quota_mode, resume_free}` | 未知模板 422/`10001`；同键不同参 409/`10005`；同键同参返回原任务不重复扣额度；同用户已有活动任务且内容不同 409/`50007`；全局排队满 503/`50006`；额度不足 429/`50005`；新人 14 天内不扣额度 |
 | `GET /resumes/{task_id}` | Path `task_id`；Bearer | `data.task{task_id, status, title, template, target_job_id, error, created_at, completed_at, artifacts[]}`；`artifacts` 项含 `file_type`(`PDF`/`TEX`)、`mime_type`、`size_bytes`、`sha256`、`download_url` | 状态枚举：`QUEUED`/`PROCESSING`/`SUCCEEDED`/`FAILED`/`TIMEOUT`；失败 `error{code, message, retryable[, line]}`；非本人 404/`10002` |
 | `GET /resumes/{task_id}/files/pdf`<br>`GET /resumes/{task_id}/files/tex` | Bearer；无 body | **文件流**（`FileResponse`），`Content-Type: application/pdf` / `application/x-tex`，`Cache-Control: private, no-store` | 不是签名 URL；未成功 409/`10003`；不存在或非本人 404/`10002` |
 | `POST /auth/register` | `{method:"sms"\|"student_id", phone?, code?, student_id?, password, nickname?, agree_terms:true}` | **201** `data.user` + `data.tokens`；`Location: /api/v1/users/me` | `method` 默认 `sms`；学号注册时 `phone`/`code` 必须缺省，短信注册时 `student_id` 必须缺省 |
 | `POST /auth/verification-codes` | `{phone, scene:"REGISTER"}` | `data{expires_in:300, cooldown_seconds:60, debug_code}` | `debug_code` 仅本地 + `SMS_DEBUG_MODE` 时返回；短信通道关闭时 403/`30006` |
 | `GET /auth/registration-status` | 无参数、无鉴权 | `data{registration_open, seat_limit, registered_users, seats_remaining, invite_code_required, default_school_code, schools[]}` | 只读聚合数字，无任何用户信息；`schools[]` 含每校 `seat_limit/registered_users/seats_remaining/invite_code_prefix`；IP 60 次/分钟独立限额，见 `10-auth.md` §18 |
-| `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`role`、`school_code`、`entitlement_type`、`quota_remaining`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56`；`role` 为 `USER/SCHOOL_ADMIN/SUPER_ADMIN` |
+| `GET /users/me` | Bearer | `data.user`（含 `student_id` 脱敏、`role`、`school_code`、`entitlement_type`、`quota_remaining`、`resume_quota_mode`、`resume_free`、`profile_completeness`） | 学号用户 `phone=null`、`student_id` 形如 `20******56`；`role` 为 `USER/SCHOOL_ADMIN/SUPER_ADMIN`；`resume_quota_mode=FREE_WINDOW` 时前端不要显示「已消耗 N 次」 |
 | `GET /admin/admins` | Bearer（仅 `SUPER_ADMIN`）；`school_code`、`page`、`page_size` | `data{items[], page, page_size, total, has_next}` | 管理员列表；非超管 403/`20008`，见 `36-admin-roles.md` |
 | `PUT /admin/admins/{student_id}` | Bearer（仅 `SUPER_ADMIN`）；`{role, school_code?}` | `data` 管理端用户摘要 | 授予/变更；最后超管降级 409/`90003`，目标未注册 404/`30002` |
 | `DELETE /admin/admins/{student_id}` | Bearer（仅 `SUPER_ADMIN`） | `data` 管理端用户摘要（`role=USER`） | 撤销但保留账号；最后超管 409/`90003` |

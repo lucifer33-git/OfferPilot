@@ -137,6 +137,15 @@ class Settings(BaseSettings):
     latex_cjk_font_path: str = "C:/Windows/Fonts/"
     latex_cjk_font_name: str = "simsun.ttc"
     latex_compile_timeout_seconds: int = 60
+    # 新用户注册后 N 天内简历生成免费、不扣额度；0 表示关闭免费窗口
+    # 口径：now < users.created_at + N 天（按注册时刻起算，含第 N 天）
+    resume_free_window_days: int = Field(default=14, ge=0)
+    # 全局同时编译的简历任务数上限：2C4G 单 worker 建议 1–2，xelatex 是 CPU/内存瓶颈
+    resume_compile_max_concurrency: int = Field(default=2, ge=1)
+    # 全局排队上限（QUEUED 任务数，最小 1）：超过后创建请求直接返回 50006，避免静默卡死
+    resume_queue_max_pending: int = Field(default=10, ge=1)
+    # 单个任务在队列中的最长等待秒数：超时标记为可重试失败（RESUME_QUEUE_TIMEOUT）
+    resume_queue_max_wait_seconds: int = Field(default=120, ge=1)
 
     # 分页：默认 20，上限 100（契约 00-conventions §4）
     pagination_default_size: int = 20

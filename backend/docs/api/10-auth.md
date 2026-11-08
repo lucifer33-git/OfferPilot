@@ -25,7 +25,9 @@
 | `phone` | string \| null | **脱敏** `138****1234`；学号注册用户没有手机号 → `null` |
 | `student_id` | string \| null | v0.3：**脱敏** `20******56`（保留前后各 2 位）；短信注册用户为 `null` |
 | `entitlement_type` | string | 额度类型：`FREE` / `SUFE_FREE` 等 |
-| `quota_remaining` | int \| null | 剩余额度；`null` 表示不限额度（演示账号） |
+| `quota_remaining` | int \| null | 共享额度池真实余额；`null` 表示不限额度（演示账号） |
+| `resume_quota_mode` | string | **简历生成**额度展示口径：`UNLIMITED` / `FREE_WINDOW` / `QUOTA`；`FREE_WINDOW` 时前端不要显示「已消耗 N 次」 |
+| `resume_free` | object | 新人简历免费窗口：`{active: bool, ends_at: string\|null, window_days: int}`；口径见 `20-resume.md` 第 7 节 |
 | `nickname` | string | 2–20 字符；注册未填时为「同学_」+ 手机号/学号后 4 位 |
 | `avatar_url` | string \| null | 本轮恒为 null（头像功能未实施） |
 | `status` | string | `ACTIVE` / `DISABLED` / `DEACTIVATED` |

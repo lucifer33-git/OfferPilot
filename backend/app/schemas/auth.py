@@ -110,6 +110,10 @@ class AuthUser(BaseModel):
     school_code: str | None = None
     entitlement_type: str
     quota_remaining: int | None = None
+    # 简历生成额度展示口径：UNLIMITED / FREE_WINDOW / QUOTA
+    resume_quota_mode: str | None = None
+    # 新人简历免费窗口：{active, ends_at, window_days}
+    resume_free: dict | None = None
     created_at: str
 
 

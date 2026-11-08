@@ -10,6 +10,9 @@ import os
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("JWT_SECRET", "test-only-secret-0123456789abcdef0123")
 os.environ.setdefault("SMS_DEBUG_MODE", "true")
+# 避免本地 backend/.env（如 REGISTRATION_MODE=student_id）影响单测注册流程；
+# 需要验证特定注册模式的用例会在用例内显式 monkeypatch。
+os.environ.setdefault("REGISTRATION_MODE", "both")
 os.environ.setdefault("BETA_INVITE_CODES", "test-invite-2026,test-invite-backup")
 os.environ.setdefault("CORS_ALLOW_ORIGINS", "http://localhost:5173")
 # BYOK 测试密钥：只在测试进程注入，真实环境必须由部署方设置

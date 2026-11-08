@@ -51,6 +51,8 @@ async def test_create_task_and_download_files(
 ):
     monkeypatch.setattr(settings, "artifact_storage_dir", str(tmp_path))
     monkeypatch.setattr(resume_service, "_render_files", _fake_render)
+    # 本用例验证原有扣额度逻辑，关闭新人免费窗口
+    monkeypatch.setattr(settings, "resume_free_window_days", 0)
     me = await user_factory(phone="13900000060")
 
     # 无岗位数据时只验证不绑定目标岗位的成功路径
@@ -87,6 +89,8 @@ async def test_create_task_and_download_files(
 async def test_resume_idempotency(client: AsyncClient, user_factory, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "artifact_storage_dir", str(tmp_path))
     monkeypatch.setattr(resume_service, "_render_files", _fake_render)
+    # 关闭免费窗口，确保「不重复扣额度」断言有真实扣减基线
+    monkeypatch.setattr(settings, "resume_free_window_days", 0)
     me = await user_factory(phone="13900000061")
     headers = {**me["headers"], "Idempotency-Key": "resume-key-0002"}
 

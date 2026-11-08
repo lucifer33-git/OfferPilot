@@ -33,6 +33,7 @@ from app.models import User, UserRole, UserSession, UserStatus
 from app.schemas.auth import AuthUser, LoginRequest, RegisterRequest, TokenPair
 from app.services import admin as admin_service
 from app.services import verification as verification_service
+from app.services.quota import quota_mode, resume_free_payload
 from app.utils.context import iso_now, utcnow
 from app.utils.masking import mask_phone, mask_student_id
 
@@ -138,6 +139,9 @@ def to_auth_user(user: User) -> AuthUser:
         school_code=user.school_code,
         entitlement_type=user.entitlement_type,
         quota_remaining=user.quota_remaining,
+        # 免费窗口期简历额度展示口径；前端按 resume_quota_mode 决定是否显示“已消耗 N 次”
+        resume_quota_mode=quota_mode(user),
+        resume_free=resume_free_payload(user),
         created_at=iso_now(user.created_at),
     )
 

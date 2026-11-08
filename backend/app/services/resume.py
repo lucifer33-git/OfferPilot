@@ -29,9 +29,10 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -46,11 +47,51 @@ from app.models import (
 from app.schemas.resume import ResumeCreate
 from app.services import profile as profile_service
 from app.services import resume_templates
-from app.services.quota import consume_quota
+from app.services.quota import consume_quota, quota_mode, resume_free_payload
 from app.services.resume_templates import ResumeTemplate
 from app.utils.context import iso_now, utcnow
 
 logger = logging.getLogger("app.resume")
+
+# 任务仍占用「活动」名额的状态：同一用户同一时间只允许 1 个排队/执行中的任务
+ACTIVE_TASK_STATUSES = ("QUEUED", "PROCESSING")
+
+# 全局编译并发闸门：单进程内有效（公测强制单 worker）；换共享队列后由队列服务控并发。
+# 按事件循环懒加载，兼容测试每个用例新建 event loop。
+_COMPILE_SEMAPHORE: asyncio.Semaphore | None = None
+_COMPILE_SEMAPHORE_LOOP: asyncio.AbstractEventLoop | None = None
+_COMPILE_SEMAPHORE_LIMIT: int | None = None
+
+
+def _compile_semaphore() -> asyncio.Semaphore:
+    global _COMPILE_SEMAPHORE, _COMPILE_SEMAPHORE_LOOP, _COMPILE_SEMAPHORE_LIMIT
+    loop = asyncio.get_running_loop()
+    limit = max(1, int(settings.resume_compile_max_concurrency))
+    if (
+        _COMPILE_SEMAPHORE is None
+        or _COMPILE_SEMAPHORE_LOOP is not loop
+        or limit != _COMPILE_SEMAPHORE_LIMIT
+    ):
+        _COMPILE_SEMAPHORE = asyncio.Semaphore(limit)
+        _COMPILE_SEMAPHORE_LOOP = loop
+        _COMPILE_SEMAPHORE_LIMIT = limit
+    return _COMPILE_SEMAPHORE
+
+
+# 创建任务准入锁：单 worker 内串行化「查活动任务 → 查队列 → 插入 → 扣额度」，
+# 避免同用户并发提交插入两个活动任务、或并发请求同时通过队列上限检查。
+_ADMISSION_LOCK: asyncio.Lock | None = None
+_ADMISSION_LOCK_LOOP: asyncio.AbstractEventLoop | None = None
+
+
+def _admission_lock() -> asyncio.Lock:
+    global _ADMISSION_LOCK, _ADMISSION_LOCK_LOOP
+    loop = asyncio.get_running_loop()
+    if _ADMISSION_LOCK is None or _ADMISSION_LOCK_LOOP is not loop:
+        _ADMISSION_LOCK = asyncio.Lock()
+        _ADMISSION_LOCK_LOOP = loop
+    return _ADMISSION_LOCK
+
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -702,55 +743,104 @@ async def get_artifact(
     return path, artifact
 
 
+def _same_payload(task: ResumeTask, payload: ResumeCreate) -> bool:
+    """请求内容是否与已有任务一致（幂等复用 / 同用户去重共用判定）。"""
+    return (
+        task.title == payload.title
+        and (task.target_job_id or None) == (payload.target_job_id or None)
+        and task.template == payload.template_id
+    )
+
+
 async def create_task(
     db: AsyncSession,
     user: User,
     payload: ResumeCreate,
     idempotency_key: str,
 ) -> tuple[ResumeTask, bool]:
-    """创建排队任务并扣额度；编译由调用方调度 `run_task` 异步执行。"""
-    existing = await db.scalar(
-        select(ResumeTask).where(
-            ResumeTask.user_id == user.id,
-            ResumeTask.idempotency_key == idempotency_key,
+    """创建排队任务并扣额度；编译由调用方调度 `run_task` 异步执行。
+
+    去重与排队规则：
+    1. 同一 `Idempotency-Key`：同参返回原任务，不同参返回 10005；
+    2. 同一用户已有 QUEUED/PROCESSING 任务：同参直接复用原任务（不重复扣额度），
+       不同参返回 50007（409），避免用户同时排多个任务；
+    3. 全局 QUEUED 任务数达到 `RESUME_QUEUE_MAX_PENDING` 时返回 50006（503），
+       不静默接受后无限等待。
+    """
+    # 单 worker 内串行化准入检查与插入，避免并发提交绕过「同用户单任务 / 队列上限」
+    async with _admission_lock():
+        existing = await db.scalar(
+            select(ResumeTask).where(
+                ResumeTask.user_id == user.id,
+                ResumeTask.idempotency_key == idempotency_key,
+            )
         )
-    )
-    if existing is not None:
-        if (
-            existing.title != payload.title
-            or (existing.target_job_id or None) != (payload.target_job_id or None)
-            or existing.template != payload.template_id
-        ):
-            raise ApiError(10005)
-        return existing, False
+        if existing is not None:
+            if not _same_payload(existing, payload):
+                raise ApiError(10005)
+            return existing, False
 
-    template = resume_templates.get_template(payload.template_id)
-    if template is None:
-        raise ApiError(10001, "简历模板不存在")
+        template = resume_templates.get_template(payload.template_id)
+        if template is None:
+            raise ApiError(10001, "简历模板不存在")
 
-    if payload.target_job_id:
-        target_title = await db.scalar(
-            select(Job.title).where(Job.id == payload.target_job_id, Job.status == "PUBLISHED")
+        if payload.target_job_id:
+            target_title = await db.scalar(
+                select(Job.title).where(
+                    Job.id == payload.target_job_id, Job.status == "PUBLISHED"
+                )
+            )
+            if target_title is None:
+                raise ApiError(40001)
+
+        # 同一用户同一时间只允许 1 个排队/执行中的任务
+        active = await db.scalar(
+            select(ResumeTask)
+            .where(
+                ResumeTask.user_id == user.id,
+                ResumeTask.status.in_(ACTIVE_TASK_STATUSES),
+            )
+            .order_by(ResumeTask.created_at.desc())
+            .limit(1)
         )
-        if target_title is None:
-            raise ApiError(40001)
+        if active is not None:
+            if _same_payload(active, payload):
+                return active, False
+            raise ApiError(50007)
 
-    task = ResumeTask(
-        user_id=user.id,
-        status="QUEUED",
-        title=payload.title,
-        template=template.template_id,
-        target_job_id=payload.target_job_id,
-        idempotency_key=idempotency_key,
-    )
-    db.add(task)
-    await db.flush()
+        # 全局排队上限：超过后明确拒绝，避免请求被静默挂起
+        queued_count = (
+            await db.scalar(
+                select(func.count())
+                .select_from(ResumeTask)
+                .where(ResumeTask.status == "QUEUED")
+            )
+        ) or 0
+        if queued_count >= settings.resume_queue_max_pending:
+            raise ApiError(50006, headers={"Retry-After": "30"})
 
-    await consume_quota(db, user)
-    await db.commit()
-    await db.refresh(task)
-    await db.refresh(user)
-    return task, True
+        task = ResumeTask(
+            user_id=user.id,
+            status="QUEUED",
+            title=payload.title,
+            template=template.template_id,
+            target_job_id=payload.target_job_id,
+            idempotency_key=idempotency_key,
+        )
+        db.add(task)
+        await db.flush()
+
+        await consume_quota(
+            db,
+            user,
+            insufficient_message="简历生成额度已用完，请稍后重试",
+            # 免费窗口只作用于简历生成，报告等其他场景不受影响
+            apply_resume_free_window=True,
+        )
+        await db.commit()
+        await db.refresh(task)
+        await db.refresh(user)
+        return task, True
 
 
 async def _fail_task(db: AsyncSession, task: ResumeTask, error: dict) -> None:
@@ -786,100 +876,145 @@ async def recover_interrupted_tasks() -> int:
     return count
 
 
-async def run_task(task_id: str) -> None:
-    """后台执行编译：QUEUED → PROCESSING → SUCCEEDED / FAILED / TIMEOUT。
-
-    使用独立会话（BackgroundTasks 在响应返回后执行，请求会话已关闭）。
-    任务状态不是 QUEUED 时直接返回，重复调度不会重复扣额度或覆盖结果。
-    """
+async def _mark_queue_timeout(task_id: str) -> None:
+    """排队等待超时：仅当任务仍是 QUEUED 时标记为可重试失败，避免覆盖已开始的任务。"""
     async with db_session.session_scope() as db:
         task = await db.get(ResumeTask, task_id)
         if task is None or task.status != "QUEUED":
             return
+        await _fail_task(
+            db,
+            task,
+            {
+                "code": "RESUME_QUEUE_TIMEOUT",
+                "message": "简历生成排队等待超时，请稍后重试",
+                "retryable": True,
+            },
+        )
 
-        task.status = "PROCESSING"
-        await db.commit()
 
-        user = await db.get(User, task.user_id)
-        if user is None:
-            await _fail_task(
-                db,
-                task,
-                {
-                    "code": "RESUME_USER_MISSING",
-                    "message": "用户不存在，无法生成简历",
-                    "retryable": False,
-                },
-            )
+async def run_task(task_id: str) -> None:
+    """后台执行编译：排队等并发槽位 → QUEUED → PROCESSING → SUCCEEDED / FAILED / TIMEOUT。
+
+    使用独立会话（BackgroundTasks 在响应返回后执行，请求会话已关闭）。
+    - 只有真正拿到全局并发槽位后才置 PROCESSING，前端据此区分「排队中 / 生成中」；
+    - 等待超过 `RESUME_QUEUE_MAX_WAIT_SECONDS` 标记 FAILED（RESUME_QUEUE_TIMEOUT），
+      不会静默卡死；
+    - 任务状态不是 QUEUED 时直接返回，重复调度不会重复扣额度或覆盖结果。
+    """
+    # 先读取任务与排队截止时间，随后立刻释放数据库会话，避免等待期间占用连接
+    async with db_session.session_scope() as db:
+        task = await db.get(ResumeTask, task_id)
+        if task is None or task.status != "QUEUED":
             return
+        deadline = task.created_at + timedelta(
+            seconds=settings.resume_queue_max_wait_seconds
+        )
 
-        try:
-            target_title: str | None = None
-            if task.target_job_id:
-                target_title = await db.scalar(
-                    select(Job.title).where(Job.id == task.target_job_id)
+    remaining = (deadline - utcnow()).total_seconds()
+    if remaining <= 0:
+        await _mark_queue_timeout(task_id)
+        return
+
+    semaphore = _compile_semaphore()
+    try:
+        await asyncio.wait_for(semaphore.acquire(), timeout=remaining)
+    except TimeoutError:
+        await _mark_queue_timeout(task_id)
+        return
+
+    try:
+        async with db_session.session_scope() as db:
+            task = await db.get(ResumeTask, task_id)
+            if task is None or task.status != "QUEUED":
+                return
+
+            task.status = "PROCESSING"
+            await db.commit()
+
+            user = await db.get(User, task.user_id)
+            if user is None:
+                await _fail_task(
+                    db,
+                    task,
+                    {
+                        "code": "RESUME_USER_MISSING",
+                        "message": "用户不存在，无法生成简历",
+                        "retryable": False,
+                    },
                 )
-            profile = await profile_service.serialize_profile(db, user)
-            educations = await profile_service.list_educations(db, user.id)
-            projects = await profile_service.list_projects(db, user.id)
-            template = resume_templates.get_template(task.template)
-            if template is None:
-                template = resume_templates.get_template("classic")
-            assert template is not None
-            photo = _resolve_avatar(user)
-            tex = _build_tex(
-                user,
-                profile,
-                educations,
-                projects,
-                target_title,
-                template,
-                photo_name=_photo_filename(photo) if photo else None,
-            )
-            # 编译是阻塞子进程，放到线程池，避免占用事件循环
-            files = await asyncio.to_thread(_render_files, task.id, tex, photo)
-        except ResumeCompileTimeout as exc:
-            await _fail_task(
-                db,
-                task,
-                {
-                    "code": exc.code,
-                    "message": exc.message,
-                    "retryable": True,
-                },
-            )
-            return
-        except ResumeCompileError as exc:
-            await _fail_task(
-                db,
-                task,
-                {
-                    "code": exc.code,
-                    "message": exc.message,
-                    "retryable": exc.retryable,
-                    **({"line": exc.line} if exc.line is not None else {}),
-                },
-            )
-            return
-        except Exception:  # noqa: BLE001 - 兜底不把堆栈或简历正文返回给前端
-            logger.exception("resume task failed task_id=%s", task.id)
-            await _fail_task(
-                db,
-                task,
-                {
-                    "code": "RESUME_GENERATION_FAILED",
-                    "message": "简历生成失败，请稍后重试",
-                    "retryable": True,
-                },
-            )
-            return
+                return
 
-        now = utcnow()
-        for meta in files:
-            db.add(ResumeArtifact(task_id=task.id, created_at=now, **meta))
-        task.status = "SUCCEEDED"
-        task.completed_at = now
-        await db.commit()
+            try:
+                target_title: str | None = None
+                if task.target_job_id:
+                    target_title = await db.scalar(
+                        select(Job.title).where(Job.id == task.target_job_id)
+                    )
+                profile = await profile_service.serialize_profile(db, user)
+                educations = await profile_service.list_educations(db, user.id)
+                projects = await profile_service.list_projects(db, user.id)
+                template = resume_templates.get_template(task.template)
+                if template is None:
+                    template = resume_templates.get_template("classic")
+                assert template is not None
+                photo = _resolve_avatar(user)
+                tex = _build_tex(
+                    user,
+                    profile,
+                    educations,
+                    projects,
+                    target_title,
+                    template,
+                    photo_name=_photo_filename(photo) if photo else None,
+                )
+                # 编译是阻塞子进程，放到线程池，避免占用事件循环
+                files = await asyncio.to_thread(_render_files, task.id, tex, photo)
+            except ResumeCompileTimeout as exc:
+                await _fail_task(
+                    db,
+                    task,
+                    {
+                        "code": exc.code,
+                        "message": exc.message,
+                        "retryable": True,
+                    },
+                )
+                return
+            except ResumeCompileError as exc:
+                await _fail_task(
+                    db,
+                    task,
+                    {
+                        "code": exc.code,
+                        "message": exc.message,
+                        "retryable": exc.retryable,
+                        **({"line": exc.line} if exc.line is not None else {}),
+                    },
+                )
+                return
+            except Exception:  # noqa: BLE001 - 兜底不把堆栈或简历正文返回给前端
+                logger.exception("resume task failed task_id=%s", task.id)
+                await _fail_task(
+                    db,
+                    task,
+                    {
+                        "code": "RESUME_GENERATION_FAILED",
+                        "message": "简历生成失败，请稍后重试",
+                        "retryable": True,
+                    },
+                )
+                return
+
+            now = utcnow()
+            for meta in files:
+                db.add(ResumeArtifact(task_id=task.id, created_at=now, **meta))
+            task.status = "SUCCEEDED"
+            task.completed_at = now
+            await db.commit()
+    finally:
+        # 无论成功、失败、提前返回都必须归还全局并发槽位
+        semaphore.release()
 
 
 def serialize_created(task: ResumeTask, user: User) -> dict:
@@ -888,4 +1023,7 @@ def serialize_created(task: ResumeTask, user: User) -> dict:
         "status": task.status,
         "poll_url": f"{settings.api_v1_prefix}/resumes/{task.id}",
         "quota_remaining": user.quota_remaining,
+        # 免费窗口期内前端按 resume_quota_mode 展示「新人免费」，不要显示「已消耗 N 次」
+        "resume_quota_mode": quota_mode(user),
+        "resume_free": resume_free_payload(user),
     }
