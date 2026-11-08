@@ -45,7 +45,7 @@
       </section>
 
       <!-- 上财专属免费额度：真实模式由 /users/me 的剩余额度组装，缺失时显示「未知」 -->
-      <QuotaCard :quota="center.quota" />
+      <QuotaCard :quota="center.quota" @checked-in="handleQuotaCheckedIn" />
 
       <!-- 统计指标 -->
       <dl class="uc__stats">
@@ -127,6 +127,13 @@ function handleEditProfile() {
 
 function handleSearchFriend() {
   requireAuth(() => ElMessage.info('好友搜索暂未开放'))
+}
+
+/** 签到成功：用接口返回的剩余额度即时更新卡片数字 */
+function handleQuotaCheckedIn(result) {
+  if (center.value?.quota && result?.quotaRemaining != null) {
+    center.value.quota.remaining = result.quotaRemaining
+  }
 }
 
 load()

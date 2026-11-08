@@ -19,19 +19,86 @@
       </template>
       <span v-else class="quota__unknown">额度未知</span>
     </div>
+
+    <!-- 每日签到：北京时间一天一次，最多 +3 次、封顶 20 次 -->
+    <div class="quota__checkin">
+      <el-button
+        size="small"
+        round
+        type="primary"
+        :loading="submitting"
+        :disabled="checkedInToday"
+        @click="handleCheckIn"
+      >
+        {{ checkedInToday ? '今日已签到' : '签到领额度' }}
+      </el-button>
+      <p
+        v-if="feedback"
+        class="quota__feedback"
+        :class="`quota__feedback--${feedbackTone}`"
+        role="status"
+      >
+        {{ feedback }}
+      </p>
+    </div>
   </section>
 </template>
 
 <script setup>
 /**
- * 公测免费额度卡
+ * 公测免费额度卡 + 每日签到
  * -------------------------------------------------
- * 数据来自 mock 个人中心接口的 quota 字段；缺省时展示「额度未知」。
- * MVP 只展示剩余次数，不做积分流水、充值或扣减逻辑。
+ * 数据来自个人中心接口的 quota 字段；缺省时展示「额度未知」。
+ * 签到接口只返回本次结果，因此按钮在首次点击后才可能切换为「今日已签到」。
  */
+import { ref } from 'vue'
+
+import { checkInQuota, describeCheckInError } from '@/api/quota'
+import { useAuthGuard } from '@/composables/useAuthGuard'
+
 defineProps({
   quota: { type: Object, default: null },
 })
+const emit = defineEmits(['checked-in'])
+
+const { requireAuth } = useAuthGuard()
+const submitting = ref(false)
+const checkedInToday = ref(false)
+const feedback = ref('')
+const feedbackTone = ref('success')
+
+function handleCheckIn() {
+  requireAuth(runCheckIn)
+}
+
+async function runCheckIn() {
+  if (submitting.value || checkedInToday.value) return
+  submitting.value = true
+  feedback.value = ''
+  try {
+    const result = await checkInQuota()
+    if (result.alreadyCheckedIn) {
+      checkedInToday.value = true
+      feedback.value = '今日已签到'
+      feedbackTone.value = 'warning'
+    } else if (result.capped) {
+      checkedInToday.value = true
+      feedback.value = '额度已满，签到记录已保存，未增加额度'
+      feedbackTone.value = 'warning'
+    } else {
+      checkedInToday.value = true
+      feedback.value = `签到成功，+${result.granted} 次`
+      feedbackTone.value = 'success'
+    }
+    emit('checked-in', result)
+  } catch (error) {
+    feedback.value = describeCheckInError(error)
+    feedbackTone.value =
+      error?.code === 30015 || error?.code === 30016 ? 'warning' : 'danger'
+  } finally {
+    submitting.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -96,6 +163,35 @@ defineProps({
   color: var(--color-label-tertiary);
 }
 
+.quota__checkin {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.quota__feedback {
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: right;
+  color: var(--color-label-secondary);
+  word-break: break-word;
+}
+
+.quota__feedback--success {
+  color: var(--color-success);
+}
+
+.quota__feedback--warning {
+  color: var(--color-warning);
+}
+
+.quota__feedback--danger {
+  color: var(--color-danger);
+}
+
 @media (max-width: 767px) {
   .quota {
     align-items: flex-start;
@@ -104,6 +200,14 @@ defineProps({
   }
 
   .quota__value {
+    text-align: left;
+  }
+
+  .quota__checkin {
+    align-items: flex-start;
+  }
+
+  .quota__feedback {
     text-align: left;
   }
 }
