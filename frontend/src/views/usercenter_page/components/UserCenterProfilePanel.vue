@@ -87,7 +87,14 @@
   <!-- 通知 -->
   <section v-else class="surface-card panel">
     <SectionHeader title="通知" :description="`共 ${center.notifications.length} 条，含未读标记。`" />
-    <ul class="panel__notices">
+    <EmptyState
+      v-if="!center.notifications.length"
+      class="panel__empty"
+      title="暂无通知"
+      description="报告生成、审核结果等消息会出现在这里。"
+      :icon="Bell"
+    />
+    <ul v-else class="panel__notices">
       <li
         v-for="notice in center.notifications"
         :key="notice.id"
@@ -118,10 +125,12 @@
  * - mock 模式由 mocks/index.js 拦截同一路径，保持演示链路可跑。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { Bell } from 'lucide-vue-next'
 
 import { buildProfilePatch, parseJobTitles, updateMyProfile } from '@/api/profile'
 import { getCities } from '@/api/meta'
 import { filterCities, resolveCityName } from '@/utils/city'
+import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 
@@ -326,6 +335,10 @@ function handleSave() {
   font-size: 13px;
   line-height: 18px;
   color: var(--color-danger);
+}
+
+.panel__empty {
+  margin-top: var(--space-2);
 }
 
 .panel__notices {
