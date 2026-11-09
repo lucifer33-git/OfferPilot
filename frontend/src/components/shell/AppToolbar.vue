@@ -119,6 +119,7 @@ import {
   User,
 } from 'lucide-vue-next'
 
+import { logoutWithServer } from '@/api/auth'
 import { clearToken, currentUser } from '@/composables/useAuth'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import { useTheme } from '@/styles/theme-sync'
@@ -162,10 +163,11 @@ function handleLogin() {
 }
 
 /**
- * 退出登录：清除本地占位令牌后停留在当前页面（访客仍可继续浏览）。
- * TODO(auth): 接入真实接口后，应先调用登出接口再清理本地状态。
+ * 退出登录：先吊销服务端刷新令牌，再清理本地登录态。
+ * 停留在当前页面（访客仍可继续浏览）。
  */
-function handleLogout() {
+async function handleLogout() {
+  await logoutWithServer()
   clearToken()
   ElMessage.success('已退出登录')
 }

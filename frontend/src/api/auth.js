@@ -11,6 +11,7 @@
  * 且被 import.meta.env.DEV 包住；生产包不会包含该模块。
  */
 import { request } from './client'
+import { getRefreshToken } from '@/composables/useAuth'
 
 /** mock 仅限开发模式；显式设置 VITE_USE_MOCK=false 时开发环境也切到真实接口 */
 const USE_MOCK = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false'
@@ -125,5 +126,23 @@ export async function registerWithStudentId({ studentId, password, nickname, inv
       message: error.message || '注册失败，请稍后重试',
       data: null,
     }
+  }
+}
+
+/**
+ * 退出登录：吊销服务端刷新令牌。
+ * 本地没有刷新令牌或接口失败时静默跳过，不影响前端清理登录态。
+ */
+export async function logoutWithServer() {
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) return
+  try {
+    await request('/auth/logout', {
+      method: 'POST',
+      body: { refresh_token: refreshToken },
+      skipUnauthorized: true,
+    })
+  } catch {
+    // 令牌已过期或网络异常：服务端会话无意义，忽略错误继续本地退出
   }
 }
