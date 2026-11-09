@@ -44,6 +44,7 @@ from app.utils.context import iso_now, utcnow
 logger = logging.getLogger("app.report")
 
 LEVEL_RANK = {"BEGINNER": 1, "INTERMEDIATE": 2, "ADVANCED": 3}
+LEVEL_LABEL = {"BEGINNER": "了解", "INTERMEDIATE": "掌握", "ADVANCED": "熟练"}
 PRIORITY_BY_RANK = {3: "LOW", 2: "MEDIUM", 1: "HIGH"}
 
 
@@ -253,7 +254,7 @@ async def _build_content(
             {
                 "phase": "第 1–2 周",
                 "actions": [
-                    f"补齐 {gap['skill_name']}（目标 {gap['required_level']}）"
+                    f"补齐 {gap['skill_name']}（目标 {LEVEL_LABEL.get(gap['required_level'], '掌握')}）"
                     for gap in gaps[:3]
                 ],
             }
@@ -399,6 +400,15 @@ async def create_report(
         target_title = job.title
     else:
         target_title = payload.target_job_title or ""
+        # 向导只提交岗位名称（前端没有岗位选择接口）。这里按名称匹配一条在招岗位样本，
+        # 否则技能命中恒为 0/0，报告还会出现“尚未选择目标岗位”与用户输入互相矛盾的说法。
+        if target_title:
+            job = await db.scalar(
+                select(Job)
+                .where(Job.status == "PUBLISHED", Job.title.ilike(f"%{target_title}%"))
+                .order_by(Job.published_at.desc())
+                .limit(1)
+            )
 
     if settings.report_require_education:
         educations = await db.scalar(
