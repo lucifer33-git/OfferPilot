@@ -2,6 +2,8 @@ import { createApp } from 'vue'
 
 import App from './App.vue'
 import router from './router'
+import { getMyProfile } from '@/api/profile'
+import { getToken, updateCurrentUser } from '@/composables/useAuth'
 
 // Element Plus 官方深色变量（需要配合 html.dark；本项目由 theme-sync.js 按用户选择 / 系统偏好切换）
 import 'element-plus/theme-chalk/dark/css-vars.css'
@@ -31,6 +33,16 @@ async function bootstrap() {
   const app = createApp(App)
   app.use(router)
   app.mount('#app')
+
+  // 已登录用户：用服务端最新资料覆盖本地缓存。
+  // 换设备、管理员改角色或昵称变更后，顶栏/个人中心不会继续显示登录那一刻的旧信息。
+  if (getToken()) {
+    getMyProfile()
+      .then((user) => {
+        if (user) updateCurrentUser(user)
+      })
+      .catch(() => {})
+  }
 }
 
 bootstrap()
