@@ -49,7 +49,7 @@ def _empty_payload(page: int, page_size: int, top_n: int, window_days: int) -> d
         "window_days": window_days,
         "new_repos_since": None,
         "source": "none",
-        "source_note": "技术前沿数据尚未导入；可运行 scripts/import_tech_frontier.py 导入固定快照",
+        "source_note": "技术前沿数据尚未导入；导入后本页会展示 GitHub 近 30 天活跃仓库的聚合分布",
         "sample_size": 0,
         "top_n": top_n,
         "aggregates": {"languages": [], "topics": [], "new_repos_30d": 0},
