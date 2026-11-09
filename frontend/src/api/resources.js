@@ -35,7 +35,22 @@ export async function getUserCenter() {
   return toCenterModel(await getMyProfile())
 }
 
-export const getAiConfig = () => request('/ai/config')
+/**
+ * AI 配置：后端未配置时返回 `configured=false` + 全 null 的完整对象，
+ * 直接交给页面会被当成「已配置」并显示空的“· · 密钥尾号”摘要。
+ * 这里统一成：未配置 → null，已配置 → 页面视图模型（兼容 mock 的驼峰字段）。
+ */
+export async function getAiConfig() {
+  const data = await request('/ai/config')
+  if (!data || data.configured === false) return null
+  return {
+    provider: data.provider || '',
+    baseUrl: data.baseUrl ?? data.base_url ?? '',
+    model: data.model ?? data.model_name ?? '',
+    apiKeyTail: data.apiKeyTail ?? data.key_hint ?? '',
+    updatedAt: data.updatedAt ?? data.updated_at ?? '',
+  }
+}
 export const saveAiConfig = (config) =>
   request('/ai/config', { method: 'PUT', body: config })
 export const deleteAiConfig = () => request('/ai/config', { method: 'DELETE' })
