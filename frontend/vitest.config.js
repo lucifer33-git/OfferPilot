@@ -16,6 +16,13 @@ export default mergeConfig(
       setupFiles: ['./vitest.setup.js'],
       exclude: [...configDefaults.exclude, 'e2e/**'],
       root: fileURLToPath(new URL('./', import.meta.url)),
+      // App.vue 通过 unplugin 解析 Element Plus 组件，其 ES 产物会 import .css；
+      // 不走 Vite 转换时 Node 会报 Unknown file extension ".css"（App.spec.js 因此失败）。
+      server: {
+        deps: {
+          inline: ['element-plus'],
+        },
+      },
     },
   }),
 )
