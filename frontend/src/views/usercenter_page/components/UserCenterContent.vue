@@ -63,6 +63,7 @@
         v-if="activeTab === '资料' || activeTab === '通知'"
         :center="center"
         :tab="activeTab"
+        @saved="handleProfileSaved"
       />
 
       <!-- 简历资料：教育 / 项目 / 技能（画像子资源） -->
@@ -94,7 +95,7 @@ import { UserRound } from 'lucide-vue-next'
 
 import EmptyState from '@/components/common/EmptyState.vue'
 import { getUserCenter } from '@/api/resources'
-import { currentUser } from '@/composables/useAuth'
+import { currentUser, updateCurrentUser } from '@/composables/useAuth'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import UserCenterProfilePanel from './UserCenterProfilePanel.vue'
@@ -127,6 +128,22 @@ function handleEditProfile() {
 
 function handleSearchFriend() {
   requireAuth(() => ElMessage.info('好友搜索暂未开放'))
+}
+
+/**
+ * 资料保存成功：后端已返回最新用户对象。
+ * 同步顶栏昵称与页面摘要，避免保存后仍显示旧昵称（需重新登录才更新）。
+ */
+function handleProfileSaved(user) {
+  if (!user) return
+  updateCurrentUser({ nickname: user.nickname })
+  const profile = center.value?.profile
+  if (!profile) return
+  profile.name = user.nickname || profile.name
+  profile.nickname = user.nickname || ''
+  profile.avatarText = (user.nickname || '同').slice(0, 1)
+  profile.school = user.school || ''
+  profile.major = user.major || ''
 }
 
 /** 签到成功：用接口返回的剩余额度即时更新卡片数字 */

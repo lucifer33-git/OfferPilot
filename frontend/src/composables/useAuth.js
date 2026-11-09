@@ -111,3 +111,14 @@ export function clearToken() {
   localStorage.removeItem(EXPIRES_KEY)
   currentUser.value = null
 }
+
+/**
+ * 局部更新本地缓存的用户信息。
+ * 资料保存成功后调用，让工具栏头像/昵称与个人中心摘要同步刷新，无需重新登录。
+ */
+export function updateCurrentUser(patch) {
+  if (!patch) return
+  const next = { ...currentUser.value, ...patch }
+  localStorage.setItem(USER_KEY, JSON.stringify(next))
+  currentUser.value = next
+}

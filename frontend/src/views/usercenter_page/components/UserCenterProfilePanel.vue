@@ -139,6 +139,9 @@ const props = defineProps({
   tab: { type: String, required: true },
 })
 
+/** 保存成功后将后端返回的最新用户对象抛给父组件，用于同步工具栏与摘要展示 */
+const emit = defineEmits(['saved'])
+
 /** 资料对象：真实模式由 `/users/me` 组装，mock 模式沿用 fixture，缺省时给空对象 */
 const profile = computed(() => props.center?.profile || {})
 
@@ -283,9 +286,10 @@ async function submit() {
 
   saving.value = true
   try {
-    await updateMyProfile(patch)
+    const updated = await updateMyProfile(patch)
     snapshot = { ...form }
     ElMessage.success('资料已保存')
+    emit('saved', updated)
   } catch (error) {
     // 失败时不清空表单：错误只落在提示行，用户输入原样保留
     errorMessage.value = describeSaveError(error)
