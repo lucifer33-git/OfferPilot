@@ -230,6 +230,8 @@ function createCommentRoute(postId, body) {
     createdAt: formatCst(),
     content,
     status: moderation.decision === 'flag' ? 'PENDING' : 'PUBLISHED',
+    likes: 0,
+    likedByMe: false,
   }
   post.replies.push(comment)
   if (moderation.decision === 'allow') {
@@ -272,6 +274,54 @@ function toggleLikeRoute(postId, liked) {
   }
 }
 
+/** 在所有帖子（含待审 / 已处置）的回复里定位评论 */
+function findComment(commentId) {
+  const allPosts = [...posts, ...pendingPosts, ...removedPosts]
+  for (const post of allPosts) {
+    const comment = (post.replies || []).find((item) => item.id === commentId)
+    if (comment) return { post, comment }
+  }
+  return null
+}
+
+/**
+ * 评论点赞 / 取消点赞（mock 单用户视角）：与后端一致地幂等，
+ * 评论与其所属帖子都必须是 PUBLISHED。
+ */
+function toggleCommentLikeRoute(commentId, liked) {
+  const found = findComment(commentId)
+  if (!found) {
+    return { code: 80002, message: '评论不存在或已删除', data: null, status: 404 }
+  }
+  const { post, comment } = found
+  const postPublished = (post.status || 'PUBLISHED') === 'PUBLISHED'
+  const commentPublished = (comment.status || 'PUBLISHED') === 'PUBLISHED'
+  if (!postPublished || !commentPublished) {
+    return { code: 80006, message: '评论当前不可点赞', data: null, status: 403 }
+  }
+
+  const current = comment.likedByMe === true
+  if (liked && !current) {
+    comment.likedByMe = true
+    comment.likes = (comment.likes || 0) + 1
+  } else if (!liked && current) {
+    comment.likedByMe = false
+    comment.likes = Math.max(0, (comment.likes || 0) - 1)
+  } else {
+    comment.likedByMe = liked
+  }
+
+  return {
+    code: 0,
+    message: 'ok',
+    data: {
+      commentId,
+      liked: comment.likedByMe === true,
+      likes: comment.likes || 0,
+    },
+  }
+}
+
 /**
  * 处理 `/api/v1/community/**`；未命中返回 null 交给其它 mock 路由。
  */
@@ -291,6 +341,13 @@ export function handleCommunityStoreRoute(path, method, body, url, empty = false
 
   if (path === '/api/v1/community/posts' && method === 'POST') {
     return createPostRoute(body)
+  }
+
+  const commentLikeMatch = /^\/api\/v1\/community\/comments\/([^/]+)\/like$/.exec(path)
+  if (commentLikeMatch) {
+    if (method === 'PUT') return toggleCommentLikeRoute(commentLikeMatch[1], true)
+    if (method === 'DELETE') return toggleCommentLikeRoute(commentLikeMatch[1], false)
+    return null
   }
 
   const match = /^\/api\/v1\/community\/posts\/([^/]+)(\/comments|\/like)?$/.exec(path)

@@ -93,6 +93,28 @@
             >
               {{ replyState(reply).detail }}
             </p>
+            <div class="post__reply-foot">
+              <button
+                v-if="reply.status === 'PUBLISHED'"
+                type="button"
+                class="post__reply-like"
+                :class="{ 'is-liked': reply.likedByMe }"
+                :aria-pressed="reply.likedByMe"
+                :aria-label="reply.likedByMe ? '取消点赞评论' : '点赞评论'"
+                :disabled="likingCommentId === reply.id"
+                @click="toggleCommentLike(reply)"
+              >
+                <Heart
+                  :size="13"
+                  :stroke-width="2"
+                  :fill="reply.likedByMe ? 'currentColor' : 'none'"
+                />
+                <span>{{ reply.likes }}</span>
+              </button>
+              <span v-else class="post__reply-like post__reply-like--static">
+                {{ reply.likes }} 赞
+              </span>
+            </div>
           </li>
         </ul>
         <div v-else class="surface-card">
@@ -147,7 +169,9 @@ import {
   describeCommunityError,
   describeReviewState,
   getPostDetail,
+  likeComment,
   likePost,
+  unlikeComment,
   unlikePost,
 } from '@/api/community'
 import { useAsyncData } from '@/composables/useAsyncData'
@@ -176,6 +200,7 @@ function replyState(reply) {
 const replyDraft = ref('')
 const sending = ref(false)
 const liking = ref(false)
+const likingCommentId = ref('')
 const { requireAuth } = useAuthGuard()
 
 /** 点赞 / 取消点赞：乐观更新 + 用接口返回值校准，失败回滚 */
@@ -200,6 +225,32 @@ async function toggleLike() {
     ElMessage.error(describeCommunityError(err, '点赞'))
   } finally {
     liking.value = false
+  }
+}
+
+/** 评论点赞 / 取消点赞：与帖子点赞同样的乐观更新与回滚策略 */
+async function toggleCommentLike(reply) {
+  if (reply.status !== 'PUBLISHED' || likingCommentId.value === reply.id) return
+  if (!requireAuth()) return
+
+  const nextLiked = !reply.likedByMe
+  const previousLikes = reply.likes
+  likingCommentId.value = reply.id
+  reply.likedByMe = nextLiked
+  reply.likes = Math.max(0, previousLikes + (nextLiked ? 1 : -1))
+
+  try {
+    const result = nextLiked
+      ? await likeComment(reply.id)
+      : await unlikeComment(reply.id)
+    reply.likedByMe = result.liked
+    reply.likes = result.likes
+  } catch (err) {
+    reply.likedByMe = !nextLiked
+    reply.likes = previousLikes
+    ElMessage.error(describeCommunityError(err, '点赞'))
+  } finally {
+    likingCommentId.value = ''
   }
 }
 
@@ -456,6 +507,53 @@ onMounted(() => load(postId.value))
 
 .post__reply-review--removed {
   color: var(--color-danger);
+}
+
+.post__reply-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.post__reply-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-label-tertiary);
+  background-color: transparent;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.post__reply-like:hover {
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.post__reply-like.is-liked {
+  color: var(--color-danger);
+}
+
+.post__reply-like:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.post__reply-like--static {
+  cursor: default;
+}
+
+.post__reply-like:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .post__composer {

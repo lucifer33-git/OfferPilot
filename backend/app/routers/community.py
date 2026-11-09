@@ -98,3 +98,31 @@ async def unlike_post(
     return success(
         await community_service.set_post_like(db, current_user, post_id, liked=False)
     )
+
+
+@router.put("/comments/{comment_id}/like", summary="点赞评论（幂等）")
+async def like_comment(
+    comment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """重复点赞返回当前状态，不重复计数；待审 / 已下架评论不可点赞。"""
+    return success(
+        await community_service.set_comment_like(
+            db, current_user, comment_id, liked=True
+        )
+    )
+
+
+@router.delete("/comments/{comment_id}/like", summary="取消点赞评论（幂等）")
+async def unlike_comment(
+    comment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """重复取消返回当前状态。"""
+    return success(
+        await community_service.set_comment_like(
+            db, current_user, comment_id, liked=False
+        )
+    )

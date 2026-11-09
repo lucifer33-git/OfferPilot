@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError
 from app.models import (
     CommunityComment,
+    CommunityCommentLike,
     CommunityPost,
     CommunityPostLike,
     StudentProfile,
@@ -120,6 +121,36 @@ async def _liked_post_ids(
         )
     )
     return set(rows.all())
+
+
+async def _comment_like_stats(
+    db: AsyncSession, comment_ids: list[str], viewer_id: str | None
+) -> tuple[dict[str, int], set[str]]:
+    """一次分组查询取回本页评论的点赞数，再一次 IN 查询取回「我点过赞」的评论。
+
+    评论量按单篇帖子收敛，不做逐条 COUNT，避免详情页 N+1。
+    """
+    if not comment_ids:
+        return {}, set()
+    rows = await db.execute(
+        select(CommunityCommentLike.comment_id, func.count())
+        .where(CommunityCommentLike.comment_id.in_(comment_ids))
+        .group_by(CommunityCommentLike.comment_id)
+    )
+    counts = {comment_id: int(total) for comment_id, total in rows.all()}
+    liked: set[str] = set()
+    if viewer_id:
+        liked = set(
+            (
+                await db.scalars(
+                    select(CommunityCommentLike.comment_id).where(
+                        CommunityCommentLike.user_id == viewer_id,
+                        CommunityCommentLike.comment_id.in_(comment_ids),
+                    )
+                )
+            ).all()
+        )
+    return counts, liked
 
 
 async def list_posts(
@@ -224,6 +255,9 @@ async def get_post_detail(
     reviews = await latest_reviews(
         db, content_type="COMMENT", content_ids=[item.id for item in comments]
     )
+    like_counts, liked_comment_ids = await _comment_like_stats(
+        db, [item.id for item in comments], viewer_id
+    )
     replies = [
         {
             "id": item.id,
@@ -232,6 +266,8 @@ async def get_post_detail(
             "content": item.body,
             "status": item.status,
             "review": review_payload(reviews.get(item.id)),
+            "likes": like_counts.get(item.id, 0),
+            "likedByMe": item.id in liked_comment_ids,
         }
         for item in comments
     ]
@@ -336,6 +372,9 @@ async def create_comment(db: AsyncSession, user: User, post_id: str, payload) ->
             "content": comment.body,
             "status": comment.status,
             "review": None,
+            # 新评论还没有人点赞；保留字段让前端模型统一
+            "likes": 0,
+            "likedByMe": False,
         },
         "moderation": moderation_service.moderation_payload(outcome),
     }
@@ -418,6 +457,79 @@ async def set_post_like(
     return await _like_payload(db, post_id, user.id)
 
 
+async def _comment_like_payload(
+    db: AsyncSession, comment_id: str, user_id: str
+) -> dict:
+    """评论点赞后的权威状态：实时聚合，不依赖可能过期的内存值。"""
+    likes = await db.scalar(
+        select(func.count())
+        .select_from(CommunityCommentLike)
+        .where(CommunityCommentLike.comment_id == comment_id)
+    )
+    liked = (
+        await db.scalar(
+            select(CommunityCommentLike.id).where(
+                CommunityCommentLike.comment_id == comment_id,
+                CommunityCommentLike.user_id == user_id,
+            )
+        )
+    ) is not None
+    return {"commentId": comment_id, "liked": liked, "likes": int(likes or 0)}
+
+
+async def set_comment_like(
+    db: AsyncSession, user: User, comment_id: str, *, liked: bool
+) -> dict:
+    """评论点赞 / 取消点赞：幂等。
+
+    - 评论不存在返回 `80002`；评论或所属帖子非 `PUBLISHED` 返回 `80006`；
+    - 点赞先写关系行，`(comment_id, user_id)` 唯一约束兜底并发重复；
+    - 取消点赞按删除影响行数处理，重复取消不会改变状态；
+    - 返回以数据库为准的 `{commentId, liked, likes}`。
+    """
+    row = (
+        await db.execute(
+            select(CommunityComment, CommunityPost.status)
+            .join(CommunityPost, CommunityPost.id == CommunityComment.post_id)
+            .where(CommunityComment.id == comment_id)
+        )
+    ).first()
+    if row is None:
+        raise ApiError(80002)
+    comment, post_status = row
+    if comment.status != STATUS_PUBLISHED or post_status != STATUS_PUBLISHED:
+        raise ApiError(80006, "评论当前不可点赞")
+
+    if liked:
+        exists = await db.scalar(
+            select(CommunityCommentLike.id).where(
+                CommunityCommentLike.comment_id == comment.id,
+                CommunityCommentLike.user_id == user.id,
+            )
+        )
+        if exists is None:
+            db.add(
+                CommunityCommentLike(comment_id=comment.id, user_id=user.id)
+            )
+            try:
+                await db.flush()
+            except IntegrityError:
+                # 并发重复点赞：唯一约束拦住第二条插入，回滚后按「已点赞」返回
+                await db.rollback()
+                return await _comment_like_payload(db, comment_id, user.id)
+        await db.commit()
+    else:
+        await db.execute(
+            delete(CommunityCommentLike).where(
+                CommunityCommentLike.comment_id == comment.id,
+                CommunityCommentLike.user_id == user.id,
+            )
+        )
+        await db.commit()
+
+    return await _comment_like_payload(db, comment_id, user.id)
+
+
 __all__ = [
     "STATUS_PENDING",
     "STATUS_PUBLISHED",
@@ -426,5 +538,6 @@ __all__ = [
     "create_post",
     "get_post_detail",
     "list_posts",
+    "set_comment_like",
     "set_post_like",
 ]

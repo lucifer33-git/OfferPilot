@@ -1,6 +1,6 @@
 # 31 · 交流社区与隐式内容审核
 
-> 状态：**已实现（2026-11-06；点赞 2026-11-08 补齐）** · 代码：`app/routers/community.py`、`app/services/community.py`、`app/services/moderation.py`
+> 状态：**已实现（2026-11-06；帖子点赞 2026-11-08、评论点赞 2026-11-09 补齐）** · 代码：`app/routers/community.py`、`app/services/community.py`、`app/services/moderation.py`
 > 适用范围：用户端 `/api/v1/community/**`
 
 ## 1 与通用约定的已知例外
@@ -96,6 +96,8 @@
 | `replies[].content` | string | 评论正文 |
 | `replies[].status` | string | `PUBLISHED` / `PENDING` / `REMOVED` |
 | `replies[].review` | object \| null | 本人评论最近一次人工处置结果 |
+| `replies[].likes` | int | 该评论点赞数（实时聚合） |
+| `replies[].likedByMe` | boolean | 当前 Bearer 用户是否已点赞该评论；未登录恒为 `false` |
 
 ## 4 发帖
 
@@ -175,7 +177,9 @@
       "author": { "name": "陈思远", "school": "上海财经大学", "avatarText": "陈" },
       "createdAt": "2026-11-06 17:30",
       "content": "感谢分享，SQL 部分很有帮助。",
-      "status": "PUBLISHED"
+      "status": "PUBLISHED",
+      "likes": 0,
+      "likedByMe": false
     },
     "moderation": { "...": "同发帖" }
   }
@@ -184,8 +188,11 @@
 
 只有 `PUBLISHED` 评论会累加 `repliesCount` 并对所有读者展示；
 评论作者本人额外能在详情 `replies` 中看到自己 `PENDING` / `REMOVED` 的评论及 `review`。
+新评论的点赞字段固定为 `likes=0`、`likedByMe=false`，与详情返回结构一致。
 
 ## 6 点赞 / 取消点赞
+
+### 6.1 帖子点赞
 
 `PUT /api/v1/community/posts/{post_id}/like`（点赞）、`DELETE /api/v1/community/posts/{post_id}/like`（取消）
 
@@ -219,6 +226,41 @@
 - 点赞总数冗余在 `community_posts.like_count`，写入方在事务内 `+1 / -1`，取消时用删除影响行数防止重复扣减；
 - 列表与详情按当前 Bearer 返回 `likedByMe`，一次 `IN` 查询覆盖整页，不做逐条查询；
 - 点赞不触发内容审核（它不产生可展示文本，不进入审核链路）。
+
+### 6.2 评论点赞
+
+`PUT /api/v1/community/comments/{comment_id}/like`（点赞）、`DELETE /api/v1/community/comments/{comment_id}/like`（取消）
+
+鉴权：必须 Bearer，幂等规则与帖子点赞相同（重复点赞不重复计数，重复取消不会产生负数）。
+
+前置状态：
+
+- 评论不存在 / 已删除 → `404 / 80002`；
+- 评论或所属帖子非 `PUBLISHED` → `403 / 80006`（待审 / 已下架内容不可点赞）。
+
+响应：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": { "commentId": "…", "liked": true, "likes": 3 }
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `commentId` | string | 评论 ID |
+| `liked` | boolean | 当前用户是否已点赞（以数据库为准） |
+| `likes` | int | 该评论当前点赞总数 |
+
+实现口径：
+
+- 关系表 `community_comment_likes`（迁移 `0025`），`(comment_id, user_id)` 唯一，删除评论 / 用户级联清理；
+- 评论点赞数**不冗余存储**：详情接口按本次返回的评论 ID 一次 `GROUP BY` 聚合，
+  避免给 `community_comments` 增加计数列与双写同步逻辑；
+- 详情 `replies[]` 同时返回 `likes` 与 `likedByMe`，未登录时 `likedByMe` 恒为 `false`；
+- 点赞不触发内容审核。
 
 ## 7 隐式审核
 
@@ -291,8 +333,9 @@
 | `401` | `20001` | 未登录发帖 / 评论 / 点赞 |
 | `403` | `20006` | 账号被禁用 |
 | `404` | `80001` | 帖子不存在或已删除 |
+| `404` | `80002` | 评论不存在或已删除（点赞评论时） |
 | `422` | `80003` | 内容审核未通过（`decision=block`） |
-| `403` | `80006` | 帖子非 `PUBLISHED`，当前不可评论 / 点赞 |
+| `403` | `80006` | 帖子 / 评论非 `PUBLISHED`，当前不可评论 / 点赞 |
 
 ## 10 当前未实现（边界）
 

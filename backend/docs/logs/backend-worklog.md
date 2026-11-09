@@ -265,3 +265,20 @@
   2. 前端（Node 24）`vitest run` → **105 passed / 15 files**（原 98 + 7）；`oxlint .` 0 告警；`npm run build` 通过。
   3. 真实接口冒烟：登录 → 发帖 `201` → 点赞 `200 {liked:true,likes:1}` → 重复点赞仍 `1` → 详情 / 列表 `likedByMe=true` → 取消 `likes:0` → 重复取消仍 `0`，结果 **PASS**。
 - **边界**：未做评论点赞、点赞人列表、点赞频次限流（与社区现状保持一致）；未改动内容审核链路。
+
+## 2026-11-09 — 社区评论点赞（人类指令）
+
+- **产出者**：社区功能会话（DeepSeek Harness）
+- **指令来源**：用户要求补实评论点赞，并按约定推送到 Gitee `Ver.Wang`。
+- **产出内容**：
+  - 迁移 `0025_community_comment_likes`：新增 `community_comment_likes`，`(comment_id, user_id)` 唯一约束兜底并发重复点赞，`(user_id, created_at)` 索引；不改动评论表（点赞数实时聚合）。
+  - 接口：`PUT /api/v1/community/comments/{id}/like` 与 `DELETE .../like`，均幂等；评论或所属帖子非 `PUBLISHED` 返回 `80006`，评论不存在返回 `80002`；详情 `replies[]` 返回 `likes` 与 `likedByMe`。
+  - 前端：帖子详情每条回复新增点赞按钮（乐观更新、失败回滚、未登录走 `requireAuth`、待审 / 已处置评论只读），接口适配层与 mock 数据源同口径支持 `PUT/DELETE /like`。
+  - 契约：`docs/api/31-community.md` 第 6 章拆为 6.1 帖子点赞 / 6.2 评论点赞，补 `replies[].likes`、`replies[].likedByMe` 与 `80002`。
+  - 测试：`tests/test_community_comment_likes.py`（5 例：幂等、双人独立、待审不可赞、404、未登录 401）；`src/__tests__/communityCommentLikes.spec.js`（6 例：适配层 + mock 行为）。
+- **验证**：
+  1. 后端 `pytest -q` → **374 passed**（原 369 + 5）；`ruff check .` All checks passed。
+  2. 前端（Node 24）`vitest run` → **111 passed / 16 files**（原 105 + 6）；`oxlint .` 0 告警；`npm run build` 通过。
+  3. 真实接口冒烟：发帖 → 评论 → 点赞评论 `1` → 重复点赞仍 `1` → 详情 `likedByMe=true` → 取消 `0` → 重复取消仍 `0`，结果 **PASS**。
+  4. 迁移 `0025` 升级到 head 成功。
+- **边界**：评论点赞数不冗余存储（详情一次分组聚合）；未做点赞人列表与频次限流；未改动内容审核链路。

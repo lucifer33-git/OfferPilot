@@ -67,9 +67,34 @@ export async function unlikePost(postId) {
   )
 }
 
+/**
+ * 评论点赞 / 取消点赞（幂等）
+ * -------------------------------------------------
+ * `PUT|DELETE /community/comments/{id}/like` 返回 `{ commentId, liked, likes }`。
+ */
+export async function likeComment(commentId) {
+  return normalizeCommentLike(
+    await request(`/community/comments/${commentId}/like`, { method: 'PUT' }),
+  )
+}
+
+export async function unlikeComment(commentId) {
+  return normalizeCommentLike(
+    await request(`/community/comments/${commentId}/like`, { method: 'DELETE' }),
+  )
+}
+
 function normalizeLike(data) {
   return {
     postId: data?.postId || '',
+    liked: data?.liked === true,
+    likes: Number.isFinite(data?.likes) ? data.likes : 0,
+  }
+}
+
+function normalizeCommentLike(data) {
+  return {
+    commentId: data?.commentId || '',
     liked: data?.liked === true,
     likes: Number.isFinite(data?.likes) ? data.likes : 0,
   }
@@ -114,6 +139,8 @@ function normalizeComment(comment) {
     createdAt: comment.createdAt || '',
     content: comment.content || '',
     status: comment.status || 'PUBLISHED',
+    likes: comment.likes ?? 0,
+    likedByMe: comment.likedByMe === true,
     review: normalizeReview(comment.review),
   }
 }

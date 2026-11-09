@@ -139,6 +139,34 @@ class CommunityComment(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="PUBLISHED", nullable=False)
 
 
+class CommunityCommentLike(TimestampMixin, Base):
+    """评论点赞：一人一条评论最多一条记录。
+
+    与帖子点赞一致，唯一约束是并发幂等的最终保障；评论点赞数不冗余存储，
+    由 `community_comment_likes` 实时聚合（单篇帖子的评论量有限，一次分组查询即可）。
+    """
+
+    __tablename__ = "community_comment_likes"
+    __table_args__ = (
+        UniqueConstraint(
+            "comment_id", "user_id", name="uq_community_comment_likes_comment_user"
+        ),
+        Index("ix_community_comment_likes_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    comment_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("community_comments.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+
+
 __all__ = [
     "KNOWLEDGE_CATEGORIES",
     "KNOWLEDGE_STATUSES",
@@ -146,6 +174,7 @@ __all__ = [
     "MODERATION_DECISIONS",
     "AgentKnowledgeEntry",
     "CommunityComment",
+    "CommunityCommentLike",
     "CommunityPost",
     "CommunityPostLike",
     "ModerationRecord",
