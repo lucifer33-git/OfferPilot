@@ -221,7 +221,7 @@ async def _build_content(
             "comment": (
                 f"命中 {matched}/{len(job_skills)} 项硬性技能"
                 if job_skills
-                else "尚未选择目标岗位，按资料完整度估算"
+                else "暂无可对比的岗位技能样本，按资料完整度估算"
             ),
         },
         {
@@ -278,9 +278,14 @@ async def _build_content(
         if job.headcount > 0 and job.hired_count >= job.headcount:
             risk_notes.append("该岗位需求已基本满足，投递前先确认是否仍在招聘")
 
+    skill_hit_text = (
+        f"目标岗位技能命中 {matched}/{len(job_skills)}"
+        if job_skills
+        else "目标岗位暂无可对比的技能样本"
+    )
     summary = (
         f"面向「{target_title}」的求职定位：资料完整度 {profile['profile_completeness']}/100，"
-        f"目标岗位技能命中 {matched}/{len(job_skills) if job_skills else 0}。"
+        f"{skill_hit_text}。"
     )
     content = {
         "summary": summary,
