@@ -175,7 +175,10 @@ async def _salary_insight(db: AsyncSession, city: str, title: str) -> dict:
             Job.title.ilike(f"%{title}%"),
         )
     )
-    samples = sorted((low + high) / 2 for low, high in rows)
+    # 公开岗位薪资普遍缺失：跳过未披露薪资的样本，避免 None 参与运算导致报告生成 50003
+    samples = sorted(
+        (low + high) / 2 for low, high in rows if low is not None and high is not None
+    )
     if not samples:
         return {"city": city, "min": None, "p50": None, "max": None, "sample_size": 0}
     middle = samples[len(samples) // 2]
