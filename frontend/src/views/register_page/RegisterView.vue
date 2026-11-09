@@ -342,12 +342,11 @@ async function handleSubmit() {
     return
   }
 
-  // 学号采用即时校验：未填 / 格式不对时由字段本身提示，不再叠加顶部错误
+  // 学号采用即时校验：未填 / 格式不对时由字段本身提示，不再叠加顶部错误。
+  // 先整体校验一次，让邀请码 / 密码 / 协议的错误与学号错误同时可见，避免逐字段“挤牙膏”。
   studentIdTouched.value = true
-  if (studentIdError.value) return
-
   const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
+  if (!valid || studentIdError.value) return
 
   submitting.value = true
   try {
