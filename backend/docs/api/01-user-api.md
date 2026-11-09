@@ -412,13 +412,13 @@ PATCH /api/v1/users/me
 | `major` | string | 否 | ≤ 64 |
 | `degree` | string | 否 | 枚举 |
 | `graduation_year` | int | 否 | 2000–2035 |
-| `city` | string | 否 | ≤ 32 |
+| `city` | string | 否 | ≤ 32；必须是内置中国城市名单中的名称（可带「市」后缀，服务端归一化为简称；非法返回 `422/10011`） |
 | `target_industries` | string[] | 否 | ≤ 3，行业 code |
 | `target_job_titles` | string[] | 否 | ≤ 3，每个 ≤ 32 |
 | `email` | string | 否 | 需走邮箱验证流程，直接传值 → 422 |
 
 - **成功 `200`**：`data.user`（更新后完整 UserProfile）
-- **错误**：`422/10001` 字段非法；`401/20003`
+- **错误**：`422/10001` 字段非法；`422/10011` 城市不在中国城市名单中；`401/20003`
 
 ### 3.3 修改密码
 

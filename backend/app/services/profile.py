@@ -11,6 +11,7 @@ from __future__ import annotations
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cities import validate_city
 from app.core.errors import ApiError
 from app.models import Education, ProjectExperience, StudentProfile, User, UserSkill
 from app.schemas.profile import (
@@ -126,6 +127,10 @@ async def serialize_profile(db: AsyncSession, user: User) -> dict:
 
 async def update_profile(db: AsyncSession, user: User, payload: ProfileUpdate) -> dict:
     data = payload.model_dump(exclude_unset=True)
+
+    if "city" in data and data["city"] is not None:
+        # 只接受内置城市名单中的名称；带「市」后缀会归一化为规范简称
+        data["city"] = validate_city(data["city"])
 
     if "nickname" in data and data["nickname"] is not None:
         user.nickname = data["nickname"]

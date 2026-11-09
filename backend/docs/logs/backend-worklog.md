@@ -282,3 +282,20 @@
   3. 真实接口冒烟：发帖 → 评论 → 点赞评论 `1` → 重复点赞仍 `1` → 详情 `likedByMe=true` → 取消 `0` → 重复取消仍 `0`，结果 **PASS**。
   4. 迁移 `0025` 升级到 head 成功。
 - **边界**：评论点赞数不冗余存储（详情一次分组聚合）；未做点赞人列表与频次限流；未改动内容审核链路。
+
+## 2026-11-09 — 个人资料城市校验（后端，第一步）
+
+- **产出者**：社区 / 资料功能会话（DeepSeek Harness）
+- **指令来源**：用户要求个人资料的城市输入做合理性校验，只接受中国的市，非法时要求重新输入。
+- **产出内容**：
+  - `backend/data/china_cities.json`：724 条中国城市名单（直辖市、地级市、自治州 / 地区 / 盟、县级市、香港 / 澳门），数据来源 `china-area-data@5.0.1`（MIT，国家统计局行政区划），运行时不联网。
+  - `app/core/cities.py`：名单加载与归一化（去首尾空白、可选「市」后缀、`中国香港 / 香港特别行政区` 等别名），`validate_city` 对非法名称抛 `ApiError(10011)`。
+  - `app/routers/meta.py`：新增公开只读 `GET /api/v1/meta/cities`，返回 `{cities, count, source_note}`，带 `Cache-Control: public, max-age=86400`。
+  - `app/services/profile.py`：`PATCH /api/v1/users/me` 的 `city` 统一校验并落库规范值；空字符串表示清空，未传字段不校验。
+  - `app/core/errors.py` 新增错误码 `10011`（422「城市名称无效」）；`00-conventions.md`、`01-user-api.md`、新增 `39-meta.md` 与 README 索引同步。
+  - `tests/test_city_validation.py`：名单接口、合法输入归一化、非法输入不落库、空串清空共 4 例。
+- **验证**：
+  1. 后端 `pytest -q` → **378 passed**（原 374 + 4）；`ruff check .` All checks passed。
+  2. 非法输入（`纽约` / `北京上海` / `广阳区` / `上海市浦东新区` / `123`）均返回 `422/10011` 且资料保持原值。
+  3. 合法输入归一化：`杭州市 → 杭州`、`香港特别行政区 → 香港`、`昆山市 → 昆山`。
+- **边界**：名单为离线快照，区 / 县层级不作为城市接受；名单更新需替换 JSON 并重启服务；下一步补前端输入提示与预校验。
