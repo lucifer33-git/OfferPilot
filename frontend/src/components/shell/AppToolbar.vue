@@ -66,7 +66,7 @@
             :class="{ 'is-demo': currentUser }"
             :aria-hidden="true"
           >
-            <template v-if="currentUser">{{ currentUser.avatarText || '演' }}</template>
+            <template v-if="currentUser">{{ avatarInitial }}</template>
             <User v-else :size="18" />
           </span>
           <span class="app-toolbar__account-name">
@@ -140,6 +140,14 @@ const { theme, toggleTheme } = useTheme()
 const themeTooltip = computed(() =>
   theme.value === 'dark' ? '切换到日间模式' : '切换到夜间模式',
 )
+
+/** 头像占位字符：优先用显式头像文字，其次取真实昵称首字，避免所有用户都显示「演」 */
+const avatarInitial = computed(() => {
+  const user = currentUser.value
+  if (!user) return ''
+  if (user.avatarText) return user.avatarText
+  return String(user.nickname || '').trim().slice(0, 1) || '用'
+})
 
 /**
  * 通知中心尚未接入：该动作需要登录，访客点击时由统一拦截提示登录。
