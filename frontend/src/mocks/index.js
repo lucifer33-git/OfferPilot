@@ -11,6 +11,7 @@
  * entitlement 字段只是数据结构里的注释性占位。
  */
 import aiConfigFixture from './fixtures/ai-config.json'
+import chinaCitiesFixture from './fixtures/china-cities.json'
 import dashboardFixture from './fixtures/dashboard.json'
 import messagesFixture from './fixtures/messages.json'
 import reportsFixture from './fixtures/job-reports.json'
@@ -797,6 +798,19 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
   // 学习资源：列表/详情/推荐/URL 导入 + 管理员管理（内存态）
   const learningResult = handleLearningStoreRoute(path, method, body, url, empty)
   if (learningResult) return learningResult
+
+  // 参考数据：中国城市名单（公开只读）
+  if (path === '/api/v1/meta/cities' && method === 'GET') {
+    return {
+      code: 0,
+      message: 'ok',
+      data: {
+        cities: chinaCitiesFixture.cities,
+        count: chinaCitiesFixture.cities.length,
+        source_note: chinaCitiesFixture.source_note,
+      },
+    }
+  }
 
   // 社区：camelCase + list/page/pageSize/total，发帖/评论带 moderation 三态
   const communityResult = handleCommunityStoreRoute(path, method, body, url, empty)

@@ -47,8 +47,21 @@
       </div>
 
       <div class="panel__form-row">
-        <el-form-item label="城市">
-          <el-input v-model="form.city" placeholder="如：上海" :maxlength="32" />
+        <el-form-item label="城市" :error="cityError">
+          <el-autocomplete
+            v-model="form.city"
+            class="panel__city"
+            :fetch-suggestions="queryCities"
+            placeholder="如：上海（输入后从下拉选择）"
+            :maxlength="32"
+            clearable
+            @input="cityError = ''"
+            @blur="checkCity"
+          >
+            <template #default="{ item }">
+              <span>{{ item.value }}</span>
+            </template>
+          </el-autocomplete>
         </el-form-item>
         <el-form-item label="目标岗位">
           <el-input
@@ -104,9 +117,11 @@
  * - 保存成功 toast 并更新快照；失败保留用户输入并展示可读原因；
  * - mock 模式由 mocks/index.js 拦截同一路径，保持演示链路可跑。
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 
 import { buildProfilePatch, parseJobTitles, updateMyProfile } from '@/api/profile'
+import { getCities } from '@/api/meta'
+import { filterCities, resolveCityName } from '@/utils/city'
 import SectionHeader from '@/components/common/SectionHeader.vue'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 
@@ -143,6 +158,51 @@ let snapshot = { ...form }
 
 const saving = ref(false)
 const errorMessage = ref('')
+const cityError = ref('')
+/** 城市名单：加载成功后启用自动补全与提交前预校验 */
+const cityNames = ref([])
+const citySet = ref(new Set())
+const cityReady = ref(false)
+
+onMounted(async () => {
+  try {
+    const { cities } = await getCities()
+    cityNames.value = cities
+    citySet.value = new Set(cities)
+    cityReady.value = true
+  } catch {
+    // 参考数据不可用时跳过前端预校验，保存仍由服务端 10011 兜底
+  }
+})
+
+/** el-autocomplete 候选：只返回名单内名称 */
+function queryCities(query, callback) {
+  callback(filterCities(cityNames.value, query).map((name) => ({ value: name })))
+}
+
+/**
+ * 校验城市并归一化（如「杭州市」→「杭州」）。
+ * 名单未加载时放行，避免因参考数据失败阻塞保存。
+ */
+function checkCity() {
+  const text = form.city.trim()
+  if (!text) {
+    cityError.value = ''
+    return true
+  }
+  if (!cityReady.value) {
+    cityError.value = ''
+    return true
+  }
+  const resolved = resolveCityName(text, citySet.value)
+  if (!resolved) {
+    cityError.value = '请输入有效的中国城市名称（如：上海、杭州）'
+    return false
+  }
+  form.city = resolved
+  cityError.value = ''
+  return true
+}
 
 watch(
   () => props.center?.profile,
@@ -182,12 +242,15 @@ function validate() {
     return '目标岗位名称过长（单个不超过 32 个字符）'
   }
 
+  if (!checkCity()) return cityError.value
+
   return ''
 }
 
 /** 错误码 → 可读文案；不直接展示原始接口报错 */
 function describeSaveError(error) {
   if (error?.code === 10001) return '字段格式不正确，请检查昵称、毕业年份和目标岗位'
+  if (error?.code === 10011) return error.message || '请输入有效的中国城市名称'
   if (error?.code === 30003) return '资料不完整，请补充必填项后重试'
   if (error?.code === 20010) return '操作过于频繁，账号已临时锁定，请稍后再试'
   return error?.message || '保存失败，请稍后重试'
@@ -236,6 +299,11 @@ function handleSave() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+}
+
+/* 城市自动补全：占满表单项，候选宽度与输入框一致 */
+.panel__city {
+  width: 100%;
 }
 
 .panel__actions {
