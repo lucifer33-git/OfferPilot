@@ -130,7 +130,7 @@ async def _target_user(db: AsyncSession, student_id: str) -> User:
         raise ApiError(10001, "学号不能为空")
     user = await db.scalar(select(User).where(User.student_id == cleaned))
     if user is None:
-        raise ApiError(30002, "该学号尚未注册，无法授予管理员")
+        raise ApiError(30002, "该学号尚未注册，请确认学号后重试")
     return user
 
 
