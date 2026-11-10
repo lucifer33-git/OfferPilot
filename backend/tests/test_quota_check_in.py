@@ -115,6 +115,10 @@ async def test_first_check_in_outside_window_grants_three(
 ):
     me = await _make_expired_user(session_factory, user_factory, "13900000091")
 
+    before = await client.get(f"{API}/users/me", headers=me["headers"])
+    assert before.status_code == 200, before.text
+    assert before.json()["data"]["user"]["checked_in_today"] is False
+
     response = await client.post(CHECK_IN_URL, headers=me["headers"])
 
     assert response.status_code == 200, response.text
@@ -130,6 +134,11 @@ async def test_first_check_in_outside_window_grants_three(
 
     quota = await client.get(f"{API}/users/me/quota", headers=me["headers"])
     assert quota.json()["data"]["quota"]["quota_remaining"] == 13
+    assert quota.json()["data"]["quota"]["checked_in_today"] is True
+
+    after = await client.get(f"{API}/users/me", headers=me["headers"])
+    assert after.status_code == 200, after.text
+    assert after.json()["data"]["user"]["checked_in_today"] is True
 
 
 async def test_same_day_repeat_is_idempotent(
@@ -147,7 +156,7 @@ async def test_same_day_repeat_is_idempotent(
     assert first_check["already_checked_in"] is False
     assert second_check["already_checked_in"] is True
     assert second_check["check_in_id"] == first_check["check_in_id"]
-    assert second_check["granted"] == 3
+    assert second_check["granted"] == 0
     assert second_check["quota_remaining"] == 13
     assert await _check_in_count(session_factory, me["id"]) == 1
 
@@ -184,7 +193,7 @@ async def test_check_in_respects_cap(
     repeat = await client.post(CHECK_IN_URL, headers=me["headers"])
     assert repeat.status_code == 200
     assert repeat.json()["data"]["check_in"]["already_checked_in"] is True
-    assert repeat.json()["data"]["check_in"]["granted"] == expected_grant
+    assert repeat.json()["data"]["check_in"]["granted"] == 0
     assert repeat.json()["data"]["check_in"]["quota_remaining"] == expected_after
 
 
@@ -206,8 +215,11 @@ async def test_concurrent_check_in_only_grants_once(concurrent_client):
         resp.text for resp in responses
     ]
     checks = [resp.json()["data"]["check_in"] for resp in responses]
-    assert sum(1 for item in checks if item["already_checked_in"] is False) == 1
-    assert all(item["granted"] == 3 for item in checks)
+    first_checks = [item for item in checks if item["already_checked_in"] is False]
+    repeats = [item for item in checks if item["already_checked_in"] is True]
+    assert len(first_checks) == 1 and len(repeats) == 1
+    assert first_checks[0]["granted"] == 3
+    assert repeats[0]["granted"] == 0
     assert all(item["quota_remaining"] == 13 for item in checks)
     assert await _check_in_count(factory, me["id"]) == 1
 

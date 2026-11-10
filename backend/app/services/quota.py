@@ -138,7 +138,9 @@ async def get_quota(db: AsyncSession, user_id: str) -> dict:
     user = await db.scalar(select(User).where(User.id == user_id))
     if user is None:
         raise ApiError(30002)
-    return quota_payload(user)
+    payload = quota_payload(user)
+    payload["checked_in_today"] = await has_checked_in_today(db, user_id)
+    return payload
 
 
 # ---------------------------------------------------------------- 每日签到
@@ -156,14 +158,22 @@ def shanghai_today(now: datetime | None = None) -> date:
 
 
 def _check_in_payload(
-    record: QuotaCheckIn, *, already_checked_in: bool, quota_remaining: int | None
+    record: QuotaCheckIn,
+    *,
+    already_checked_in: bool,
+    quota_remaining: int | None,
+    granted: int,
 ) -> dict:
-    """签到结果：首次签到与同日重复签到共用同一结构。"""
+    """签到结果：首次签到与同日重复签到共用同一结构。
+
+    `granted` 表示**本次请求**实际发放的额度：同日重复签到固定为 0，
+    不沿用首次签到记录的 `quota_granted`。
+    """
     return {
         "check_in_id": record.id,
         "check_in_date": record.check_in_date.isoformat(),
         "already_checked_in": already_checked_in,
-        "granted": record.quota_granted,
+        "granted": granted,
         "quota_before": record.quota_before,
         # 重复签到时返回实时余额；首次签到等于 record.quota_after
         "quota_remaining": (
@@ -184,6 +194,13 @@ async def _find_check_in(
             QuotaCheckIn.check_in_date == check_in_date,
         )
     )
+
+
+async def has_checked_in_today(
+    db: AsyncSession, user_id: str, *, now: datetime | None = None
+) -> bool:
+    """今日（Asia/Shanghai 自然日）是否已有签到记录。"""
+    return await _find_check_in(db, user_id, shanghai_today(now)) is not None
 
 
 async def _live_quota(db: AsyncSession, user_id: str) -> int | None:
@@ -213,6 +230,7 @@ async def check_in(db: AsyncSession, user: User) -> dict:
             existing,
             already_checked_in=True,
             quota_remaining=await _live_quota(db, user_id),
+            granted=0,
         )
 
     # SQLite 忽略 FOR UPDATE，由唯一约束兜底；MySQL 借此锁住用户行，避免并发重复发放
@@ -223,6 +241,7 @@ async def check_in(db: AsyncSession, user: User) -> dict:
             existing,
             already_checked_in=True,
             quota_remaining=await _live_quota(db, user_id),
+            granted=0,
         )
 
     quota_before = user.quota_remaining or 0
@@ -247,11 +266,15 @@ async def check_in(db: AsyncSession, user: User) -> dict:
             existing,
             already_checked_in=True,
             quota_remaining=await _live_quota(db, user_id),
+            granted=0,
         )
 
     if granted:
         user.quota_remaining = quota_before + granted
     await db.commit()
     return _check_in_payload(
-        record, already_checked_in=False, quota_remaining=quota_before + granted
+        record,
+        already_checked_in=False,
+        quota_remaining=quota_before + granted,
+        granted=granted,
     )

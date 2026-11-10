@@ -143,6 +143,7 @@ function getUsersMe() {
     status: 'ACTIVE',
     entitlement_type: 'SUFE_FREE',
     quota_remaining: userCenterFixture.quota?.remaining ?? 12,
+    checked_in_today: getQuotaCheckIn().date === beijingDate(),
     profile_completeness: getScenario() === 'incomplete' ? 20 : 82,
     created_at: '2026-10-01T00:00:00Z',
     updated_at: new Date().toISOString(),
@@ -941,7 +942,13 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
       message: 'ok',
       data: empty
         ? { user: null }
-        : { user: { ...getUsersMe(), quota_remaining: getQuotaCheckIn().remaining } },
+        : {
+            user: {
+              ...getUsersMe(),
+              quota_remaining: getQuotaCheckIn().remaining,
+              checked_in_today: getQuotaCheckIn().date === beijingDate(),
+            },
+          },
     }
   }
 
@@ -980,7 +987,11 @@ function routeApi(url, scenario, { method = 'GET', body = null } = {}) {
         message: 'ok',
         data: {
           ...userCenterFixture,
-          quota: { ...userCenterFixture.quota, remaining: getQuotaCheckIn().remaining },
+          quota: {
+            ...userCenterFixture.quota,
+            remaining: getQuotaCheckIn().remaining,
+            checkedInToday: getQuotaCheckIn().date === beijingDate(),
+          },
         },
       }
     }

@@ -165,7 +165,8 @@ function handleLogin() {
 /**
  * 退出登录：先清理本地登录态（弱网/后端不可用时不能把人卡在登录状态），
  * 再异步吊销服务端刷新令牌；吊销失败不影响本地退出。
- * 停留在当前页面（访客仍可继续浏览）。
+ * 最后跳转登录页：主动退出必须离开当前受保护页面，但访客预览不受影响
+ * （只有点击「退出登录」才触发，未登录访问其它页面照旧可以浏览）。
  */
 function handleLogout() {
   // 先取出刷新令牌，清本地态后仍能吊销服务端会话
@@ -174,6 +175,7 @@ function handleLogout() {
   ElMessage.success('已退出登录')
   // fire-and-forget：内部已吞掉异常，不需要阻塞 UI
   void logoutWithServer(refreshToken)
+  router.replace({ name: 'login' })
 }
 </script>
 

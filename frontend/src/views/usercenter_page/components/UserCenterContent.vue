@@ -146,11 +146,14 @@ function handleProfileSaved(user) {
   profile.major = user.major || ''
 }
 
-/** 签到成功：用接口返回的剩余额度即时更新卡片数字 */
+/** 签到成功：用接口返回的剩余额度即时更新卡片数字，并标记今日已签到 */
 function handleQuotaCheckedIn(result) {
-  if (center.value?.quota && result?.quotaRemaining != null) {
+  if (!center.value?.quota) return
+  if (result?.quotaRemaining != null) {
     center.value.quota.remaining = result.quotaRemaining
   }
+  // 接口已确认今天签到成功（含同日重放），后续重新拉取个人中心也会拿到 true
+  center.value.quota.checkedInToday = true
 }
 
 load()

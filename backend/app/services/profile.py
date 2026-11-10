@@ -22,7 +22,7 @@ from app.schemas.profile import (
     ProjectUpdate,
     SkillsUpdate,
 )
-from app.services.quota import quota_mode, resume_free_payload
+from app.services.quota import has_checked_in_today, quota_mode, resume_free_payload
 from app.utils.context import iso_now
 from app.utils.masking import mask_phone, mask_student_id
 
@@ -120,6 +120,8 @@ async def serialize_profile(db: AsyncSession, user: User) -> dict:
         # 简历额度展示口径：UNLIMITED / FREE_WINDOW / QUOTA；免费期内不要显示“已消耗”
         "resume_quota_mode": quota_mode(user),
         "resume_free": resume_free_payload(user),
+        # 今日签到状态：按 Asia/Shanghai 自然日查 quota_check_ins，供个人中心按钮初始态
+        "checked_in_today": await has_checked_in_today(db, user.id),
         "created_at": iso_now(user.created_at),
         "updated_at": iso_now(profile.updated_at),
     }

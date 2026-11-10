@@ -44,6 +44,7 @@
 | `target_job_titles` | string[] | ≤ 3 |
 | `skills` | object[] | `[{name, level}]`，`level` ∈ `BEGINNER`/`INTERMEDIATE`/`ADVANCED` |
 | `profile_completeness` | int | 0–100，资料完整度 |
+| `checked_in_today` | bool | 今日（`Asia/Shanghai` 自然日）是否已签到；来自 `quota_check_ins`，个人中心签到按钮据此初始化为「今日已签到」并禁用 |
 | `status` | string | `ACTIVE` / `DISABLED` / `DEACTIVATED` |
 | `created_at` / `updated_at` | string | RFC 3339 |
 
@@ -387,7 +388,7 @@ GET /api/v1/users/me
 - **错误**：`401/20003`
 
 > **实现状态（2026-11-03）**：已实现，代码 `app/routers/users.py` + `app/dependencies/auth.py`。
-> 返回 `{id, phone(脱敏), nickname, avatar_url, status, role, school_code, created_at, skills, ...}`；未补齐的资料字段为默认值。
+> 返回 `{id, phone(脱敏), nickname, avatar_url, status, role, school_code, created_at, skills, checked_in_today, ...}`；未补齐的资料字段为默认值。
 > `role` 取值为 `USER` / `SCHOOL_ADMIN` / `SUPER_ADMIN`（v0.7，2026-11-08），与登录 / 注册响应的 `data.user.role` 同源（`users.role`）；
 > 前端按 `role === 'SUPER_ADMIN'` 显示超管入口，按 `role === 'SCHOOL_ADMIN'` 显示本校管理入口。
 > `school_code` 取值为 `SUFE` / `BUPT` / `WHUT`，由注册邀请码决定，前端据此展示学校相关数据。
@@ -579,8 +580,8 @@ POST /api/v1/users/me/quota/check-in
 - **规则**
   - 仅注册满 14 天（免费窗口结束后）开放；窗口内调用返回 `409/30015`，**不会静默加额度**。
   - `entitlement_type=UNLIMITED` 账号无需签到，返回 `409/30016`。
-  - 每个自然日（`Asia/Shanghai`，固定 UTC+8）最多成功一次；同日重复调用幂等返回首次结果，`already_checked_in=true`，不重复加额度。
-  - 每次最多 **+3**，额度封顶 **20**：实发 `granted = min(3, max(20 - quota_before, 0))`。18 → +2、19 → +1、已满 20 → +0（仍记录当天签到且返回成功，`capped=true`）。
+  - 每个自然日（`Asia/Shanghai`，固定 UTC+8）最多成功一次；同日重复调用幂等返回原记录，`already_checked_in=true` 且 `granted=0`（本轮未发放），不重复加额度。
+  - 每次最多 **+3**，额度封顶 **20**：首次签到时实发 `granted = min(3, max(20 - quota_before, 0))`。18 → +2、19 → +1、已满 20 → +0（仍记录当天签到且返回成功，`capped=true`）。
 - **成功 `200`**（`message` 为 `ok`）
 
 ```json
@@ -609,13 +610,16 @@ POST /api/v1/users/me/quota/check-in
 | `check_in_id` | string | 签到记录 UUID；同一自然日重复调用返回同一条 |
 | `check_in_date` | string | `YYYY-MM-DD`，按 `Asia/Shanghai` 自然日 |
 | `already_checked_in` | bool | `false` 为本次首次签到；`true` 为同日幂等重放 |
-| `granted` | int | 本次**实际**发放额度，0–3（封顶时为 0） |
-| `quota_before` | int | 签到前简历额度 |
+| `granted` | int | 本次**实际**发放额度：首次签到 0–3（封顶时为 0）；同日重放固定为 `0` |
+| `quota_before` | int | 首次签到前简历额度（同日重放时沿用原记录） |
 | `quota_remaining` | int | 签到后**实时**简历额度（重复签到时读当前值） |
 | `quota_cap` | int | 固定为 `20` |
 | `capped` | bool | `quota_after >= 20` 即 `true`；达上限后仍可签到，只是不再加额度 |
 
-- **幂等与并发**：表 `quota_check_ins` 对 `(user_id, check_in_date)` 建唯一约束，同日只会落一条；MySQL 另用 `SELECT ... FOR UPDATE` 串行化同一用户事务。并发两次签到只有一个真正发放，另一个返回首次结果（`already_checked_in=true`）。
+> `already_checked_in` 与 `granted` 的关系：首次签到 `already_checked_in=false` 且 `granted` 为本次发放的 0–3；同日重放 `already_checked_in=true` 且 `granted=0`，额度只按 `quota_remaining` 展示，不要用 `granted` 累加。
+> 个人中心 `GET /api/v1/users/me` 与 `GET /api/v1/users/me/quota` 都会返回 `checked_in_today`（按 `Asia/Shanghai` 自然日查 `quota_check_ins`），前端用该字段初始化签到按钮，不需要额外的签到记录查询接口。
+
+- **幂等与并发**：表 `quota_check_ins` 对 `(user_id, check_in_date)` 建唯一约束，同日只会落一条；MySQL 另用 `SELECT ... FOR UPDATE` 串行化同一用户事务。并发两次签到只有一个真正发放（`granted=3`），另一个返回原记录（`already_checked_in=true`、`granted=0`）。
 - **追溯**：每条签到记录保存 `quota_before / quota_granted / quota_after`，可查「这 3 次是哪次签到给的」；连续签到可直接基于 `check_in_date` 计算。
 - **错误**：`401/20001` 未登录；`409/30015` 免费窗口内；`409/30016` 不限额度账号
 

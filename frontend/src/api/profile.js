@@ -162,6 +162,8 @@ export function toCenterModel(user) {
       remaining: user.quota_remaining ?? null,
       total: null,
       unit: '次',
+      // 今日签到状态来自 GET /users/me，刷新后按钮据此显示「今日已签到」
+      checkedInToday: user.checked_in_today === true,
       note: ENTITLEMENT_LABELS[user.entitlement_type] ? `额度类型：${ENTITLEMENT_LABELS[user.entitlement_type]}` : '',
     },
     stats: [],

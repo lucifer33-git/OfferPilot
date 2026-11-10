@@ -49,21 +49,26 @@
  * 公测免费额度卡 + 每日签到
  * -------------------------------------------------
  * 数据来自个人中心接口的 quota 字段；缺省时展示「额度未知」。
- * 签到接口只返回本次结果，因此按钮在首次点击后才可能切换为「今日已签到」。
+ * 「今日已签到」初值取接口 `quota.checkedInToday`（GET /users/me 的 checked_in_today），
+ * 刷新后仍然置灰；本次会话内签到成功也会立即切换。
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { checkInQuota, describeCheckInError } from '@/api/quota'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 
-defineProps({
+const props = defineProps({
   quota: { type: Object, default: null },
 })
 const emit = defineEmits(['checked-in'])
 
 const { requireAuth } = useAuthGuard()
 const submitting = ref(false)
-const checkedInToday = ref(false)
+// 本次会话内签到成功后立即置灰；刷新后由接口字段 checked_in_today 兜底
+const checkedInLocally = ref(false)
+const checkedInToday = computed(
+  () => props.quota?.checkedInToday === true || checkedInLocally.value,
+)
 const feedback = ref('')
 const feedbackTone = ref('success')
 
@@ -78,15 +83,15 @@ async function runCheckIn() {
   try {
     const result = await checkInQuota()
     if (result.alreadyCheckedIn) {
-      checkedInToday.value = true
+      checkedInLocally.value = true
       feedback.value = '今日已签到'
       feedbackTone.value = 'warning'
     } else if (result.capped) {
-      checkedInToday.value = true
+      checkedInLocally.value = true
       feedback.value = '额度已满，签到记录已保存，未增加额度'
       feedbackTone.value = 'warning'
     } else {
-      checkedInToday.value = true
+      checkedInLocally.value = true
       feedback.value = `签到成功，+${result.granted} 次`
       feedbackTone.value = 'success'
     }
