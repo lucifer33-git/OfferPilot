@@ -254,7 +254,8 @@ async def _build_content(
             {
                 "phase": "第 1–2 周",
                 "actions": [
-                    f"补齐 {gap['skill_name']}（目标 {LEVEL_LABEL.get(gap['required_level'], '掌握')}）"
+                    f"补齐 {gap['skill_name']}"
+                    f"（目标 {LEVEL_LABEL.get(gap['required_level'], '掌握')}）"
                     for gap in gaps[:3]
                 ],
             }
