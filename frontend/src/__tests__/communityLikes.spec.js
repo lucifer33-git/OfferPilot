@@ -44,9 +44,12 @@ describe('社区点赞接口适配层', () => {
     })
   })
 
-  it('80006 按动作生成可读文案', () => {
-    expect(describeCommunityError({ code: 80006 }, '点赞')).toBe('帖子当前不可点赞')
-    expect(describeCommunityError({ code: 80006 })).toBe('帖子当前不可评论')
+  it('80006 优先使用后端文案（区分帖子/评论），缺省时按动作兜底', () => {
+    expect(
+      describeCommunityError({ code: 80006, message: '评论当前不可点赞' }, '点赞'),
+    ).toBe('评论当前不可点赞')
+    expect(describeCommunityError({ code: 80006 }, '点赞')).toBe('当前内容不可点赞')
+    expect(describeCommunityError({ code: 80006 })).toBe('当前内容不可评论')
   })
 })
 

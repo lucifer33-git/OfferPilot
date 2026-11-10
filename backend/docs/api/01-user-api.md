@@ -1068,7 +1068,7 @@ GET /api/v1/learning/resources/{resource_id}
 GET /api/v1/community/posts
 ```
 
-- **鉴权**：可选（登录后返回 `liked_by_me`）
+- **鉴权**：可选（登录后按用户返回 `likedByMe`，未登录恒为 `false`）
 - **Query 参数**
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -1135,21 +1135,21 @@ DELETE /api/v1/community/posts/{post_id}
 ### 8.6 点赞
 
 ```
-POST /api/v1/community/posts/{post_id}/likes
+PUT /api/v1/community/posts/{post_id}/like
 ```
 
 - **鉴权**：必需
-- **成功 `200`**：`data = { "liked": true, "like_count": 42 }`（**幂等**：重复点赞返回同样的 200，不报错）
+- **成功 `200`**：`data = { "postId": "…", "liked": true, "likes": 42 }`（**幂等**：重复点赞返回同样的 200，不报错）
 - **错误**：`404/80001`；`403/80006`
 
 ### 8.7 取消点赞
 
 ```
-DELETE /api/v1/community/posts/{post_id}/likes
+DELETE /api/v1/community/posts/{post_id}/like
 ```
 
 - **鉴权**：必需
-- **成功 `200`**：`data = { "liked": false, "like_count": 41 }`（幂等）
+- **成功 `200`**：`data = { "postId": "…", "liked": false, "likes": 41 }`（幂等）
 - **错误**：`404/80001`
 
 ### 8.8 评论列表

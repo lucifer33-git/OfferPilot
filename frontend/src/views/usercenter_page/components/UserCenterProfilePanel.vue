@@ -192,9 +192,14 @@ function queryCities(query, callback) {
   callback(filterCities(cityNames.value, query).map((name) => ({ value: name })))
 }
 
+/** 城市字段是否被用户改动：存量历史值（白名单外的自由文本）不应阻断其它字段保存 */
+function isCityDirty() {
+  return form.city.trim() !== (snapshot.city ?? '').trim()
+}
+
 /**
  * 校验城市并归一化（如「杭州市」→「杭州」）。
- * 名单未加载时放行，避免因参考数据失败阻塞保存。
+ * 名单未加载或用户没改过城市时放行，避免因参考数据/历史值阻塞保存。
  */
 function checkCity() {
   const text = form.city.trim()
@@ -202,7 +207,7 @@ function checkCity() {
     cityError.value = ''
     return true
   }
-  if (!cityReady.value) {
+  if (!cityReady.value || !isCityDirty()) {
     cityError.value = ''
     return true
   }

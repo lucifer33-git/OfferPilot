@@ -23,11 +23,14 @@
     <template v-else>
       <ul class="post-list__items">
         <li v-for="post in allPosts" :key="post.id">
-          <component
-            :is="post.status === 'PENDING' ? 'article' : RouterLink"
-            class="surface-card post-list__item"
-            :to="post.status === 'PENDING' ? undefined : { name: 'community-post-detail', params: { id: post.id } }"
-          >
+          <component :is="post.status === 'PENDING' ? 'article' : 'div'" class="surface-card post-list__item">
+            <!-- 整卡可点的覆盖式链接；点赞按钮是它的兄弟节点，避免 <a> 内嵌按钮 -->
+            <RouterLink
+              v-if="post.status === 'PUBLISHED'"
+              class="post-list__overlay"
+              :to="{ name: 'community-post-detail', params: { id: post.id } }"
+              :aria-label="`查看帖子：${post.title}`"
+            />
             <div class="post-list__author">
               <span class="post-list__avatar">{{ post.author.avatarText }}</span>
               <div class="post-list__author-info">
@@ -207,9 +210,23 @@ defineExpose({ refresh: loadPage })
 }
 
 .post-list__item {
+  position: relative;
   display: block;
   padding: var(--space-4);
   color: inherit;
+}
+
+/* 覆盖式链接：让整张卡片可点，同时把交互元素（点赞按钮）留在链接之外 */
+.post-list__overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+.post-list__overlay:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .post-list__author {
@@ -326,6 +343,8 @@ defineExpose({ refresh: loadPage })
 }
 
 .post-list__stats {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);

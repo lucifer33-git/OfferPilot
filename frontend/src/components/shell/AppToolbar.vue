@@ -120,7 +120,7 @@ import {
 } from 'lucide-vue-next'
 
 import { logoutWithServer } from '@/api/auth'
-import { clearToken, currentUser } from '@/composables/useAuth'
+import { clearToken, currentUser, getRefreshToken } from '@/composables/useAuth'
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import { useTheme } from '@/styles/theme-sync'
 
@@ -163,13 +163,17 @@ function handleLogin() {
 }
 
 /**
- * 退出登录：先吊销服务端刷新令牌，再清理本地登录态。
+ * 退出登录：先清理本地登录态（弱网/后端不可用时不能把人卡在登录状态），
+ * 再异步吊销服务端刷新令牌；吊销失败不影响本地退出。
  * 停留在当前页面（访客仍可继续浏览）。
  */
-async function handleLogout() {
-  await logoutWithServer()
+function handleLogout() {
+  // 先取出刷新令牌，清本地态后仍能吊销服务端会话
+  const refreshToken = getRefreshToken()
   clearToken()
   ElMessage.success('已退出登录')
+  // fire-and-forget：内部已吞掉异常，不需要阻塞 UI
+  void logoutWithServer(refreshToken)
 }
 </script>
 

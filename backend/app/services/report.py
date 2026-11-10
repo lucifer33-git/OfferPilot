@@ -387,8 +387,14 @@ async def create_report(
         )
     )
     if existing is not None:
+        # 客户端未显式传 target_job_id（按岗位名称生成）时，历史报告里的
+        # target_job_id 可能来自自动匹配的样本，不能作为「不是同一请求」的判据。
+        same_job = (
+            payload.target_job_id is None
+            or existing.target_job_id == payload.target_job_id
+        )
         same_request = (
-            (existing.target_job_id or None) == (payload.target_job_id or None)
+            same_job
             and existing.target_job_title == (payload.target_job_title or existing.target_job_title)
             and (existing.focus or []) == payload.focus
         )
@@ -452,7 +458,9 @@ async def create_report(
     report = Report(
         user_id=user.id,
         status="PENDING",
-        target_job_id=job.id if job else None,
+        # 只有用户显式选择岗位时才落 target_job_id；按名称自动匹配到的样本
+        # 仅写入 snapshot_payload，避免污染幂等判定与报告语义。
+        target_job_id=job.id if payload.target_job_id else None,
         target_job_title=target_title,
         focus=payload.focus,
         model=settings.report_model_name,

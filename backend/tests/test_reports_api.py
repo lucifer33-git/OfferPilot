@@ -153,6 +153,32 @@ async def test_idempotent_create_does_not_consume_quota_twice(
     assert different.json()["code"] == 10005
 
 
+async def test_idempotent_title_create_ignores_auto_matched_job(
+    client: AsyncClient, market, user_factory, monkeypatch
+):
+    """按名称生成时，自动匹配的岗位只进快照；同 Key 重放必须复用原报告。"""
+    await _prepare(monkeypatch)
+    me = await user_factory(phone="13900000061")
+    payload = {"target_job_title": "后端开发工程师"}
+    headers = {**me["headers"], "Idempotency-Key": "report-key-title-0001"}
+
+    first = await client.post(API, json=payload, headers=headers)
+    assert first.status_code == 202, first.text
+
+    second = await client.post(API, json=payload, headers=headers)
+    assert second.status_code == 202, second.text
+    assert first.json()["data"]["report_id"] == second.json()["data"]["report_id"]
+    assert second.json()["data"]["quota_remaining"] == 9
+
+    detail = await client.get(
+        f"{API}/{first.json()['data']['report_id']}", headers=me["headers"]
+    )
+    report = detail.json()["data"]["report"]
+    # 客户端没有显式选择岗位，报告本身不应绑定自动匹配的样本
+    assert report["target_job_id"] is None
+    assert report["target_job_title"] == "后端开发工程师"
+
+
 async def test_report_missing_idempotency_key(client: AsyncClient, market, user_factory):
     me = await user_factory(phone="13900000052")
     response = await client.post(

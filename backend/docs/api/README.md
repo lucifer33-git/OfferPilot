@@ -82,7 +82,7 @@
 | `POST /agent/commands` | `{command}` 1–500 字符，以 `/` 开头；可选 Bearer | `data{command, intent, answer, entries[], data, requires_auth, authenticated, model_used:false, suggestions[]}`；`/help` 额外返回 `skills[]` | `/help` 未登录/未配置 BYOK 均可用；未知命令 422/`10010`；`/gaps` 未登录 401/`20001`；见 `30-agent.md` |
 | `POST /assistant/messages` | Bearer；`{session_id?, message}`（`session_id` 首轮为 `null`，`message` 去空白后 ≤2000） | `data{session_id, user_message, reply, model, context{history_messages, knowledge_chunks, prompt_chars}, usage{input_tokens_est, output_tokens}}`；消息对象 `id/role/content/model/created_at` | 未配置 BYOK 409/`100006`（不降级模板）；超长 422/`100007`；会话越权 404/`100008`；配置不可用 422/`100009`；上游超时 504/`100003`；失败轮次不落库、不扣次数，见 `38-assistant.md` |
 | `GET /assistant/sessions/{session_id}/messages` | Bearer；`limit` 1–50（默认 20） | `data{session{id,title,message_count,created_at,updated_at}, messages[]}`，按时间升序 | 仅本人会话；不存在或越权 404/`100008` |
-| `GET /community/posts` | `page`≥1、`pageSize` 1–50（默认 5）；无需鉴权 | `data{list[], page, pageSize, total}`；帖子字段 `id/title/author{name,school,avatarText}/tags/createdAt/repliesCount/likes/summary/status` | 仅 `PUBLISHED`；兼容前端 camelCase 契约，见 `31-community.md` |
+| `GET /community/posts` | `page`≥1、`pageSize` 1–50（默认 5）；无需鉴权 | `data{list[], page, pageSize, total}`；帖子字段 `id/title/author{name,school,avatarText}/tags/createdAt/repliesCount/likes/likedByMe/summary/status` | 仅 `PUBLISHED`；`likedByMe` 表示当前 Bearer 用户是否已点赞（未登录恒为 `false`）；兼容前端 camelCase 契约，见 `31-community.md` |
 | `GET /community/posts/{post_id}` | 无需鉴权 | `data` 直接是帖子对象，含 `body` 与 `replies[{id,author,createdAt,content}]` | 不存在或非 `PUBLISHED` → 404/`80001` |
 | `POST /community/posts` | Bearer；`{title 2–120, body 2–2000（兼容 content）, tags≤5}` | **201** `data{post, moderation{decision,reason_code,reason,source,model,latency_ms,error_kind,audit_content_id}}` | `allow`→PUBLISHED；`flag`→PENDING；`block`→422/`80003` 且不落库；模型失败降级规则 |
 | `POST /community/posts/{post_id}/comments` | Bearer；`{body 2–1000（兼容 content）}` | **201** `data{comment, moderation}` | 帖子不存在 404/`80001`；非 PUBLISHED 403/`80006`；只有 PUBLISHED 评论计入 `repliesCount` |
@@ -209,8 +209,8 @@
 | 46 | GET | `/api/v1/community/posts/{post_id}` | 帖子详情 |
 | 47 | PATCH | `/api/v1/community/posts/{post_id}` | 编辑帖子 |
 | 48 | DELETE | `/api/v1/community/posts/{post_id}` | 删除帖子 |
-| 49 | POST | `/api/v1/community/posts/{post_id}/likes` | 点赞（幂等） |
-| 50 | DELETE | `/api/v1/community/posts/{post_id}/likes` | 取消点赞 |
+| 49 | PUT | `/api/v1/community/posts/{post_id}/like` | 点赞（幂等） |
+| 50 | DELETE | `/api/v1/community/posts/{post_id}/like` | 取消点赞 |
 | 51 | GET | `/api/v1/community/posts/{post_id}/comments` | 评论列表 |
 | 52 | POST | `/api/v1/community/posts/{post_id}/comments` | 发表评论 |
 | 53 | DELETE | `/api/v1/community/comments/{comment_id}` | 删除评论 |

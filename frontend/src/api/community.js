@@ -196,7 +196,8 @@ export function describeCommunityError(error, action = '评论') {
     return error.message || '内容未通过审核，请修改后重新提交'
   }
   if (error?.code === 80001) return '帖子不存在或已被删除'
-  if (error?.code === 80006) return `帖子当前不可${action}`
+  // 80006 的实体（帖子/评论）由后端区分，优先使用后端文案，避免把评论写成「帖子」
+  if (error?.code === 80006) return error.message || `当前内容不可${action}`
   if (error?.code === 10001) return error.message || '标题或正文不符合长度要求'
   if (error?.code === 20001) return '请先登录后再操作'
   return error?.message || '操作失败，请稍后重试'

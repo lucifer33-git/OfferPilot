@@ -132,9 +132,9 @@ export async function registerWithStudentId({ studentId, password, nickname, inv
 /**
  * 退出登录：吊销服务端刷新令牌。
  * 本地没有刷新令牌或接口失败时静默跳过，不影响前端清理登录态。
+ * 支持由调用方先取出令牌再清理本地态，避免「先清 token 导致无法吊销」。
  */
-export async function logoutWithServer() {
-  const refreshToken = getRefreshToken()
+export async function logoutWithServer(refreshToken = getRefreshToken()) {
   if (!refreshToken) return
   try {
     await request('/auth/logout', {
