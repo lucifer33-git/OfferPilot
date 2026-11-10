@@ -47,7 +47,7 @@
             :rows="5"
             :maxlength="FEEDBACK_CONTENT_MAX"
             show-word-limit
-            placeholder="请描述具体情况：在哪一步、期望是什么、实际发生了什么。"
+            :placeholder="contentPlaceholder"
           />
         </el-form-item>
 
@@ -149,6 +149,13 @@ const form = reactive({
   content: '',
   contact: '',
 })
+
+/** 选「其他」时，反馈内容的占位文案换成引导填写具体问题 */
+const contentPlaceholder = computed(() =>
+  form.type === 'OTHER'
+    ? '请输入你需要反馈的问题'
+    : '请描述具体情况：在哪一步、期望是什么、实际发生了什么。',
+)
 
 const rules = {
   type: [{ required: true, message: '请选择反馈类型', trigger: 'change' }],

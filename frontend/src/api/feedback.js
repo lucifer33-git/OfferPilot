@@ -19,7 +19,7 @@ const ADMIN_PATH = import.meta.env.VITE_ADMIN_FEEDBACK_PATH || '/admin/feedback'
 /** 类型值与后端枚举一致：FEATURE_SUGGESTION / PROBLEM_REPORT / CONTENT_CORRECTION / OTHER */
 export const FEEDBACK_TYPES = Object.freeze([
   { value: 'FEATURE_SUGGESTION', label: '功能建议' },
-  { value: 'PROBLEM_REPORT', label: '问题反馈' },
+  { value: 'PROBLEM_REPORT', label: 'Bug 反馈' },
   { value: 'CONTENT_CORRECTION', label: '内容纠错' },
   { value: 'OTHER', label: '其他' },
 ])
