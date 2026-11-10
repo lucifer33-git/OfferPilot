@@ -18,7 +18,7 @@ describe('反馈类型与状态', () => {
   it('四种反馈类型固定', () => {
     expect(FEEDBACK_TYPES.map((item) => item.label)).toEqual([
       '功能建议',
-      '问题反馈',
+      'Bug 反馈',
       '内容纠错',
       '其他',
     ])
@@ -30,7 +30,7 @@ describe('反馈类型与状态', () => {
     expect(normalizeFeedbackType('CONTENT_ERROR')).toBe('CONTENT_CORRECTION')
     expect(normalizeFeedbackType('PROBLEM_REPORT')).toBe('PROBLEM_REPORT')
     expect(normalizeFeedbackType('unknown')).toBe('OTHER')
-    expect(feedbackTypeLabel('issue')).toBe('问题反馈')
+    expect(feedbackTypeLabel('issue')).toBe('Bug 反馈')
   })
 
   it('处理状态固定四态且文案独立', () => {
@@ -63,7 +63,7 @@ describe('反馈条目归一化', () => {
     expect(item).toMatchObject({
       id: 'FB-1',
       type: 'PROBLEM_REPORT',
-      typeLabel: '问题反馈',
+      typeLabel: 'Bug 反馈',
       status: 'PROCESSING',
       statusLabel: '处理中',
       pagePath: '/study-plan',
