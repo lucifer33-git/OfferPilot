@@ -26,7 +26,7 @@
 
 约束：
 
-- 密钥使用现有 `AI_CONFIG_ENCRYPTION_KEY`（Fernet）加密；未配置该环境变量时读写接口返回 `409/60006`，不静默降级。
+- 密钥使用现有 `AI_CONFIG_ENCRYPTION_KEY`（Fernet）加密；未配置该环境变量时读写接口返回 `503/60006`，不静默降级。
 - 任何接口、日志、审计都**不出现**明文密钥或密文；GET 只回 `key_hint`（后四位）。
 - 审计只记录字段名，例如 `["base_url","model_name","api_key"]`，绝不记录值。
 
@@ -76,13 +76,14 @@ Content-Type: application/json
 | `provider` | string | 切换服务商；未同时传 `base_url`/`model_name` 时重置为该服务商预设 |
 | `base_url` | string | 自定义网关地址，需通过第 6 节主机白名单校验 |
 | `model_name` | string | 模型标识 |
-| `api_key` | string | 传非空才重新加密覆盖；传 `null`/空串表示保持不变 |
+| `api_key` | string | 传非空才重新加密覆盖；传 `null`/空串表示保持不变。**切换 `provider` 或 `base_url` 且未传新 key 时返回 `422/60001`**，避免把旧厂商密钥发到新地址 |
 | `status` | `ACTIVE` \| `DISABLED` | 开关；`ACTIVE` 且服务商需要密钥时，库里必须有密钥 |
 
 成功 `200`：返回 4.1 的对象。
 
 - 至少提供一个字段，否则 `422/10001`。
 - 无实际变化时不写审计；有变化时追加一条审计。
+- `api_key` 长度 ≤ 8 时不生成 `key_hint`（避免后四位等于明文），4.1 返回空串。
 
 ### 4.3 连通性测试
 
@@ -102,7 +103,7 @@ Authorization: Bearer <access_token>
 | `error_kind` | string \| null | `timeout` / `network` / `blocked` / `unavailable` / `upstream_error` |
 
 - 不回显密钥、上游响应体或解析细节。
-- 未配置密钥时返回 `409/60001`；未配置加密密钥时 `409/60006`。
+- 未配置密钥时返回 `422/60001`；未配置加密密钥时 `503/60006`。
 
 ### 4.4 用量统计
 
@@ -121,19 +122,23 @@ Authorization: Bearer <access_token>
 |---|---|---|
 | `global.call_count` | int | 平台 key 累计调用次数 |
 | `global.token_count` | int | 平台 key 累计 token |
-| `today.date` | string | UTC 日期 `YYYY-MM-DD` |
+| `today.date` | string | 按 `Asia/Shanghai` 切日的日期 `YYYY-MM-DD` |
 | `today.call_count` / `today.token_count` | int | 当日用量（预算熔断依据） |
 | `limits.daily_call_limit` / `daily_token_limit` | int | 全局日预算，`0` = 不限 |
 | `limits.user_daily_call_limit` / `user_daily_token_limit` | int | 沿用个人每日限额 |
 | `top_users[]` | array | `{user_id, student_id, call_count, token_count}`；`student_id` 为脱敏值，无学号时为 `null` |
 
+> 视图口径：`top_users` 为**平台级全局视图**，按平台 key 汇总所有学校用户，不按 `school_code` 拆分（超管本身是平台角色）。
+
 ## 5. 额度与熔断
 
-- **个人限额沿用** `consume_ai_usage`：`AI_DAILY_CALL_LIMIT` / `AI_DAILY_TOKEN_LIMIT`，超限 `409/60005`。平台调用同样按用户计数，避免「不配 key 就无限用」。
-- **全局日预算**：`PLATFORM_AI_DAILY_CALL_LIMIT` / `PLATFORM_AI_DAILY_TOKEN_LIMIT`（`0` = 不限）。超限后所有走平台 key 的调用在发请求前快速失败：
+- **个人限额沿用** `AI_DAILY_CALL_LIMIT` / `AI_DAILY_TOKEN_LIMIT`，超限 `429/60005`。平台调用同样按用户计数，避免「不配 key 就无限用」。
+- **统一预占**：助手、报告、学习规划、内容审核在**请求上游之前**都走 `platform_ai.reserve_call`，用条件更新原子占用一次调用；助手随后只补记 token，其余入口在 `create_pipeline` 阶段完成预占。
+- **全局日预算**：`PLATFORM_AI_DAILY_CALL_LIMIT` / `PLATFORM_AI_DAILY_TOKEN_LIMIT`（`0` = 不限，生产必须设非 0）。超限后所有走平台 key 的调用在发请求前快速失败：
   - 助手：`429/60009`，不消耗上游额度；
   - 报告 / 学习规划：直接降级为规则模板，`generated_by=template`，不请求上游。
-- 计数时机：助手在调用前计数；报告/学习规划在真实调用成功后回写（不因统计失败回滚已生成内容）。
+- 计数时机：调用次数在请求前预占（计入 `platform_ai_usage` 表，跨进程/重启累计）；token 在真实调用成功后补记，不因统计失败回滚已生成内容。
+- 并发：预占使用 `UPDATE ... WHERE call_count < limit` 的条件更新，多个并发请求不会同时越过上限。
 
 ## 6. 安全边界（base_url）
 
@@ -150,8 +155,8 @@ Authorization: Bearer <access_token>
 
 | code | HTTP | message | 触发场景 |
 |---|---|---|---|
-| `60001` | 409 | 未配置模型 / 平台尚未配置 AI 密钥 | 启用平台算力但库中无密钥；密钥无法解密 |
-| `60006` | 409 | 服务端缺少加密密钥 | 未设置 `AI_CONFIG_ENCRYPTION_KEY` |
+| `60001` | 422 | 未配置模型 / 平台尚未配置 AI 密钥 | 启用平台算力但库中无密钥；密钥无法解密；换服务商/地址但未补新 key |
+| `60006` | 503 | 服务端缺少加密密钥 | 未设置 `AI_CONFIG_ENCRYPTION_KEY` |
 | `60008` | 422 | 该地址不被允许 | `base_url` 不在白名单 / 协议不合法 |
 | `60009` | 429 | 平台 AI 今日算力已用尽，请明日再试或配置个人密钥 | 全局日预算超限 |
 
@@ -162,9 +167,10 @@ Authorization: Bearer <access_token>
 ```dotenv
 # 自定义网关域名白名单（逗号分隔）；服务商预设域名默认放行
 PLATFORM_AI_ALLOWED_HOSTS=
-# 全局每日预算，0 表示不限
-PLATFORM_AI_DAILY_CALL_LIMIT=0
-PLATFORM_AI_DAILY_TOKEN_LIMIT=0
+# 全局每日预算：生产环境必须设置为非 0（0 = 不限，仅本地联调）
+# 代码默认 3000 次 / 10,000,000 token，漏配时仍有兜底
+PLATFORM_AI_DAILY_CALL_LIMIT=3000
+PLATFORM_AI_DAILY_TOKEN_LIMIT=10000000
 ```
 
 平台 key 由超管在控制台录入，**不需要**写进 `.env`；`.env` 只保留加密密钥与白名单/预算。
@@ -173,4 +179,5 @@ PLATFORM_AI_DAILY_TOKEN_LIMIT=0
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| v0.3.16 | 2026-11-11 | 安全审计修复：预算统一原子预占、跨请求累计到 `platform_ai_usage`、默认预算非 0、换商必须补 key、短 key 不回显、按 `Asia/Shanghai` 切日；注明用量为平台级全局视图 |
 | v0.3.15 | 2026-11-11 | 首次成文：平台 AI 配置读写/测试/用量、调用优先级、全局预算熔断、主机白名单与审计；迁移 `0026_platform_ai`；错误码补 `60009` |

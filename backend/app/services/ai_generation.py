@@ -99,16 +99,18 @@ async def create_pipeline(
     if runtime is None:
         return None, "no_user_model_config"
 
-    # 走平台统一算力时，先做全局日预算检查：超限直接降级，不打到上游
+    # 走平台统一算力时，先原子预占一次调用：全局日预算与单用户日上限都在请求前拦住
     if runtime.get("source") == "platform":
         from app.services import platform_ai
 
         try:
-            await platform_ai.ensure_budget(db)
+            await platform_ai.reserve_call(db, user_id)
         except ApiError as exc:
-            return None, (
-                "platform_budget_exceeded" if exc.code == 60009 else "ai_config_invalid"
-            )
+            if exc.code == 60009:
+                return None, "platform_budget_exceeded"
+            if exc.code == 60005:
+                return None, "usage_limit_exceeded"
+            return None, "ai_config_invalid"
 
     provider = _PROVIDER_TO_AI.get(runtime["provider"], runtime["provider"])
     try:

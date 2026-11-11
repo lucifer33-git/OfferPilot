@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.core.config import settings
 from app.core.errors import ApiError
@@ -187,6 +187,7 @@ async def test_platform_usage_accounting_and_summary(
         await session.commit()
 
     async with session_factory() as session:
+        await platform_ai.reserve_call(session, user["id"])
         await ai_config_service.consume_ai_usage(session, user["id"], 30)
         await session.commit()
 
@@ -210,10 +211,14 @@ async def test_daily_budget_fails_fast_before_upstream(
     await _save_platform(client, admin["headers"])
 
     user = await user_factory(phone="13900000262")
+    # 先清空当日用量，避免同库其它用例的计数影响 1 次预算的判断
+    async with session_factory() as session:
+        await session.execute(delete(PlatformAIUsage))
+        await session.commit()
     monkeypatch.setattr(settings, "platform_ai_daily_call_limit", 1)
 
     async with session_factory() as session:
-        await platform_ai.record_usage(session, user["id"], 10)
+        await platform_ai.reserve_call(session, user["id"])
         await session.commit()
 
     response = await client.post(
@@ -226,6 +231,60 @@ async def test_daily_budget_fails_fast_before_upstream(
         async with session_factory() as session:
             await platform_ai.ensure_budget(session)
     assert excinfo.value.code == 60009
+
+
+@pytest.mark.asyncio
+async def test_rejects_provider_switch_without_new_key(client, user_factory, session_factory):
+    """换服务商但不填新 key：拒绝保存，避免旧厂商密钥发往新地址。"""
+    admin = await user_factory(phone="13900000281")
+    await _set_role(session_factory, admin["id"])
+    await _save_platform(client, admin["headers"])
+
+    response = await client.put(
+        PLATFORM, json={"provider": "dashscope"}, headers=admin["headers"]
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == 60001
+
+    # 补上新 key 后允许切换
+    switched = await _save_platform(
+        client, admin["headers"], provider="dashscope", api_key="sk-dashscope-5678"
+    )
+    assert switched["provider"] == "dashscope"
+    assert switched["key_hint"] == "5678"
+
+
+@pytest.mark.asyncio
+async def test_short_key_does_not_echo_plaintext(client, user_factory, session_factory):
+    """长度 ≤ 8 的 key 不生成后四位提示，避免等同于回显明文。"""
+    admin = await user_factory(phone="13900000282")
+    await _set_role(session_factory, admin["id"])
+
+    data = await _save_platform(client, admin["headers"], api_key="abcd1234")
+    assert data["has_key"] is True
+    assert data["key_hint"] == ""
+    assert "abcd1234" not in str(data)
+
+
+@pytest.mark.asyncio
+async def test_user_daily_call_limit_rejects_second_reserve(
+    client, user_factory, session_factory, monkeypatch
+):
+    """条件更新保证同一用户不会越过日调用上限（并发也只会有一个成功）。"""
+    admin = await user_factory(phone="13900000283")
+    await _set_role(session_factory, admin["id"])
+    await _save_platform(client, admin["headers"])
+    user = await user_factory(phone="13900000284")
+    monkeypatch.setattr(settings, "ai_daily_call_limit", 1)
+
+    async with session_factory() as session:
+        await platform_ai.reserve_call(session, user["id"])
+        await session.commit()
+
+    with pytest.raises(ApiError) as excinfo:
+        async with session_factory() as session:
+            await platform_ai.reserve_call(session, user["id"])
+    assert excinfo.value.code == 60005
 
 
 @pytest.mark.asyncio

@@ -14,11 +14,13 @@ from __future__ import annotations
 import json
 import logging
 import time
-from datetime import UTC, date, datetime
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import crypto
@@ -41,6 +43,13 @@ from app.utils.context import iso_now
 from app.utils.masking import mask_student_id
 
 logger = logging.getLogger("app.platform_ai")
+
+# 「今日」按用户感知的北京时间切日；精简镜像/Windows 可能缺 tzdata，
+# 中国无夏令时，退化为固定 +08:00 与 ZoneInfo 等价
+try:
+    _USAGE_TZ: tzinfo = ZoneInfo("Asia/Shanghai")
+except ZoneInfoNotFoundError:  # pragma: no cover - 依赖运行环境
+    _USAGE_TZ = timezone(timedelta(hours=8))
 
 _FALLBACK_PRESETS: dict[str, tuple[str, str, bool]] = {
     # provider -> (base_url, default_model, key_required)
@@ -202,11 +211,19 @@ async def upsert_config(
     status = payload.status or (row.status if row else "ACTIVE")
     new_key = (payload.api_key or "").strip()
 
+    # 换服务商 / 换接口地址时旧密钥不能继续沿用：否则会把 A 厂 key 发到 B 厂
+    target_changed = row is not None and (
+        row.provider != provider or (row.base_url or "") != (base_url or "")
+    )
+    if target_changed and not new_key and _preset(provider)[2] and row.api_key_cipher:
+        raise ApiError(60001, "更换服务商或接口地址后必须重新填写 API Key")
+
     cipher = row.api_key_cipher if row else None
     hint = row.key_hint if row else None
     if new_key:
         cipher = crypto.encrypt_secret(new_key)
-        hint = new_key[-4:]
+        # 过短的 key 取后四位等于回显明文，统一置空
+        hint = new_key[-4:] if len(new_key) > 8 else ""
     if status == "ACTIVE" and _preset(provider)[2] and not cipher:
         raise ApiError(60001, "启用平台 AI 前请先填写 API Key")
 
@@ -370,7 +387,8 @@ async def probe(db: AsyncSession) -> dict:
 
 
 def _today() -> date:
-    return datetime.now(UTC).date()
+    """按用户感知时区（Asia/Shanghai）切日；用 UTC 会在 0–8 点算错「今日」。"""
+    return datetime.now(_USAGE_TZ).date()
 
 
 async def _totals(db: AsyncSession, day: date | None) -> tuple[int, int]:
@@ -398,66 +416,110 @@ async def ensure_budget(db: AsyncSession) -> None:
         raise ApiError(60009, "平台 AI 今日 token 预算已用尽，请明日再试或配置个人密钥")
 
 
-async def _bump_usage(db: AsyncSession, user_id: str, tokens: int) -> tuple[int, int]:
-    """按「用户 + 今日」累加一次调用；返回累加后的 (当日调用数, 当日 token 数)。"""
+async def _add_usage(
+    db: AsyncSession, user_id: str, *, calls: int = 0, tokens: int = 0
+) -> tuple[int, int]:
+    """按「用户 + 今日」累加调用/ token；返回累加后的 (当日调用数, 当日 token 数)。"""
     today = _today()
+    values = {
+        "call_count": PlatformAIUsage.call_count + calls,
+        "token_count": PlatformAIUsage.token_count + tokens,
+    }
+    where_user_day = (
+        PlatformAIUsage.user_id == user_id,
+        PlatformAIUsage.usage_date == today,
+    )
     result = await db.execute(
-        update(PlatformAIUsage)
-        .where(
-            PlatformAIUsage.user_id == user_id,
-            PlatformAIUsage.usage_date == today,
-        )
-        .values(
-            call_count=PlatformAIUsage.call_count + 1,
-            token_count=PlatformAIUsage.token_count + tokens,
-        )
+        update(PlatformAIUsage).where(*where_user_day).values(**values)
     )
     if not result.rowcount:
-        db.add(
-            PlatformAIUsage(
-                user_id=user_id,
-                usage_date=today,
-                call_count=1,
-                token_count=tokens,
+        try:
+            # 用 savepoint 包住首次插入：并发同日首调用时只回滚这一条，不影响外层事务
+            async with db.begin_nested():
+                db.add(
+                    PlatformAIUsage(
+                        user_id=user_id,
+                        usage_date=today,
+                        call_count=calls,
+                        token_count=tokens,
+                    )
+                )
+                await db.flush()
+        except IntegrityError:
+            await db.execute(
+                update(PlatformAIUsage).where(*where_user_day).values(**values)
             )
-        )
-        # 唯一约束兜底并发重复插入；单进程部署下同日首条才会走到这里
-        await db.flush()
     row = (
         await db.execute(
             select(PlatformAIUsage.call_count, PlatformAIUsage.token_count).where(
-                PlatformAIUsage.user_id == user_id,
-                PlatformAIUsage.usage_date == today,
+                *where_user_day
             )
         )
     ).one()
     return int(row[0] or 0), int(row[1] or 0)
 
 
-async def consume_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> None:
-    """平台调用计数并校验限额：单用户 60005，全局预算 60009。
+async def reserve_call(db: AsyncSession, user_id: str) -> None:
+    """发请求前原子预占一次调用：全局预算 + 单用户日调用上限。
 
-    与 `ai_config.consume_ai_usage` 语义一致：超限时回滚本次计数再抛错。
+    条件更新由数据库保证原子性（`call_count < limit` 不满足时 rowcount=0），
+    避免并发请求都通过只读检查。超限抛 60005 / 60009。
+    """
+    await ensure_budget(db)
+    today = _today()
+    user_limit = settings.ai_daily_call_limit
+    where_user_day = (
+        PlatformAIUsage.user_id == user_id,
+        PlatformAIUsage.usage_date == today,
+    )
+
+    stmt = update(PlatformAIUsage).where(*where_user_day)
+    if user_limit > 0:
+        stmt = stmt.where(PlatformAIUsage.call_count < user_limit)
+    result = await db.execute(stmt.values(call_count=PlatformAIUsage.call_count + 1))
+    if not result.rowcount:
+        exists = await db.scalar(select(PlatformAIUsage.id).where(*where_user_day))
+        if exists is not None:
+            raise ApiError(60005)
+        # 首日首调用：插入一行（并发冲突由 savepoint + 重试处理）
+        await _add_usage(db, user_id, calls=1)
+
+    # 预占后只拦「并发越界」：等于上限是合法占用的最后一次，不能误伤
+    global_call_limit = settings.platform_ai_daily_call_limit
+    global_token_limit = settings.platform_ai_daily_token_limit
+    if global_call_limit > 0 or global_token_limit > 0:
+        calls, tokens = await _totals(db, today)
+        over_calls = global_call_limit > 0 and calls > global_call_limit
+        over_tokens = global_token_limit > 0 and tokens >= global_token_limit
+        if over_calls or over_tokens:
+            # 全局预算被并发占满：撤销本次预占，避免把未发出的请求计入
+            await db.execute(
+                update(PlatformAIUsage)
+                .where(*where_user_day, PlatformAIUsage.call_count > 0)
+                .values(call_count=PlatformAIUsage.call_count - 1)
+            )
+            raise ApiError(60009)
+
+
+async def consume_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> None:
+    """请求完成后补记 token 并校验限额：单用户 60005，全局预算 60009。
+
+    调用次数已在 `reserve_call` 预占；这里只补 token，避免重复计数。
     """
     tokens = max(0, tokens)
-    await ensure_budget(db)
-    daily_calls, daily_tokens = await _bump_usage(db, user_id, tokens)
-
-    call_limit = settings.ai_daily_call_limit
-    token_limit = settings.ai_daily_token_limit
-    if call_limit > 0 and daily_calls > call_limit:
-        await db.rollback()
-        raise ApiError(60005)
-    if token_limit > 0 and daily_tokens > token_limit:
-        await db.rollback()
-        raise ApiError(60005)
+    if tokens:
+        _, daily_tokens = await _add_usage(db, user_id, tokens=tokens)
+        token_limit = settings.ai_daily_token_limit
+        if token_limit > 0 and daily_tokens > token_limit:
+            await db.rollback()
+            raise ApiError(60005)
 
     await ensure_budget(db)
 
 
 async def record_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> None:
-    """只统计不拦截，也不自行提交（由业务方统一提交）。"""
-    await _bump_usage(db, user_id, max(0, tokens))
+    """只补记 token（调用次数已在请求前预占），不拦截、不提交。"""
+    await _add_usage(db, user_id, tokens=max(0, tokens))
 
 
 async def usage_summary(db: AsyncSession, top_n: int = 10) -> dict:
@@ -520,6 +582,7 @@ __all__ = [
     "get_config",
     "probe",
     "record_usage",
+    "reserve_call",
     "resolve_runtime",
     "upsert_config",
     "usage_summary",

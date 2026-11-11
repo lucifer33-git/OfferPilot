@@ -204,9 +204,10 @@ class Settings(BaseSettings):
     # 平台级 AI 算力（超管配置的学校网关），用户未配置 BYOK 时回落使用
     # 自定义 base_url 主机白名单：逗号分隔；服务商预设域名默认放行
     platform_ai_allowed_hosts: str = ""
-    # 全局每日预算（0 表示不限制）：超限后走平台 key 的调用直接快速失败
-    platform_ai_daily_call_limit: int = 0
-    platform_ai_daily_token_limit: int = 0
+    # 全局每日预算：生产必须显式设置非 0 值；0 表示不限，仅用于本地联调
+    # 默认值与个人日限额同量级，即使部署方漏配也不会出现「无限烧平台 key」
+    platform_ai_daily_call_limit: int = 3000
+    platform_ai_daily_token_limit: int = 10_000_000
 
     # 报告生成骨架（规则版）；接入 LangChain 后 model 字段由模型标识覆盖
     report_model_name: str = "rule-based-skeleton@v1"
