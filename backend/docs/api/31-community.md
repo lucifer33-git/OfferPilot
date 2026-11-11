@@ -66,7 +66,7 @@
 |---|---|---|
 | `id` | string | 帖子 ID |
 | `title` | string | 标题 |
-| `author` | object | `name` 取昵称；`school` 取画像学校，未填为空串；`avatarText` 取昵称首字 |
+| `author` | object | `name` 取昵称；`school` 取注册邀请码决定的 `users.school_code` 映射校名（`school_code` 为空时回退历史画像学校），未识别为空串；`avatarText` 取昵称首字 |
 | `tags` | string[] | 最多 5 个 |
 | `createdAt` | string | CST 展示时间 |
 | `repliesCount` | int | 已发布评论数；本人待审 / 已处置评论不计入 |

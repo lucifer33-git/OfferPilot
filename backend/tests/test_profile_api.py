@@ -19,9 +19,8 @@ async def test_update_and_read_profile(client: AsyncClient, user_factory):
     assert response.status_code == 200
     assert response.json()["data"]["user"]["phone"] == "139****0001"
 
+    # 学校由注册邀请码决定，不属于可写字段：这里只提交普通资料字段
     payload = {
-        "school": "上海财经大学",
-        "school_code": "SUFE",
         "major": "信息管理与信息系统",
         "degree": "BACHELOR",
         "graduation_year": 2026,
@@ -32,6 +31,7 @@ async def test_update_and_read_profile(client: AsyncClient, user_factory):
     updated = await client.patch(API, json=payload, headers=me["headers"])
     assert updated.status_code == 200, updated.text
     user = updated.json()["data"]["user"]
+    assert user["school"] == "上海财经大学"
     assert user["school_code"] == "SUFE"
     assert user["target_job_titles"] == ["后端开发工程师"]
     assert user["profile_completeness"] > 0

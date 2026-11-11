@@ -30,6 +30,7 @@ from app.models import (
 )
 from app.services import moderation as moderation_service
 from app.services.moderation import latest_reviews, review_payload
+from app.services.profile import resolve_school_name
 from app.utils.context import iso_now
 
 STATUS_PUBLISHED = "PUBLISHED"
@@ -50,7 +51,8 @@ def _author_payload(user: User | None, profile: StudentProfile | None) -> dict:
     name = (user.nickname if user else "") or "匿名用户"
     return {
         "name": name,
-        "school": (profile.school if profile else "") or "",
+        # 学校只认注册邀请码写入的 users.school_code 映射值，历史画像文本仅兜底
+        "school": resolve_school_name(user, profile),
         "avatarText": name[:1],
     }
 

@@ -1,11 +1,15 @@
 /**
  * 用户画像接口（`GET/PATCH /api/v1/users/me`）
  * -------------------------------------------------
- * - 字段以后端 `ProfileUpdate` 为准：nickname / real_name / school / major /
+ * - 字段以后端 `ProfileUpdate` 为准：nickname / real_name / major /
  *   degree / graduation_year / city / target_industries / target_job_titles；
+ * - 学校由注册邀请码决定，是只读属性：后端返回映射后的中文名，
+ *   PATCH 不接受 `school`（传了会返回 422/10001），因此不进入提交载荷；
  * - 后端 `StrictModel` 禁止未知字段，因此 PATCH 只提交发生变化的字段；
  * - 后端用户模型没有 email，前端不提交该字段（TODO 待契约确认）。
  */
+import { schoolDisplayName } from '@/constants/schools'
+
 import { request } from './client'
 
 /** 额度类型展示名：避免把内部枚举（如 SUFE_FREE）直接展示给三校用户 */
@@ -82,11 +86,10 @@ export function describeProfileError(error) {
   return error?.message || '操作失败，请稍后重试'
 }
 
-/** 文本字段映射：表单键 → 接口字段 */
+/** 文本字段映射：表单键 → 接口字段（学校只读，不在此列） */
 const TEXT_FIELDS = [
   ['nickname', 'nickname'],
   ['realName', 'real_name'],
-  ['school', 'school'],
   ['major', 'major'],
   ['city', 'city'],
 ]
@@ -142,7 +145,9 @@ export function toCenterModel(user) {
       name: user.nickname || '未命名用户',
       nickname: user.nickname || '',
       realName: user.real_name || '',
-      school: user.school || '',
+      // 学校名统一走 constants/schools.js 映射；school_code 缺失时才用后端回退值
+      school: schoolDisplayName(user.school_code, user.school || ''),
+      schoolCode: user.school_code || '',
       major: user.major || '',
       degree: user.degree || '',
       graduationYear: user.graduation_year ?? null,

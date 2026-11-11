@@ -8,6 +8,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 vi.mock('@/api/meta', () => ({
   getCities: vi.fn(async () => ({ cities: ['上海', '杭州', '北京'] })),
@@ -39,15 +40,27 @@ const CENTER = {
 }
 
 async function mountPanel() {
+  // 资料面板内新增了「账号安全」子组件，它依赖 vue-router 注入
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/user-center', name: 'user-center', component: { template: '<div />' } },
+      { path: '/login', name: 'login', component: { template: '<div />' } },
+    ],
+  })
+  await router.push('/user-center')
+  await router.isReady()
+
   const wrapper = mount(UserCenterProfilePanel, {
     props: { center: CENTER, tab: '资料' },
+    global: { plugins: [router] },
   })
   await flushPromises()
   return wrapper
 }
 
-/** 模板里的按钮顺序：昵称、真实姓名、学校、专业、学历、毕业年份、城市、目标岗位 */
-const CITY_INPUT_INDEX = 6
+/** 模板里的可输入项顺序：昵称、真实姓名、专业、学历、毕业年份、城市、目标岗位 */
+const CITY_INPUT_INDEX = 5
 
 async function clickSave(wrapper) {
   const button = wrapper.findAll('button').find((node) => node.text().includes('保存'))

@@ -153,13 +153,11 @@ function getUsersMe() {
   return usersMe
 }
 
-/** PATCH 白名单：与 backend ProfileUpdate 可写字段一致 */
+/** PATCH 白名单：与 backend ProfileUpdate 可写字段一致（学校只读，不在此列） */
 const PROFILE_PATCH_KEYS = [
   'nickname',
   'real_name',
   'gender',
-  'school',
-  'school_code',
   'major',
   'degree',
   'graduation_year',

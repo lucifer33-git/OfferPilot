@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cities import validate_city
+from app.core.config import settings
 from app.core.errors import ApiError
 from app.models import Education, ProjectExperience, StudentProfile, User, UserSkill
 from app.schemas.profile import (
@@ -60,10 +61,27 @@ async def _counts(db: AsyncSession, user_id: str) -> dict[str, int]:
     }
 
 
-def _completeness(profile: StudentProfile, counts: dict[str, int]) -> int:
+def resolve_school_name(user: User | None, profile: StudentProfile | None) -> str:
+    """对外展示的学校名：唯一权威来源是 `users.school_code`。
+
+    - 邀请码注册写入的 `school_code` 映射为三校中文名（`SCHOOL_NAMES` 配置）；
+    - `school_code` 为空或不在映射内时，才回退 `student_profiles.school`
+      这一历史自由文本（列保留，仅作兜底，不再接受用户写入）。
+    """
+    code = ((user.school_code if user else None) or "").strip().upper()
+    mapped = settings.school_name_map.get(code) if code else None
+    if mapped:
+        return mapped
+    return ((profile.school if profile else None) or "").strip()
+
+
+def _completeness(
+    profile: StudentProfile, counts: dict[str, int], *, has_school: bool
+) -> int:
     """0–100 的加权完整度；权重是产品口径，后续可挪到配置（TODO）。"""
     score = 0
-    score += 10 if profile.school else 0
+    # 学校不再保存在画像里，按邀请码决定的 school_code 是否已就绪计分
+    score += 10 if has_school else 0
     score += 10 if profile.major else 0
     score += 10 if profile.degree else 0
     score += 5 if profile.graduation_year else 0
@@ -79,7 +97,10 @@ def _completeness(profile: StudentProfile, counts: dict[str, int]) -> int:
 async def refresh_completeness(db: AsyncSession, user_id: str) -> int:
     profile = await get_profile(db, user_id)
     counts = await _counts(db, user_id)
-    profile.profile_completeness = _completeness(profile, counts)
+    school_code = await db.scalar(select(User.school_code).where(User.id == user_id))
+    profile.profile_completeness = _completeness(
+        profile, counts, has_school=bool(school_code or profile.school)
+    )
     return profile.profile_completeness
 
 
@@ -87,7 +108,9 @@ async def serialize_profile(db: AsyncSession, user: User) -> dict:
     """对外的 UserProfile：手机号脱敏，未建模字段显式给 null（稳定契约）。"""
     profile = await get_profile(db, user.id)
     counts = await _counts(db, user.id)
-    profile.profile_completeness = _completeness(profile, counts)
+    profile.profile_completeness = _completeness(
+        profile, counts, has_school=bool(user.school_code or profile.school)
+    )
     skills = (
         await db.scalars(
             select(UserSkill).where(UserSkill.user_id == user.id).order_by(UserSkill.created_at)
@@ -102,8 +125,8 @@ async def serialize_profile(db: AsyncSession, user: User) -> dict:
         "avatar_url": user.avatar_url,
         "real_name": profile.real_name,
         "gender": profile.gender,
-        "school": profile.school,
         # 学校由注册邀请码决定，users.school_code 为权威值；画像字段仅作历史兜底
+        "school": resolve_school_name(user, profile),
         "school_code": user.school_code or profile.school_code,
         "major": profile.major,
         "degree": profile.degree,
@@ -143,8 +166,6 @@ async def update_profile(db: AsyncSession, user: User, payload: ProfileUpdate) -
     profile_keys = {
         "real_name",
         "gender",
-        "school",
-        "school_code",
         "major",
         "degree",
         "graduation_year",
@@ -378,6 +399,7 @@ __all__ = [
     "list_projects",
     "refresh_completeness",
     "replace_skills",
+    "resolve_school_name",
     "serialize_profile",
     "update_education",
     "update_profile",

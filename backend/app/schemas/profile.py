@@ -15,12 +15,17 @@ SkillLevel = Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"]
 
 
 class ProfileUpdate(StrictModel):
+    """资料更新：学校为只读属性，刻意不在本模型声明。
+
+    学校由注册邀请码写入 `users.school_code`，客户端传 `school` / `school_code`
+    会命中 `StrictModel` 的 `extra="forbid"`，统一返回 `422/10001`（字段级
+    `extra_forbidden`），而不是静默忽略，避免用户误以为修改成功。
+    """
+
     nickname: str | None = Field(default=None, min_length=2, max_length=20)
     avatar_object_key: str | None = Field(default=None, max_length=512)
     real_name: str | None = Field(default=None, max_length=20)
     gender: Gender | None = None
-    school: str | None = Field(default=None, max_length=64)
-    school_code: str | None = Field(default=None, max_length=32)
     major: str | None = Field(default=None, max_length=64)
     degree: Degree | None = None
     graduation_year: int | None = Field(default=None, ge=2000, le=2035)
