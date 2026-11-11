@@ -2,7 +2,7 @@
   <section class="resource-list">
     <SectionHeader
       title="学习资源"
-      :description="`共 ${total} 份资源，覆盖计算机类与金融/财会类；可按分类、标签或关键词筛选。`"
+      :description="`共 ${total} 份资源，覆盖计算机类、金融/财会类与英语语法、高等数学、线性代数、概率论与数理统计；可按分类、标签或关键词筛选。`"
     >
       <template #actions>
         <el-button v-if="isAdmin" size="small" @click="importVisible = true">
@@ -123,7 +123,7 @@
  * - 资源列表走 GET /learning/resources（分类/标签/关键词 + 分页）；
  * - 点击卡片拉取详情并在抽屉中用 MarkdownView 渲染正文；
  * - 「从链接导入」处理成功与四类失败原因；
- * - 分类只保留计算机类与金融/财会类。
+ * - 分类保留两个求职方向与四个公共课方向。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { BookOpen, Globe2, Link2, Search } from 'lucide-vue-next'

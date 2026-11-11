@@ -72,14 +72,28 @@ export function parseFrontMatter(text) {
   return meta
 }
 
-/** 后端 index.json 用枚举分类，页面统一成两类中文类目 */
+/** 后端 index.json 可能用枚举分类，页面统一成中文类目 */
 const CATEGORY_LABELS = {
   COMPUTER: '计算机类',
   COMPUTER_SCIENCE: '计算机类',
   FINANCE_ACCOUNTING: '金融/财会类',
   FINANCE: '金融/财会类',
   ACCOUNTING: '金融/财会类',
+  ENGLISH_GRAMMAR: '英语语法',
+  MATH_CALCULUS: '高等数学',
+  MATH_LINEAR_ALGEBRA: '线性代数',
+  MATH_PROB_STATS: '概率论与数理统计',
 }
+
+/** 支持的分类：两个求职方向 + 四个公共课方向 */
+const SEED_CATEGORIES = [
+  '计算机类',
+  '金融/财会类',
+  '英语语法',
+  '高等数学',
+  '线性代数',
+  '概率论与数理统计',
+]
 
 export function resolveCategory(value) {
   const raw = String(value || '').trim()
@@ -93,7 +107,7 @@ export function buildSeedResources() {
       const body = stripFrontMatter(readMarkdown(meta.file))
       if (!body) return null
       const category = resolveCategory(meta.category)
-      if (!['计算机类', '金融/财会类'].includes(category)) return null
+      if (!SEED_CATEGORIES.includes(category)) return null
       return {
         id: meta.id,
         title: meta.title,

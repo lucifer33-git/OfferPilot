@@ -16,10 +16,14 @@
  */
 import { ApiError, request } from './client'
 
-/** 页面与筛选器只允许这两个分类 */
+/** 页面与筛选器只允许这六个分类（两个求职方向 + 四个公共课方向） */
 export const RESOURCE_CATEGORIES = Object.freeze([
   { value: '计算机类', label: '计算机类' },
   { value: '金融/财会类', label: '金融/财会类' },
+  { value: '英语语法', label: '英语语法' },
+  { value: '高等数学', label: '高等数学' },
+  { value: '线性代数', label: '线性代数' },
+  { value: '概率论与数理统计', label: '概率论与数理统计' },
 ])
 
 const ALLOWED_CATEGORIES = new Set(RESOURCE_CATEGORIES.map((item) => item.value))
@@ -31,6 +35,10 @@ const CATEGORY_ALIASES = {
   FINANCE_ACCOUNTING: '金融/财会类',
   FINANCE: '金融/财会类',
   ACCOUNTING: '金融/财会类',
+  ENGLISH_GRAMMAR: '英语语法',
+  MATH_CALCULUS: '高等数学',
+  MATH_LINEAR_ALGEBRA: '线性代数',
+  MATH_PROB_STATS: '概率论与数理统计',
 }
 
 function normalizeCategory(value) {
@@ -43,6 +51,10 @@ function normalizeCategory(value) {
 const CATEGORY_ENUM = {
   '计算机类': 'COMPUTER',
   '金融/财会类': 'FINANCE_ACCOUNTING',
+  '英语语法': 'ENGLISH_GRAMMAR',
+  '高等数学': 'MATH_CALCULUS',
+  '线性代数': 'MATH_LINEAR_ALGEBRA',
+  '概率论与数理统计': 'MATH_PROB_STATS',
 }
 
 function toCategoryEnum(value) {
@@ -53,6 +65,10 @@ function toCategoryEnum(value) {
   if (upper === 'FINANCE_ACCOUNTING' || upper === 'FINANCE' || upper === 'ACCOUNTING') {
     return 'FINANCE_ACCOUNTING'
   }
+  if (upper === 'ENGLISH_GRAMMAR') return 'ENGLISH_GRAMMAR'
+  if (upper === 'MATH_CALCULUS') return 'MATH_CALCULUS'
+  if (upper === 'MATH_LINEAR_ALGEBRA') return 'MATH_LINEAR_ALGEBRA'
+  if (upper === 'MATH_PROB_STATS') return 'MATH_PROB_STATS'
   return CATEGORY_ENUM[raw] || ''
 }
 
@@ -148,7 +164,7 @@ function normalizeLevel(level) {
 export function normalizeResource(raw) {
   if (!raw || typeof raw !== 'object') return null
   const category = normalizeCategory(raw.category || raw.category_name)
-  // 非两类目的资源不进入页面（用户要求其他分类不出现）
+  // 不在白名单内的分类不进入页面，避免脏数据把页面筛选器撑散
   if (!isAllowedCategory(category)) return null
 
   const id = raw.id ?? raw.resource_id ?? raw.resourceId

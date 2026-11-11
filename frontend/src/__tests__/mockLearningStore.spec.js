@@ -28,7 +28,7 @@ describe('mock 学习资源内存库', () => {
     expect(adminTarget.status).toBe('ARCHIVED')
   })
 
-  it('分类筛选只接受两类目（中文与后端枚举都兼容）', () => {
+  it('分类筛选覆盖两个求职方向与四个公共课方向（中文与后端枚举都兼容）', () => {
     const computer = call('/api/v1/learning/resources', 'GET', null, '?category=COMPUTER')
     expect(computer.data.items.every((item) => item.category === '计算机类')).toBe(true)
     const finance = call(
@@ -38,6 +38,18 @@ describe('mock 学习资源内存库', () => {
       '?category=FINANCE_ACCOUNTING',
     )
     expect(finance.data.items.every((item) => item.category === '金融/财会类')).toBe(true)
+
+    const cases = [
+      ['ENGLISH_GRAMMAR', '英语语法'],
+      ['MATH_CALCULUS', '高等数学'],
+      ['MATH_LINEAR_ALGEBRA', '线性代数'],
+      ['MATH_PROB_STATS', '概率论与数理统计'],
+    ]
+    cases.forEach(([key, label]) => {
+      const list = call('/api/v1/learning/resources', 'GET', null, `?category=${key}`)
+      expect(list.data.total).toBeGreaterThan(0)
+      expect(list.data.items.every((item) => item.category === label)).toBe(true)
+    })
   })
 
   it('URL 导入失败返回可读错误码', () => {

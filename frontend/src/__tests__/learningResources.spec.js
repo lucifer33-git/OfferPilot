@@ -9,11 +9,24 @@ import {
 } from '../api/learningResources'
 
 describe('资源归一化', () => {
-  it('只保留计算机类与金融/财会类', () => {
+  it('保留两个求职方向与四个公共课方向', () => {
     expect(isAllowedCategory('计算机类')).toBe(true)
     expect(isAllowedCategory('金融/财会类')).toBe(true)
+    expect(isAllowedCategory('英语语法')).toBe(true)
+    expect(isAllowedCategory('高等数学')).toBe(true)
+    expect(isAllowedCategory('线性代数')).toBe(true)
+    expect(isAllowedCategory('概率论与数理统计')).toBe(true)
     expect(isAllowedCategory('学习路线')).toBe(false)
     expect(normalizeResource({ id: 'x', title: 'x', category: '学习路线' })).toBeNull()
+  })
+
+  it('后端枚举分类归一为中文类目', () => {
+    expect(normalizeResource({ id: 'x', title: 'x', category: 'MATH_CALCULUS' }).category).toBe(
+      '高等数学',
+    )
+    expect(
+      normalizeResource({ id: 'y', title: 'y', category: 'MATH_PROB_STATS' }).category,
+    ).toBe('概率论与数理统计')
   })
 
   it('兼容 body/content 字段并标记外部来源', () => {

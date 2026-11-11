@@ -1,7 +1,7 @@
 /**
  * 学习资源内存库（DEV ONLY）
  * -------------------------------------------------
- * - 用户端只返回 PUBLISHED 且分类属于两类目的资源；
+ * - 用户端只返回 PUBLISHED 且分类属于六个方向（两求职 + 四公共课）的资源；
  * - 管理员端可看到草稿/已发布/已归档；
  * - 下架（ARCHIVED）后用户端立即不可见；
  * - 数据种来自 backend/data/learning 的真实 markdown。
@@ -15,7 +15,14 @@ import {
   stripFrontMatter,
 } from './learningDocs'
 
-const ALLOWED_CATEGORIES = new Set(['计算机类', '金融/财会类'])
+const ALLOWED_CATEGORIES = new Set([
+  '计算机类',
+  '金融/财会类',
+  '英语语法',
+  '高等数学',
+  '线性代数',
+  '概率论与数理统计',
+])
 const STORAGE_STATUS = new Set(['DRAFT', 'PUBLISHED', 'ARCHIVED'])
 const LEVELS = new Set(['BEGINNER', 'INTERMEDIATE', 'ADVANCED'])
 
@@ -247,7 +254,7 @@ function createResourceResponse(body, { status = 'DRAFT' } = {}) {
   const category = resolveCategory(body?.category)
   if (!title) return { code: 70012, message: '标题不能为空', data: null }
   if (!ALLOWED_CATEGORIES.has(category)) {
-    return { code: 70012, message: '分类只允许「计算机类」或「金融/财会类」', data: null }
+    return { code: 70012, message: '分类不在允许范围内（计算机类、金融/财会类、英语语法、高等数学、线性代数、概率论与数理统计）', data: null }
   }
   const bodyMarkdown = String(body?.body_markdown ?? body?.body ?? '')
   if (!bodyMarkdown.trim()) return { code: 70012, message: '正文不能为空', data: null }
@@ -283,7 +290,7 @@ function updateResourceResponse(id, body) {
   const category =
     body?.category === undefined ? resource.category : resolveCategory(body.category)
   if (!ALLOWED_CATEGORIES.has(category)) {
-    return { code: 70012, message: '分类只允许「计算机类」或「金融/财会类」', data: null }
+    return { code: 70012, message: '分类不在允许范围内（计算机类、金融/财会类、英语语法、高等数学、线性代数、概率论与数理统计）', data: null }
   }
   if (typeof body?.title === 'string' && !body.title.trim()) {
     return { code: 70012, message: '标题不能为空', data: null }

@@ -2,7 +2,7 @@
   <div class="page">
     <PageTitle
       title="学习规划"
-      description="按技能差距生成周任务，并按目标岗位补充学习资源。"
+      description="按目标岗位的技能差距拆分知识点，每个知识点配套要点总结与练习。"
     >
       <template #actions>
         <el-button type="primary" @click="handleCreate">
@@ -27,11 +27,6 @@
             class="studyplan__job-input"
           />
         </el-form-item>
-        <el-form-item label="规划周期">
-          <el-select v-model="form.horizonWeeks" class="studyplan__select">
-            <el-option v-for="week in WEEK_OPTIONS" :key="week" :label="`${week} 周`" :value="week" />
-          </el-select>
-        </el-form-item>
         <el-form-item label="关注方向">
           <el-checkbox-group v-model="form.focus">
             <el-checkbox v-for="item in STUDY_FOCUS_OPTIONS" :key="item.value" :value="item.value">
@@ -42,7 +37,9 @@
       </el-form>
 
       <p v-if="errorMessage" class="studyplan__error" role="alert">{{ errorMessage }}</p>
-      <p class="studyplan__hint">创建计划会消耗额度；任务由后端按画像与目标岗位技能差距生成。</p>
+      <p class="studyplan__hint">
+        创建计划会消耗额度；系统按画像与目标岗位技能差距拆分知识点，并为每个知识点生成总结与练习。
+      </p>
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -56,7 +53,7 @@
 /**
  * 学习规划（规划文档 §4.6 P-05，模板 T2）
  * -------------------------------------------------
- * 列表与任务走真实接口；创建为 POST /study-plans（201，消耗额度）。
+ * 列表与知识点走真实接口；创建为 POST /study-plans（201，消耗额度）。
  * 岗位选择器尚未发布，避免伪造选项；资源区已接学习资源接口。
  */
 import { reactive, ref } from 'vue'
@@ -72,7 +69,6 @@ import {
 import { useAuthGuard } from '@/composables/useAuthGuard'
 import StudyPlanContent from './components/StudyPlanContent.vue'
 
-const WEEK_OPTIONS = [2, 4, 6, 8]
 /** 常见校招岗位：只做输入联想，不限制用户自己填写的岗位名 */
 const JOB_TITLE_SUGGESTIONS = [
   '前端开发工程师',
@@ -94,7 +90,7 @@ const contentRef = ref(null)
 const dialogVisible = ref(false)
 const submitting = ref(false)
 const errorMessage = ref('')
-const form = reactive({ targetTitle: '', horizonWeeks: 4, focus: ['SKILL_GAP'] })
+const form = reactive({ targetTitle: '', focus: ['SKILL_GAP'] })
 
 /** 输入联想：空输入时给出全部候选，有关键词时按包含匹配过滤；仍允许自由输入 */
 function fetchJobSuggestions(query, callback) {
@@ -112,7 +108,7 @@ function handleCreate() {
         return
       }
     }
-    Object.assign(form, { targetTitle: '', horizonWeeks: 4, focus: ['SKILL_GAP'] })
+    Object.assign(form, { targetTitle: '', focus: ['SKILL_GAP'] })
     errorMessage.value = ''
     dialogVisible.value = true
   })
@@ -130,7 +126,6 @@ async function handleSubmit() {
   try {
     await createStudyPlan({
       target_job_title: form.targetTitle.trim(),
-      horizon_weeks: form.horizonWeeks,
       focus: form.focus,
     })
     dialogVisible.value = false
@@ -145,10 +140,6 @@ async function handleSubmit() {
 </script>
 
 <style scoped>
-.studyplan__select {
-  width: 200px;
-}
-
 .studyplan__job-input {
   width: 100%;
 }
@@ -164,12 +155,5 @@ async function handleSubmit() {
   font-size: 12px;
   line-height: 18px;
   color: var(--color-label-tertiary);
-}
-
-@media (max-width: 767px) {
-  /* 390px 下计划选择器不再固定 200px，避免与标题挤在同一行溢出 */
-  .studyplan__select {
-    width: 100%;
-  }
 }
 </style>

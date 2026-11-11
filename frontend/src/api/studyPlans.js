@@ -2,10 +2,14 @@
  * 学习规划接口
  * -------------------------------------------------
  * 契约（backend `app/routers/study_plans.py`）：
- * - GET   /study-plans → data.items[]（progress_percent / horizon_weeks / created_at）
+ * - GET   /study-plans → data.items[]（progress_percent / created_at）
  * - GET   /study-plans/{id} → data.plan（含 progress 与 tasks[]）
  * - POST  /study-plans → 201 data.plan（消耗额度）
  * - PATCH /study-plans/{id}/tasks/{task_id} → data.task
+ *
+ * 任务（tasks[]）自 v2 起是“知识点”，字段：
+ * title / category / summary / key_points / exercises / source_hint。
+ * 旧数据没有这些字段时用 description 兜底，保证历史计划可正常渲染。
  *
  * mock 模式继续读 `/study-plan/*` 样本；资源检索接口后端尚未发布，
  * 真实模式下不渲染资源区块（页面按 isMockMode 判断）。
@@ -19,12 +23,71 @@ const PLAN_STATUS = { ACTIVE: '进行中', ARCHIVED: '已归档' }
 export const TASK_STATUS = { TODO: '待开始', DOING: '进行中', DONE: '已完成' }
 const PRIORITY_LABELS = { HIGH: '高', MEDIUM: '中', LOW: '低' }
 
+/** 知识点类型：值来自后端枚举，label 与配色在组件内完成 */
+export const KNOWLEDGE_CATEGORY_META = {
+  concept: { label: '概念理解' },
+  method: { label: '方法与步骤' },
+  calculation: { label: '计算与推导' },
+  application: { label: '应用与案例' },
+  common_error: { label: '易错点' },
+}
+
+/** 练习难度：basic / medium / hard */
+export const EXERCISE_DIFFICULTY_META = {
+  basic: { label: '基础' },
+  medium: { label: '进阶' },
+  hard: { label: '挑战' },
+}
+
 export const STUDY_FOCUS_OPTIONS = [
   { value: 'SKILL_GAP', label: '技能差距' },
   { value: 'PROJECT', label: '项目实践' },
   { value: 'INTERVIEW', label: '面试准备' },
   { value: 'APPLICATION', label: '投递申请' },
 ]
+
+/**
+ * 归一化单个知识点：兼容 v2 新字段与旧数据的 description / estimated_hours。
+ * 时长与周次不再进入前端模型，旧字段在读取时直接丢弃。
+ */
+export function normalizeKnowledgePoint(task = {}) {
+  const category = KNOWLEDGE_CATEGORY_META[task.category] ? task.category : 'concept'
+  const keyPoints = Array.isArray(task.key_points)
+    ? task.key_points.map((item) => String(item || '').trim()).filter(Boolean)
+    : []
+  const exercises = Array.isArray(task.exercises)
+    ? task.exercises
+        .map((item) => {
+          const difficulty = EXERCISE_DIFFICULTY_META[item?.difficulty]
+            ? item.difficulty
+            : 'basic'
+          return {
+            question: String(item?.question || '').trim(),
+            answer: String(item?.answer || '').trim(),
+            explanation: String(item?.explanation || '').trim(),
+            difficulty,
+            difficultyLabel: EXERCISE_DIFFICULTY_META[difficulty].label,
+          }
+        })
+        .filter((item) => item.question)
+    : []
+
+  return {
+    id: task.id,
+    title: task.title || '未命名知识点',
+    category,
+    categoryLabel: KNOWLEDGE_CATEGORY_META[category].label,
+    // 旧版任务把正文写在 description
+    summary: String(task.summary || task.description || '').trim(),
+    keyPoints,
+    exercises,
+    sourceHint: task.source_hint || '',
+    skillName: task.skill_name || '',
+    priority: PRIORITY_LABELS[task.priority] || task.priority || '',
+    status: TASK_STATUS[task.status] || task.status || '',
+    rawStatus: task.status,
+  }
+}
 
 export async function getStudyPlans({ page = 1, pageSize = 5 } = {}) {
   if (isMockMode()) {
@@ -49,7 +112,7 @@ export async function getStudyPlans({ page = 1, pageSize = 5 } = {}) {
       // 列表接口不返回任务计数与截止日期，页面据此隐藏对应行
       tasksDone: null,
       tasksTotal: null,
-      footNote: `${item.horizon_weeks ?? '—'} 周 · 创建 ${formatDate(item.created_at)}`,
+      footNote: `创建 ${formatDate(item.created_at)}`,
     })),
     total: data?.total || 0,
   }
@@ -82,21 +145,10 @@ export async function getStudyPlanDetail(id) {
     progress: plan.progress?.percent ?? 0,
     goal: plan.target_job_title ? `目标岗位：${plan.target_job_title}` : '未指定目标岗位',
     targetTitle: plan.target_job_title || '',
-    tasks: (plan.tasks || []).map((task) => ({
-      id: task.id,
-      title: task.title,
-      description: task.description,
-      weekIndex: task.week_index,
-      status: TASK_STATUS[task.status] || task.status,
-      rawStatus: task.status,
-      priority: PRIORITY_LABELS[task.priority] || task.priority,
-      skillName: task.skill_name,
-      hours: task.estimated_hours,
-    })),
+    tasks: (plan.tasks || []).map(normalizeKnowledgePoint),
     outline: [],
     practice: null,
     updatedAt: formatDate(plan.updated_at),
-    // 学习规划用 generated_by / generator；没有 is_placeholder 字段
     template: resolveTemplateInfo(plan),
   }
 }

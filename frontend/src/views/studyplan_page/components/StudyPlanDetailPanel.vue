@@ -21,28 +21,24 @@
 
       <el-progress :percentage="detail.progress" :stroke-width="6" :show-text="false" />
 
-      <!-- 真实接口返回周任务；mock 样本只有 outline/practice -->
+      <!-- 真实接口返回知识点；mock 样本只有 outline/practice -->
       <ul v-if="detail.tasks.length" class="plan-detail__tasks">
         <li v-for="task in detail.tasks" :key="task.id" class="plan-detail__task">
-          <div class="plan-detail__task-main">
-            <p class="plan-detail__task-title">
-              <span class="plan-detail__week">第 {{ task.weekIndex }} 周</span>
-              {{ task.title }}
-            </p>
-            <p v-if="task.description" class="plan-detail__task-desc">{{ task.description }}</p>
+          <KnowledgePointCard :point="task" />
+          <div class="plan-detail__task-foot">
             <p class="plan-detail__task-meta">
-              {{ [task.skillName, task.priority && `优先级${task.priority}`, task.hours && `约 ${task.hours} 小时`].filter(Boolean).join(' · ') }}
+              {{ [task.skillName, task.priority && `优先级${task.priority}`].filter(Boolean).join(' · ') }}
             </p>
+            <el-select
+              :model-value="task.rawStatus"
+              size="small"
+              class="plan-detail__task-status"
+              :disabled="updatingId === task.id"
+              @update:model-value="(value) => changeStatus(task, value)"
+            >
+              <el-option v-for="(label, value) in TASK_STATUS" :key="value" :label="label" :value="value" />
+            </el-select>
           </div>
-          <el-select
-            :model-value="task.rawStatus"
-            size="small"
-            class="plan-detail__task-status"
-            :disabled="updatingId === task.id"
-            @update:model-value="(value) => changeStatus(task, value)"
-          >
-            <el-option v-for="(label, value) in TASK_STATUS" :key="value" :label="label" :value="value" />
-          </el-select>
         </li>
       </ul>
 
@@ -52,13 +48,12 @@
         </div>
         <div v-if="detail.practice" class="plan-detail__practice">
           <p class="plan-detail__practice-title">{{ detail.practice.title }}</p>
-          <p class="plan-detail__task-meta">预计时长：{{ detail.practice.duration }}</p>
           <ul class="plan-detail__steps">
             <li v-for="step in detail.practice.steps" :key="step">{{ step }}</li>
           </ul>
         </div>
         <p v-if="!detail.outline.length && !detail.practice" class="plan-detail__task-meta">
-          该计划没有任务数据。
+          该计划没有知识点数据。
         </p>
       </template>
 
@@ -103,7 +98,7 @@
               <span class="plan-detail__recommend-category">{{ item.category }}</span>
             </div>
             <p class="plan-detail__task-meta">
-              {{ [item.levelLabel, item.durationMinutes && `约 ${item.durationMinutes} 分钟`].filter(Boolean).join(' · ') }}
+              {{ item.levelLabel || '' }}
             </p>
             <span v-if="item.matchedSkills?.length" class="plan-detail__recommend-skills">
               <span class="plan-detail__recommend-skills-label">命中技能</span>
@@ -123,7 +118,7 @@
       </section>
 
       <p class="plan-detail__hint">
-        任务由后端按技能差距生成，状态更新会立即保存。
+        知识点由后端按技能差距生成，每个知识点附带要点总结与练习；状态更新会立即保存。
       </p>
 
       <el-dialog
@@ -173,12 +168,13 @@
 /**
  * 学习计划 · 原地详情
  * -------------------------------------------------
- * 真实模式：GET /api/v1/study-plans/{id} 取周任务，PATCH 更新状态；
+ * 真实模式：GET /api/v1/study-plans/{id} 取知识点，PATCH 更新状态；
  * mock 模式：GET /study-plan/{id} 只有 outline/practice，不伪造任务。
  */
 import { reactive, ref, watch } from 'vue'
 
 import TemplateBadge from '@/components/common/TemplateBadge.vue'
+import KnowledgePointCard from './KnowledgePointCard.vue'
 import { getPlanRecommendations } from '@/api/learningResources'
 import { describeResourceFeedbackError, submitResourceRequest } from '@/api/resourceFeedback'
 import { TASK_STATUS, describeStudyError, getStudyPlanDetail, updateStudyTask } from '@/api/studyPlans'
@@ -382,40 +378,15 @@ watch(
 
 .plan-detail__task {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.plan-detail__task-foot {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-control);
-  background-color: var(--color-fill-secondary);
-}
-
-.plan-detail__task-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.plan-detail__task-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-label);
-}
-
-.plan-detail__week {
-  margin-right: var(--space-1);
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--color-accent);
-  background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
-}
-
-.plan-detail__task-desc {
-  margin-top: 2px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--color-label-secondary);
+  gap: var(--space-2);
 }
 
 .plan-detail__task-meta {

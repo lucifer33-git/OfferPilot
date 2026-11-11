@@ -4,7 +4,7 @@
     <section class="studyplan-content__section">
       <SectionHeader
         title="我的学习计划"
-        :description="`共 ${plansTotal} 个计划，按进度跟踪；点击卡片在原地查看任务。`"
+        :description="`共 ${plansTotal} 个计划，按进度跟踪；点击卡片在原地查看知识点。`"
       />
 
       <div v-if="plansLoading" class="surface-card studyplan-content__state">
@@ -22,7 +22,7 @@
       <div v-else-if="!plans.length" class="surface-card studyplan-content__state">
         <EmptyState
           title="还没有学习计划"
-          description="在「求职报告」确认技能差距后，用右上角「新建计划」生成周任务。"
+          description="用右上角「新建计划」，按画像与目标岗位的技能差距生成知识点与练习。"
           :icon="ListChecks"
         />
       </div>
@@ -49,7 +49,7 @@
               />
               <div class="studyplan-content__plan-foot">
                 <span v-if="plan.tasksTotal !== null">任务 {{ plan.tasksDone }}/{{ plan.tasksTotal }}</span>
-                <span v-else>任务明细见下方</span>
+                <span v-else>知识点明细见下方</span>
                 <span>{{ plan.footNote }}</span>
               </div>
             </button>
@@ -88,7 +88,7 @@
  * 学习规划内容区
  * -------------------------------------------------
  * - 计划列表：GET /api/v1/study-plans（分页 + 进度条）；
- * - 点击卡片原地展开任务（GET /study-plans/{id} + PATCH 任务状态）；
+ * - 点击卡片原地展开知识点（GET /study-plans/{id} + PATCH 任务状态）；
  * - 资源区按学习资源接口渲染，含筛选、分页、详情与链接导入。
  */
 import { computed, onMounted, ref } from 'vue'
