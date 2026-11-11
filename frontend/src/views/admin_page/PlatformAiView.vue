@@ -111,8 +111,8 @@
         <el-button
           type="primary"
           round
-          :loading="saving"
-          :disabled="saving || !hasChanges"
+          :loading="busy && activeAction === 'save'"
+          :disabled="busy || !hasChanges"
           @click="handleSave"
         >
           保存配置
@@ -121,7 +121,8 @@
           round
           :type="isActive ? 'danger' : 'primary'"
           :plain="isActive"
-          :loading="toggling"
+          :loading="busy && activeAction === 'toggle'"
+          :disabled="busy"
           @click="handleToggleStatus"
         >
           {{ toggleLabel }}
@@ -136,7 +137,14 @@
     <section class="surface-card platform-ai__panel">
       <div class="platform-ai__panel-head">
         <h2 class="text-title-2">连通性测试</h2>
-        <el-button round :loading="testing" @click="handleTest">开始测试</el-button>
+        <el-button
+          round
+          :loading="busy && activeAction === 'test'"
+          :disabled="busy"
+          @click="handleTest"
+        >
+          开始测试
+        </el-button>
       </div>
 
       <p v-if="testError" class="platform-ai__error" role="alert">{{ testError }}</p>
@@ -269,7 +277,7 @@
  * - 连通性测试按 error_kind 给文案，不展示上游响应原文；
  * - 用量与 Top 用户直接消费接口数字，不做估算。
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 
 import PageTitle from '@/components/common/PageTitle.vue'
 import {
@@ -360,8 +368,9 @@ async function loadConfig() {
 /* ---------- 编辑 ---------- */
 
 const formRef = ref(null)
-const saving = ref(false)
-const toggling = ref(false)
+// 保存 / 停用启用 / 连通性测试共用一把锁：任一动作进行中，另外两个按钮不可点
+const busy = ref(false)
+const activeAction = ref('')
 const saveError = ref('')
 const form = reactive({
   provider: '',
@@ -415,7 +424,7 @@ const hasChanges = computed(() => {
 })
 
 async function handleSave() {
-  if (saving.value) return
+  if (busy.value) return
   saveError.value = ''
 
   const valid = await formRef.value?.validate().catch(() => false)
@@ -432,7 +441,8 @@ async function handleSave() {
     return
   }
 
-  saving.value = true
+  busy.value = true
+  activeAction.value = 'save'
   try {
     await updatePlatformAiConfig(patch)
     ElMessage.success('已保存')
@@ -440,14 +450,15 @@ async function handleSave() {
   } catch (error) {
     saveError.value = describePlatformAiError(error)
   } finally {
-    saving.value = false
+    busy.value = false
+    activeAction.value = ''
   }
 }
 
 const toggleLabel = computed(() => (isActive.value ? '停用平台算力' : '启用平台算力'))
 
 async function handleToggleStatus() {
-  if (toggling.value) return
+  if (busy.value) return
   const nextStatus = isActive.value ? PLATFORM_AI_STATUS.DISABLED : PLATFORM_AI_STATUS.ACTIVE
   const message =
     nextStatus === PLATFORM_AI_STATUS.DISABLED
@@ -468,7 +479,8 @@ async function handleToggleStatus() {
     return
   }
 
-  toggling.value = true
+  busy.value = true
+  activeAction.value = 'toggle'
   saveError.value = ''
   try {
     await updatePlatformAiConfig({ status: nextStatus })
@@ -477,15 +489,21 @@ async function handleToggleStatus() {
   } catch (error) {
     saveError.value = describePlatformAiError(error)
   } finally {
-    toggling.value = false
+    busy.value = false
+    activeAction.value = ''
   }
 }
 
 /* ---------- 连通性测试 ---------- */
 
-const testing = ref(false)
 const testResult = ref(null)
 const testError = ref('')
+
+// 表单一旦改动，旧的测试结果就不再对应当前配置，直接清空
+watch(form, () => {
+  testResult.value = null
+  testError.value = ''
+})
 
 const testFailureText = computed(() => {
   const result = testResult.value
@@ -499,8 +517,9 @@ const testFailureText = computed(() => {
 })
 
 async function handleTest() {
-  if (testing.value) return
-  testing.value = true
+  if (busy.value) return
+  busy.value = true
+  activeAction.value = 'test'
   testError.value = ''
   testResult.value = null
   try {
@@ -508,7 +527,8 @@ async function handleTest() {
   } catch (error) {
     testError.value = describePlatformAiError(error)
   } finally {
-    testing.value = false
+    busy.value = false
+    activeAction.value = ''
   }
 }
 
