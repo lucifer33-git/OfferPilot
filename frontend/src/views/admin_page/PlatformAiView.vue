@@ -351,7 +351,7 @@ const keyDisplay = computed(() => {
   return config.value.keyHint ? `•••• ${config.value.keyHint}` : '•••• 已保存'
 })
 
-async function loadConfig() {
+async function loadConfig({ quiet = false } = {}) {
   if (loadingConfig.value) return
   loadingConfig.value = true
   configError.value = ''
@@ -359,6 +359,8 @@ async function loadConfig() {
     config.value = await getPlatformAiConfig()
     syncForm()
   } catch (error) {
+    // quiet：由调用方单独提示（如「已保存但刷新失败」），不污染保存错误文案
+    if (quiet) throw error
     configError.value = describePlatformAiError(error)
   } finally {
     loadingConfig.value = false
@@ -425,28 +427,32 @@ const hasChanges = computed(() => {
 
 async function handleSave() {
   if (busy.value) return
-  saveError.value = ''
-
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
-
-  const patch = {}
-  if (form.provider.trim() !== config.value.provider) patch.provider = form.provider.trim()
-  if (form.modelName.trim() !== config.value.modelName) patch.modelName = form.modelName.trim()
-  if (form.baseUrl.trim() !== config.value.baseUrl) patch.baseUrl = form.baseUrl.trim()
-  if (form.apiKey.trim()) patch.apiKey = form.apiKey
-
-  if (!Object.keys(patch).length) {
-    ElMessage.info('没有需要保存的修改')
-    return
-  }
-
+  // 进入即加锁：校验是异步的，若等到校验后才置 busy，双击会并发两次 PUT
   busy.value = true
   activeAction.value = 'save'
+  saveError.value = ''
   try {
+    const valid = await formRef.value?.validate().catch(() => false)
+    if (!valid) return
+
+    const patch = {}
+    if (form.provider.trim() !== config.value.provider) patch.provider = form.provider.trim()
+    if (form.modelName.trim() !== config.value.modelName) patch.modelName = form.modelName.trim()
+    if (form.baseUrl.trim() !== config.value.baseUrl) patch.baseUrl = form.baseUrl.trim()
+    if (form.apiKey.trim()) patch.apiKey = form.apiKey
+
+    if (!Object.keys(patch).length) {
+      ElMessage.info('没有需要保存的修改')
+      return
+    }
+
     await updatePlatformAiConfig(patch)
     ElMessage.success('已保存')
-    await loadConfig()
+    try {
+      await loadConfig({ quiet: true })
+    } catch {
+      ElMessage.warning('配置已保存，但刷新最新状态失败，请稍后手动刷新页面')
+    }
   } catch (error) {
     saveError.value = describePlatformAiError(error)
   } finally {
@@ -485,7 +491,11 @@ async function handleToggleStatus() {
   try {
     await updatePlatformAiConfig({ status: nextStatus })
     ElMessage.success(nextStatus === 'DISABLED' ? '平台算力已停用' : '平台算力已启用')
-    await loadConfig()
+    try {
+      await loadConfig({ quiet: true })
+    } catch {
+      ElMessage.warning('状态已更新，但刷新最新配置失败，请稍后手动刷新页面')
+    }
   } catch (error) {
     saveError.value = describePlatformAiError(error)
   } finally {

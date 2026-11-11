@@ -47,7 +47,9 @@
 
     <div class="panel__actions">
       <span class="panel__hint">{{ PASSWORD_HINT }}</span>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">修改密码</el-button>
+      <el-button type="primary" :loading="submitting" :disabled="locked" @click="handleSubmit">
+        {{ locked ? '已临时锁定' : '修改密码' }}
+      </el-button>
     </div>
   </section>
 </template>
@@ -67,6 +69,7 @@ import { useRouter } from 'vue-router'
 
 import SectionHeader from '@/components/common/SectionHeader.vue'
 import {
+  PASSWORD_LOCKED_CODE,
   PASSWORD_SAME_AS_OLD_MESSAGE,
   changeMyPassword,
   describePasswordError,
@@ -86,6 +89,8 @@ const { requireAuth } = useAuthGuard()
 const formRef = ref(null)
 const submitting = ref(false)
 const errorMessage = ref('')
+// 连续输错被后端锁定（429/20010）后禁用提交，避免继续撞锁
+const locked = ref(false)
 
 const form = reactive({
   oldPassword: '',
@@ -156,8 +161,9 @@ async function submit() {
     form.confirmPassword = ''
     await router.replace({ name: 'login' })
   } catch (error) {
-    // 失败保留输入，只展示可读原因，按钮恢复可点以支持重试
+    // 失败保留输入，只展示可读原因；锁定后不再允许重复提交
     errorMessage.value = describePasswordError(error)
+    if (error?.code === PASSWORD_LOCKED_CODE) locked.value = true
   } finally {
     submitting.value = false
   }

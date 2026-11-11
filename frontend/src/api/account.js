@@ -4,7 +4,8 @@
  * 契约：`PUT /api/v1/users/me/password`（backend/docs/api/01-user-api.md §3.3）
  * - 请求体固定为 `{ old_password, new_password }`；
  * - 成功返回 `data.changed` 与 `data.revoked_sessions`，后端吊销该用户全部会话；
- * - 错误码：422/30017 原密码不正确、422/30018 新旧密码相同、422/30004 强度不足。
+ * - 错误码：422/30017 原密码不正确、422/30018 新旧密码相同、422/30004 强度不足、
+ *   429/20010 连续失败被临时锁定。
  */
 import { request } from './client'
 
@@ -13,7 +14,11 @@ export const PASSWORD_ERROR_MESSAGES = Object.freeze({
   30017: '旧密码不正确，请重新输入',
   30018: '新密码不能与当前密码相同',
   30004: '新密码不符合安全策略：需 8–64 位，且同时包含字母和数字',
+  20010: '尝试次数过多，请稍后再试',
 })
+
+/** 连续输错被锁定：页面据此禁用提交按钮 */
+export const PASSWORD_LOCKED_CODE = 20010
 
 /** 新旧密码相同：供表单校验与服务端错误码共用同一文案 */
 export const PASSWORD_SAME_AS_OLD_MESSAGE = PASSWORD_ERROR_MESSAGES[30018]
