@@ -170,7 +170,6 @@ class LearningFacts:
 
         payload = {
             "target_job_title_input": clean(self.target_title, 80),
-            "weeks": self.weeks,
             "profile": {
                 "major": clean(self.profile.major, 64),
                 "degree": clean(self.profile.degree, 16),

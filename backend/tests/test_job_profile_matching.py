@@ -109,7 +109,7 @@ async def test_frontend_plan_and_recommendations(client, session_factory, market
     me = await user_factory(phone="13900000030")
     response = await client.post(
         API + "/study-plans",
-        json={"target_job_title": "前端开发工程师", "horizon_weeks": 4},
+        json={"target_job_title": "前端开发工程师"},
         headers=me["headers"],
     )
     assert response.status_code == 201, response.text
@@ -146,7 +146,7 @@ async def test_unknown_skill_falls_back_with_pending_status(client, session_fact
     me = await user_factory(phone="13900000031")
     response = await client.post(
         API + "/study-plans",
-        json={"target_job_title": "算法工程师", "horizon_weeks": 4},
+        json={"target_job_title": "算法工程师"},
         headers=me["headers"],
     )
     assert response.status_code == 201, response.text

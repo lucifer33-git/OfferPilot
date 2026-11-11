@@ -70,6 +70,8 @@ from app.models.resume import (
     ResumeTask,
 )
 from app.models.study_plan import (
+    EXERCISE_DIFFICULTIES,
+    KNOWLEDGE_POINT_CATEGORIES,
     STUDY_PLAN_STATUSES,
     STUDY_PRIORITIES,
     STUDY_TASK_STATUSES,
@@ -155,6 +157,8 @@ __all__ = [
     "StudentProfile",
     "StudyPlan",
     "StudyPlanTask",
+    "EXERCISE_DIFFICULTIES",
+    "KNOWLEDGE_POINT_CATEGORIES",
     "TeamApplication",
     "TechFrontierRepo",
     "User",

@@ -1,10 +1,10 @@
-"""学习规划：计划主表 + 周任务。
+"""学习规划：计划主表 + 知识点任务。
 
 MVP 口径：
-- 规则化生成（技能差距 → 周任务），预留 `generated_by` / `ai_trace` 字段，
-  后续接入 `backend/ai/` 只替换生成实现，不改表结构；
+- 规则化生成（技能差距 → 知识点 + 总结 + 练习），预留 `generated_by` / `ai_trace` 字段；
 - 状态机：计划 ACTIVE / ARCHIVED；任务 TODO / DOING / DONE；
-- 所有查询按 `user_id` 归属过滤，不暴露他人计划。
+- 所有查询按 `user_id` 归属过滤，不暴露他人计划；
+- `estimated_hours` / `week_index` 仅保留给历史数据：新任务固定写 0 / 1，不再对外输出。
 """
 
 from __future__ import annotations
@@ -29,6 +29,15 @@ from app.db.base import Base, TimestampMixin
 STUDY_PLAN_STATUSES = ("ACTIVE", "ARCHIVED")
 STUDY_TASK_STATUSES = ("TODO", "DOING", "DONE")
 STUDY_PRIORITIES = ("HIGH", "MEDIUM", "LOW")
+# 知识点类型：概念 / 方法 / 计算 / 应用 / 易错点
+KNOWLEDGE_POINT_CATEGORIES = (
+    "concept",
+    "method",
+    "calculation",
+    "application",
+    "common_error",
+)
+EXERCISE_DIFFICULTIES = ("basic", "medium", "hard")
 
 
 class StudyPlan(TimestampMixin, Base):
@@ -83,17 +92,33 @@ class StudyPlanTask(TimestampMixin, Base):
     week_index: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     title: Mapped[str] = mapped_column(String(128), nullable=False)
+    # description 历史字段：旧数据用它承载段落；新数据为空，正文在 summary
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # 知识点类型：concept / method / calculation / application / common_error
+    category: Mapped[str] = mapped_column(
+        String(16), default="concept", nullable=False
+    )
+    # 知识点总结（真实内容，至少 150 字）
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # 3–6 条要点短句
+    key_points: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    # 至少 2 道练习：{question, answer, explanation, difficulty}
+    exercises: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    # 站内学习资源标题；没有则为空
+    source_hint: Mapped[str | None] = mapped_column(String(160), nullable=True)
     skill_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     skill_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     required_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
     priority: Mapped[str] = mapped_column(String(16), default="MEDIUM", nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="TODO", nullable=False)
-    estimated_hours: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
+    # 仅保留给历史数据；新任务固定写 0，不再对外输出
+    estimated_hours: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 __all__ = [
+    "EXERCISE_DIFFICULTIES",
+    "KNOWLEDGE_POINT_CATEGORIES",
     "STUDY_PLAN_STATUSES",
     "STUDY_PRIORITIES",
     "STUDY_TASK_STATUSES",

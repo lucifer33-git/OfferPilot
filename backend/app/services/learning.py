@@ -32,6 +32,10 @@ logger = logging.getLogger("app.learning")
 CATEGORY_LABELS = {
     CATEGORY_COMPUTER: "计算机类",
     CATEGORY_FINANCE_ACCOUNTING: "金融/财会类",
+    "ENGLISH_GRAMMAR": "英语语法",
+    "MATH_CALCULUS": "高等数学",
+    "MATH_LINEAR_ALGEBRA": "线性代数",
+    "MATH_PROB_STATS": "概率论与数理统计",
 }
 PUBLIC_STATUS = "PUBLISHED"
 

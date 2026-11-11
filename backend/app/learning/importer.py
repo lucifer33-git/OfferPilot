@@ -4,7 +4,7 @@
 - `data/learning/` 只是首次种子；默认只插入不存在的 slug，不覆盖后台编辑；
 - `refresh=True` 才按文档内容更新已有资源；
 - 单个文件失败只产生可读 skip，不中断其他文件；
-- 分类只允许「计算机类 / 金融财会类」。
+- 分类按方向划分：求职方向两类 + 公共课四个方向。
 """
 
 from __future__ import annotations
@@ -41,6 +41,16 @@ CATEGORY_ALIASES = {
     "金融财会类": "FINANCE_ACCOUNTING",
     "金融类": "FINANCE_ACCOUNTING",
     "财会类": "FINANCE_ACCOUNTING",
+    "英语语法": "ENGLISH_GRAMMAR",
+    "英语": "ENGLISH_GRAMMAR",
+    "高等数学": "MATH_CALCULUS",
+    "高数": "MATH_CALCULUS",
+    "微积分": "MATH_CALCULUS",
+    "线性代数": "MATH_LINEAR_ALGEBRA",
+    "线代": "MATH_LINEAR_ALGEBRA",
+    "概率论与数理统计": "MATH_PROB_STATS",
+    "概率论": "MATH_PROB_STATS",
+    "概率统计": "MATH_PROB_STATS",
 }
 
 

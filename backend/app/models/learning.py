@@ -3,7 +3,9 @@
 设计口径：
 - `data/learning/` 的 markdown 只是首次种子；导入后以库为准，后台可编辑；
 - 公开接口只读 `PUBLISHED`，`DRAFT` / `ARCHIVED` 对外统一不可见；
-- 分类只保留「计算机类 / 金融财会类」两类；
+- 分类按方向划分：求职方向「计算机类 / 金融财会类」，公共课方向
+  「英语语法 / 高等数学 / 线性代数 / 概率论与数理统计」；
+- 岗位-技能映射仍只覆盖两类求职方向（`JOB_PROFILE_CATEGORIES`），公共课不参与匹配；
 - URL 参考导入保存清洗后的 markdown，绝不存原始 HTML。
 """
 
@@ -25,10 +27,24 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
 
-# 分类枚举：计算机类 / 金融财会类（接口与导入脚本共用）
+# 分类枚举：接口与导入脚本共用；长度需控制在表字段 String(24) 以内
 CATEGORY_COMPUTER = "COMPUTER"
 CATEGORY_FINANCE_ACCOUNTING = "FINANCE_ACCOUNTING"
-LEARNING_CATEGORIES = (CATEGORY_COMPUTER, CATEGORY_FINANCE_ACCOUNTING)
+# 公共课方向（2026-11 新增）：英语语法与三门数学公共课
+CATEGORY_ENGLISH_GRAMMAR = "ENGLISH_GRAMMAR"
+CATEGORY_MATH_CALCULUS = "MATH_CALCULUS"
+CATEGORY_MATH_LINEAR_ALGEBRA = "MATH_LINEAR_ALGEBRA"
+CATEGORY_MATH_PROB_STATS = "MATH_PROB_STATS"
+LEARNING_CATEGORIES = (
+    CATEGORY_COMPUTER,
+    CATEGORY_FINANCE_ACCOUNTING,
+    CATEGORY_ENGLISH_GRAMMAR,
+    CATEGORY_MATH_CALCULUS,
+    CATEGORY_MATH_LINEAR_ALGEBRA,
+    CATEGORY_MATH_PROB_STATS,
+)
+# 岗位-技能映射表（job_skill_profiles）只服务求职方向，不接受公共课分类
+JOB_PROFILE_CATEGORIES = (CATEGORY_COMPUTER, CATEGORY_FINANCE_ACCOUNTING)
 
 LEARNING_STATUSES = ("DRAFT", "PUBLISHED", "ARCHIVED")
 LEARNING_DIFFICULTIES = ("BEGINNER", "INTERMEDIATE", "ADVANCED")
@@ -109,7 +125,12 @@ class LearningResourceAudit(TimestampMixin, Base):
 
 __all__ = [
     "CATEGORY_COMPUTER",
+    "CATEGORY_ENGLISH_GRAMMAR",
     "CATEGORY_FINANCE_ACCOUNTING",
+    "CATEGORY_MATH_CALCULUS",
+    "CATEGORY_MATH_LINEAR_ALGEBRA",
+    "CATEGORY_MATH_PROB_STATS",
+    "JOB_PROFILE_CATEGORIES",
     "LEARNING_AUDIT_ACTIONS",
     "LEARNING_CATEGORIES",
     "LEARNING_DIFFICULTIES",

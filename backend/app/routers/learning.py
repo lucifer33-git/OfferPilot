@@ -39,7 +39,12 @@ def _validate_category(category: str | None) -> None:
 
 @router.get("/resources", summary="学习资源列表（仅已发布）")
 async def list_resources(
-    category: str | None = Query(None, max_length=24, description="COMPUTER / FINANCE_ACCOUNTING"),
+    category: str | None = Query(
+        None,
+        max_length=24,
+        description="COMPUTER / FINANCE_ACCOUNTING / ENGLISH_GRAMMAR / MATH_CALCULUS / "
+        "MATH_LINEAR_ALGEBRA / MATH_PROB_STATS",
+    ),
     tag: list[str] | None = Query(None, description="标签，可重复"),
     audience: str | None = Query(None, max_length=32, description="受众，如 实习 / 应届"),
     difficulty: str | None = Query(

@@ -6,7 +6,16 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
-Category = Literal["COMPUTER", "FINANCE_ACCOUNTING"]
+ResourceCategory = Literal[
+    "COMPUTER",
+    "FINANCE_ACCOUNTING",
+    "ENGLISH_GRAMMAR",
+    "MATH_CALCULUS",
+    "MATH_LINEAR_ALGEBRA",
+    "MATH_PROB_STATS",
+]
+# 岗位-技能映射仍只覆盖两类求职方向，公共课分类不可写入
+JobCategory = Literal["COMPUTER", "FINANCE_ACCOUNTING"]
 Difficulty = Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"]
 Status = Literal["DRAFT", "PUBLISHED", "ARCHIVED"]
 ProfileStatus = Literal["ACTIVE", "DISABLED"]
@@ -28,7 +37,7 @@ class LearningResourceCreate(BaseModel):
         default=None, min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]*$"
     )
     title: str = Field(min_length=1, max_length=160)
-    category: Category
+    category: ResourceCategory
     summary: str = Field(default="", max_length=300)
     tags: list[str] = Field(default_factory=list, max_length=10)
     audience: list[str] = Field(default_factory=list, max_length=8)
@@ -48,7 +57,7 @@ class LearningResourceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str | None = Field(default=None, min_length=1, max_length=160)
-    category: Category | None = None
+    category: ResourceCategory | None = None
     summary: str | None = Field(default=None, max_length=300)
     tags: list[str] | None = Field(default=None, max_length=10)
     audience: list[str] | None = Field(default=None, max_length=8)
@@ -103,7 +112,7 @@ class JobSkillProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     role_name: str | None = Field(default=None, min_length=1, max_length=64)
-    category: Category | None = None
+    category: JobCategory | None = None
     aliases: list[str] | None = Field(default=None, max_length=20)
     skills: list[str] | None = Field(default=None, max_length=30)
     fallback_tags: list[str] | None = Field(default=None, max_length=20)
@@ -117,13 +126,14 @@ class JobSkillProfileUpdate(BaseModel):
 
 
 __all__ = [
-    "Category",
     "Difficulty",
+    "JobCategory",
     "JobSkillProfileUpdate",
     "LearningResourceCreate",
     "LearningResourceUpdate",
     "ProfileStatus",
     "ReferenceImportRequest",
+    "ResourceCategory",
     "ResourceRequestCreate",
     "Status",
 ]

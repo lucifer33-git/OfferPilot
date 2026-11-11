@@ -1,7 +1,13 @@
-"""学习规划服务：规则化生成（岗位技能差距 → 周任务）。
+"""学习规划服务：按知识点组织（技能差距 → 知识点 + 总结 + 练习）。
 
 AI 挂载：用户配置 BYOK 时走 `backend/ai/` 的 L2 真实调用；
-未配置 / 调用失败时保留原规则任务，并在 `ai_trace` 记录可读降级原因。
+未配置 / 调用失败时使用模板兜底，模板从站内学习资源抽取真实知识点，
+不再输出时长、周数或“阶段”划分，并在 `ai_trace` 记录可读降级原因。
+
+兼容口径：
+- `study_plan_tasks` 的历史字段 `estimated_hours` / `week_index` 保留在库内，
+  新任务固定写 0 / 1，不再对外输出；
+- 旧记录没有 `summary` / `key_points` / `exercises` 时，用 `description` 兜底。
 """
 
 from __future__ import annotations
@@ -12,16 +18,18 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai.schemas import SkillGap
+from ai.schemas import ResourceFacts, SkillGap
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.learning.taxonomy import normalize_tag
 from app.models import (
     CATEGORY_COMPUTER,
+    KNOWLEDGE_POINT_CATEGORIES,
     DimSkill,
     Job,
     JobSkill,
     LearningDemandFeedback,
+    LearningResource,
     StudyPlan,
     StudyPlanTask,
     User,
@@ -38,21 +46,52 @@ logger = logging.getLogger("app.study_plan")
 LEVEL_RANK = {"BEGINNER": 1, "INTERMEDIATE": 2, "ADVANCED": 3}
 LEVEL_NAME = {1: "BEGINNER", 2: "INTERMEDIATE", 3: "ADVANCED"}
 PRIORITY_BY_GAP = {3: "HIGH", 2: "MEDIUM", 1: "LOW"}
+LEVEL_TEXT = {"BEGINNER": "入门", "INTERMEDIATE": "进阶", "ADVANCED": "高阶"}
+
+# 单份计划最多展示的知识点数量，与历史任务上限保持一致
+MAX_KNOWLEDGE_POINTS = 6
+# 单篇学习资源最多抽取的知识点数量，避免一份计划被同一篇资料占满
+MAX_POINTS_PER_RESOURCE = 3
+# 知识点总结最小长度：与 ai/schemas.py 的约束保持一致
+MIN_SUMMARY_CHARS = 150
+# 空话替换：模板兜底也必须输出可验证描述
+FILLER_REPLACEMENTS = (("了解", "理解"), ("熟悉", "能熟练调用"), ("掌握", "能实际运用"))
+# 资源正文里不属于知识点的通用标题
+GENERIC_SECTION_TITLES = {
+    "这篇解决什么问题",
+    "前置知识",
+    "参考链接",
+    "参考资料",
+    "可执行练习",
+    "常见误区",
+    "分阶段学习路径",
+    "学习路径",
+    "总结",
+}
+
+_BOLD_HEADING = re.compile(r"^\*\*(.+?)\*\*\s*$")
+_MD_HEADING = re.compile(r"^#{2,3}\s+(.+?)\s*$")
+_STAGE_PREFIX = re.compile(r"^阶段\s*[0-9一二三四五六七八九十]+\s*[:：]\s*")
+_DURATION_SUFFIX = re.compile(r"[（(][^）)]*(?:小时|分钟|天|周|月)[^）)]*[）)]\s*$")
+_LIST_PREFIX = re.compile(r"^(?:[-*+]|\d+[.、])\s*")
 
 
 def _task_dict(item: StudyPlanTask) -> dict:
+    """对外任务结构：知识点字段 + 状态；旧数据用 description 兜底。"""
+    summary = (item.summary or item.description or "").strip()
+    category = item.category if item.category in KNOWLEDGE_POINT_CATEGORIES else "concept"
     return {
         "id": item.id,
-        "week_index": item.week_index,
         "sort_order": item.sort_order,
         "title": item.title,
-        "description": item.description,
-        "skill_code": item.skill_code,
+        "category": category,
+        "summary": summary,
+        "key_points": item.key_points or [],
+        "exercises": item.exercises or [],
+        "source_hint": item.source_hint,
         "skill_name": item.skill_name,
-        "required_level": item.required_level,
         "priority": item.priority,
         "status": item.status,
-        "estimated_hours": item.estimated_hours,
         "completed_at": iso_now(item.completed_at) if item.completed_at else None,
         "created_at": iso_now(item.created_at),
         "updated_at": iso_now(item.updated_at),
@@ -78,7 +117,6 @@ def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
         "title": plan.title,
         "target_job_id": plan.target_job_id,
         "target_job_title": plan.target_job_title,
-        "horizon_weeks": plan.horizon_weeks,
         "status": plan.status,
         "generated_by": generated_by,
         "is_placeholder": is_placeholder,
@@ -109,7 +147,6 @@ def _summary_dict(plan: StudyPlan, done: int, total: int) -> dict:
         "id": plan.id,
         "title": plan.title,
         "target_job_title": plan.target_job_title,
-        "horizon_weeks": plan.horizon_weeks,
         "status": plan.status,
         "generated_by": generated_by,
         "is_placeholder": is_placeholder,
@@ -221,86 +258,466 @@ def _merge_role_skills(
     return merged
 
 
-def _week(index: int, horizon: int) -> int:
-    return min(index // 2 + 1, horizon)
+# ---------------------------------------------------------------------------
+# 模板兜底：从站内学习资源正文抽取知识点
+# ---------------------------------------------------------------------------
+def _clean_text(value: str) -> str:
+    """清洗 Markdown 噪音并替换空话，保证输出是可读中文。"""
+    text = re.sub(r"```.*?```", "", value or "", flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"\*\*|__", "", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    for source, target in FILLER_REPLACEMENTS:
+        text = text.replace(source, target)
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def _build_tasks(
+def _clean_heading(raw: str) -> str:
+    """去掉“阶段 N：”前缀与“（N 小时）”后缀；通用标题返回空串。"""
+    title = _clean_text(raw)
+    title = _STAGE_PREFIX.sub("", title)
+    title = _DURATION_SUFFIX.sub("", title).strip()
+    title = re.sub(r"^[：:\-—]+|[：:\-—]+$", "", title).strip()
+    if not title or title in GENERIC_SECTION_TITLES:
+        return ""
+    return title[:120]
+
+
+def _split_sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[。！？；])", text)
+    return [item.strip() for item in parts if item.strip()]
+
+
+def _parse_sections(body: str) -> list[tuple[str, list[str]]]:
+    """把资源正文拆成（小节标题, 段落/列表行），跳过通用与空小节。"""
+    sections: list[tuple[str, list[str]]] = []
+    title = ""
+    buffer: list[str] = []
+    in_code = False
+    for raw in (body or "").splitlines():
+        line = raw.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        bold = _BOLD_HEADING.match(line)
+        md = _MD_HEADING.match(line)
+        if bold or md:
+            if title and buffer:
+                sections.append((title, buffer))
+            title = _clean_heading((bold or md).group(1))
+            buffer = []
+            continue
+        if not title or not line:
+            continue
+        if _LIST_PREFIX.match(line):
+            buffer.append(_clean_text(_LIST_PREFIX.sub("", line)))
+        else:
+            buffer.append(_clean_text(line))
+    if title and buffer:
+        sections.append((title, buffer))
+    return sections
+
+
+def _classify_point(title: str) -> str:
+    """按标题关键词判定知识点类型；没有命中按概念处理。"""
+    if any(key in title for key in ("误区", "易错", "错误", "坑")):
+        return "common_error"
+    if any(key in title for key in ("计算", "推导", "公式", "指标", "比率", "估值")):
+        return "calculation"
+    if any(key in title for key in ("步骤", "方法", "流程", "路径", "操作", "取数", "配置")):
+        return "method"
+    if any(key in title for key in ("应用", "案例", "实战", "项目", "练习", "底稿")):
+        return "application"
+    return "concept"
+
+
+def _build_summary(lines: list[str], resource_title: str) -> str:
+    """用资源正文拼出至少 150 字的总结；不足时补真实来源说明，不编造结论。"""
+    paragraphs = [item for item in lines if item and not item.startswith(("http", "|---"))]
+    summary = "".join(paragraphs)
+    if len(summary) < MIN_SUMMARY_CHARS:
+        summary += (
+            f"该知识点来自站内学习资源《{resource_title}》，原文给出了对应的示例、操作步骤与检查口径，"
+            "可以按原文顺序逐步验证，并把每一步的输入、输出与判断依据记录下来。"
+        )
+    return _clean_text(summary)[:1500]
+
+
+def _build_key_points(lines: list[str], summary: str) -> list[str]:
+    """优先用列表要点；不足 3 条时从正文句子里补，截断到 80 字。
+
+    这里的 summary 传原始正文（不含“该知识点来自站内资源”的来源补句），
+    避免把来源说明当成知识要点。
+    """
+    points: list[str] = []
+    for item in lines:
+        text = _clean_text(item)
+        if not text or len(text) > 120:
+            continue
+        points.append(text[:80])
+    if len(points) < 3:
+        for sentence in _split_sentences(summary):
+            text = sentence.strip("。；， ")
+            if text and text not in points:
+                points.append(text[:80])
+            if len(points) >= 6:
+                break
+    return points[:6]
+
+
+def _build_exercises(
+    title: str, summary: str, key_points: list[str], practice: list[str]
+) -> list[dict]:
+    """生成 2 道可核对答案的练习：题目来自知识点，答案取自真实总结/练习要求。"""
+    exercises = [
+        {
+            "question": f"请用自己的话说明「{title}」的核心内容、适用条件与关键结论。",
+            "answer": summary[:1200],
+            "explanation": (
+                "参考答案即本知识点的总结；若无法覆盖定义、条件、结论三部分，"
+                "需要回到原始资料补齐。"
+            ),
+            "difficulty": "basic",
+        }
+    ]
+    if practice:
+        exercises.append(
+            {
+                "question": practice[0][:500],
+                "answer": (
+                    "按站内资源给出的步骤完成，并逐条对照要点自检："
+                    + "；".join(key_points[:4])
+                ),
+                "explanation": (
+                    f"该练习对应知识点「{title}」，完成后对照要点检查步骤是否完整、"
+                    "产出是否可核对。"
+                ),
+                "difficulty": "medium",
+            }
+        )
+    else:
+        exercises.append(
+            {
+                "question": f"结合一个真实任务，说明「{title}」的操作步骤，并指出一个常见错误。",
+                "answer": "按要点描述输入、处理与输出：" + "；".join(key_points[:4]),
+                "explanation": (
+                    "评分看三点：步骤是否完整、产出是否可检查、"
+                    "错误是否说明成因与规避方式。"
+                ),
+                "difficulty": "medium",
+            }
+        )
+    return exercises
+
+
+def _resource_matches(resource: LearningResource, skill_name: str) -> bool:
+    keyword = normalize_tag(skill_name).casefold()
+    if not keyword:
+        return False
+    haystack = " ".join(
+        [resource.title or "", *(str(item) for item in (resource.tags or []))]
+    ).casefold()
+    return keyword in haystack
+
+
+def _practice_items(body: str) -> list[str]:
+    """抽取“可执行练习”小节的列表项，作为练习题干。"""
+    items: list[str] = []
+    in_practice = False
+    in_code = False
+    for raw in (body or "").splitlines():
+        line = raw.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        md = _MD_HEADING.match(line)
+        if md:
+            in_practice = _clean_text(md.group(1)) in {"可执行练习", "练习"}
+            continue
+        if not in_practice or not line:
+            continue
+        if _LIST_PREFIX.match(line):
+            items.append(_clean_text(_LIST_PREFIX.sub("", line))[:500])
+    return items
+
+
+def _points_from_resource(resource: LearningResource) -> list[dict]:
+    body = resource.body_markdown or ""
+    practice = _practice_items(body)
+    points: list[dict] = []
+    for title, lines in _parse_sections(body):
+        # 只用有正文段落的小节，避免把纯目录标题当成知识点
+        if not any(len(line) >= 20 for line in lines):
+            continue
+        summary = _build_summary(lines, resource.title)
+        if len(summary) < MIN_SUMMARY_CHARS:
+            continue
+        raw_summary = _clean_text("".join(lines))
+        key_points = _build_key_points(lines, raw_summary)
+        if len(key_points) < 3:
+            continue
+        points.append(
+            {
+                "title": title,
+                "category": _classify_point(title),
+                "summary": summary,
+                "key_points": key_points,
+                "exercises": _build_exercises(title, summary, key_points, practice),
+                "source_hint": resource.title[:160],
+            }
+        )
+        if len(points) >= MAX_POINTS_PER_RESOURCE:
+            break
+    return points
+
+
+def _generic_gap_point(gap: dict) -> dict:
+    """没有匹配资源时的知识点：只拼装岗位与画像事实，不虚构学科结论。"""
+    required = LEVEL_TEXT.get(gap["required_level"], gap["required_level"])
+    current = LEVEL_TEXT.get(gap.get("user_level") or "", "尚未记录")
+    priority = {"HIGH": "高", "MEDIUM": "中", "LOW": "低"}.get(
+        gap.get("priority", "MEDIUM"), "中"
+    )
+    title = f"{gap['skill_name']} 的关键概念与岗位应用"
+    summary = (
+        f"本知识点聚焦「{gap['skill_name']}」：目标岗位对该技能的要求为{required}水平，"
+        f"当前画像记录为{current}，缺口优先级为{priority}。"
+        "学习时先确认该技能的输入、输出与适用边界，再按“概念—步骤—验证”的顺序推进："
+        "第一步能用自己的话说明核心术语与前置条件，第二步在真实任务中按完整步骤操作并记录判断依据，"
+        "第三步用一个小练习验证结论是否成立并整理出错点。"
+        "完成后应能独立解释该技能在岗位任务中的作用，并指出至少一个常见误用场景。"
+    )
+    key_points = [
+        f"目标要求：{required}水平（{gap['required_level']}）",
+        f"当前画像：{current}",
+        f"缺口优先级：{priority}",
+        "至少完成 2 道练习并对照答案复盘",
+    ]
+    return {
+        "title": title,
+        "category": "concept",
+        "summary": _clean_text(summary),
+        "key_points": key_points,
+        "exercises": _build_exercises(title, summary, key_points, []),
+        "source_hint": None,
+        "skill_code": gap.get("skill_code"),
+        "skill_name": gap["skill_name"],
+        "required_level": gap["required_level"],
+        "priority": gap.get("priority", "MEDIUM"),
+    }
+
+
+def _generic_profile_point(completeness: int, target_title: str) -> dict:
+    title = "求职画像与项目证据梳理"
+    summary = (
+        f"当前画像完整度为 {completeness}/100，"
+        f"尚不足以支撑「{target_title or '目标岗位'}」的个性化知识点规划。"
+        "本知识点聚焦把已有经历整理成可核对的求职证据：先补齐专业、毕业年份、城市与目标岗位，"
+        "再逐段梳理项目或实习的背景、个人动作、使用工具与量化结果。"
+        "整理时以事实为准，每个结论都要能对应到具体任务或数据；无法量化的部分说明口径与范围，"
+        "不要用形容词替代证据。完成后应能在一分钟内讲清一段经历的目标、做法与结果。"
+    )
+    key_points = [
+        f"当前画像完整度：{completeness}/100",
+        "补齐专业、毕业年份、城市与目标岗位",
+        "每段经历写清背景、动作、工具与结果",
+        "结论必须能对应到可核对的事实",
+    ]
+    return {
+        "title": title,
+        "category": "method",
+        "summary": _clean_text(summary),
+        "key_points": key_points,
+        "exercises": _build_exercises(title, summary, key_points, []),
+        "source_hint": None,
+        "skill_code": None,
+        "skill_name": None,
+        "required_level": None,
+        "priority": "MEDIUM",
+    }
+
+
+async def _published_resources(db: AsyncSession) -> list[LearningResource]:
+    return list(
+        (
+            await db.scalars(
+                select(LearningResource)
+                .where(LearningResource.status == "PUBLISHED")
+                .order_by(LearningResource.sort_weight.desc(), LearningResource.created_at)
+                .limit(60)
+            )
+        ).all()
+    )
+
+
+async def _template_knowledge_points(
+    db: AsyncSession,
     gaps: list[dict],
-    horizon_weeks: int,
+    *,
+    completeness: int,
+    target_title: str,
+) -> list[dict]:
+    """模板兜底：优先按技能缺口匹配站内资源，没有资源时退回事实拼装。"""
+    resources = await _published_resources(db)
+    points: list[dict] = []
+    used_titles: set[str] = set()
+
+    for gap in gaps:
+        if len(points) >= MAX_KNOWLEDGE_POINTS:
+            break
+        matched = [item for item in resources if _resource_matches(item, gap["skill_name"])]
+        added = False
+        for resource in matched[:2]:
+            for point in _points_from_resource(resource):
+                key = point["title"].casefold()
+                if key in used_titles:
+                    continue
+                used_titles.add(key)
+                points.append(
+                    {
+                        **point,
+                        "skill_code": gap.get("skill_code"),
+                        "skill_name": gap["skill_name"],
+                        "required_level": gap["required_level"],
+                        "priority": gap.get("priority", "MEDIUM"),
+                    }
+                )
+                added = True
+                if len(points) >= MAX_KNOWLEDGE_POINTS:
+                    break
+            if added or len(points) >= MAX_KNOWLEDGE_POINTS:
+                break
+        if not added:
+            point = _generic_gap_point(gap)
+            if point["title"].casefold() not in used_titles:
+                used_titles.add(point["title"].casefold())
+                points.append(point)
+
+    # 没有技能缺口：用站内资源兜底，仍没有资源就输出画像梳理知识点
+    if not points:
+        for resource in resources[:2]:
+            for point in _points_from_resource(resource)[:2]:
+                key = point["title"].casefold()
+                if key in used_titles:
+                    continue
+                used_titles.add(key)
+                points.append(
+                    {
+                        **point,
+                        "skill_code": None,
+                        "skill_name": None,
+                        "required_level": None,
+                        "priority": "MEDIUM",
+                    }
+                )
+                if len(points) >= MAX_KNOWLEDGE_POINTS:
+                    break
+    if not points:
+        points.append(_generic_profile_point(completeness, target_title))
+    return points[:MAX_KNOWLEDGE_POINTS]
+
+
+def _task_from_point(point: dict, sort_order: int) -> StudyPlanTask:
+    return StudyPlanTask(
+        week_index=1,
+        sort_order=sort_order,
+        title=point["title"][:120],
+        description="",
+        category=point.get("category", "concept"),
+        summary=point["summary"],
+        key_points=list(point.get("key_points") or []),
+        exercises=list(point.get("exercises") or []),
+        source_hint=point.get("source_hint"),
+        skill_code=point.get("skill_code"),
+        skill_name=point.get("skill_name"),
+        required_level=point.get("required_level"),
+        priority=point.get("priority", "MEDIUM"),
+        estimated_hours=0,
+    )
+
+
+async def _template_tasks(
+    db: AsyncSession,
+    gaps: list[dict],
+    *,
+    completeness: int,
+    target_title: str,
 ) -> list[StudyPlanTask]:
-    """规则化生成：每两周消化 1–2 个技能差距，剩余周期留给项目与投递。"""
+    points = await _template_knowledge_points(
+        db,
+        gaps,
+        completeness=completeness,
+        target_title=target_title,
+    )
+    return [
+        _task_from_point(point, index) for index, point in enumerate(points)
+    ][: settings.study_plan_max_tasks]
+
+
+def _tasks_from_draft(draft, gaps: list[dict]) -> list[StudyPlanTask]:
+    """把 AI 知识点草稿映射为库内任务；技能编码/优先级回填自真实差距。"""
+    gap_by_name = {gap["skill_name"].casefold(): gap for gap in gaps}
     tasks: list[StudyPlanTask] = []
-    for index, gap in enumerate(gaps[: max(settings.study_plan_max_tasks - 1, 0)]):
-        hours = 6 if gap["priority"] == "HIGH" else 4
-        target = gap["required_level"]
-        current = gap["user_level"] or "未掌握"
+    for point in draft.knowledge_points:
+        title_key = point.title.casefold()
+        gap = next(
+            (
+                item
+                for name, item in gap_by_name.items()
+                if name and name in title_key
+            ),
+            None,
+        )
         tasks.append(
             StudyPlanTask(
-                week_index=_week(index, horizon_weeks),
+                week_index=1,
                 sort_order=len(tasks),
-                title=f"补齐 {gap['skill_name']}",
-                description=(
-                    f"当前水平：{current}；目标水平：{target}。"
-                    "完成 1 个可展示练习并记录产出到项目经历。"
-                ),
-                skill_code=gap["skill_code"],
-                skill_name=gap["skill_name"],
-                required_level=target,
-                priority=gap["priority"],
-                estimated_hours=hours,
+                title=point.title[:120],
+                description="",
+                category=point.category,
+                summary=point.summary,
+                key_points=list(point.key_points),
+                exercises=[item.model_dump() for item in point.exercises],
+                source_hint=point.source_hint,
+                skill_code=gap["skill_code"] if gap else None,
+                skill_name=gap["skill_name"] if gap else None,
+                required_level=gap["required_level"] if gap else None,
+                priority=gap["priority"] if gap else "MEDIUM",
+                estimated_hours=0,
             )
         )
-
-    recap = StudyPlanTask(
-        week_index=horizon_weeks,
-        sort_order=len(tasks),
-        title="项目复盘与量化改写",
-        description="把项目成果改写为可量化指标（性能 / 用户量 / 提效比例），同步更新简历。",
-        priority="MEDIUM",
-        estimated_hours=4,
-    )
-    tasks.append(recap)
-    return tasks[: settings.study_plan_max_tasks]
-
-
-def _parse_week_start(week_range: str) -> int:
-    """从「第 1–2 周」「W1-W2」等描述中取起始周；解析失败按第 1 周处理。"""
-    numbers = re.findall(r"\d+", week_range or "")
-    if not numbers:
-        return 1
-    try:
-        return max(1, int(numbers[0]))
-    except ValueError:
-        return 1
-
-
-def _tasks_from_draft(
-    draft, gaps: list[dict], horizon_weeks: int
-) -> list[StudyPlanTask]:
-    """把 AI 学习规划草稿映射为库内任务；技能编码/优先级回填自真实差距。"""
-    gap_by_name = {gap["skill_name"]: gap for gap in gaps}
-    tasks: list[StudyPlanTask] = []
-    for phase in draft.phases:
-        week_index = min(_parse_week_start(phase.week_range), horizon_weeks)
-        for item in phase.tasks:
-            gap = gap_by_name.get(item.skill)
-            tasks.append(
-                StudyPlanTask(
-                    week_index=week_index,
-                    sort_order=len(tasks),
-                    title=item.title[:120],
-                    description=item.success_criteria,
-                    skill_code=gap["skill_code"] if gap else None,
-                    skill_name=item.skill[:64],
-                    required_level=gap["required_level"] if gap else None,
-                    priority=gap["priority"] if gap else "MEDIUM",
-                    estimated_hours=max(1, min(item.estimated_hours, 40)),
-                )
-            )
-            if len(tasks) >= settings.study_plan_max_tasks:
-                return tasks
+        if len(tasks) >= settings.study_plan_max_tasks:
+            break
     return tasks
+
+
+async def _resource_facts(
+    db: AsyncSession, gaps: list[dict]
+) -> tuple[ResourceFacts, ...]:
+    """把匹配到的站内资源交给模型，用于填充 source_hint。"""
+    resources = await _published_resources(db)
+    if not resources:
+        return ()
+    names = [gap["skill_name"] for gap in gaps]
+    matched = [
+        item for item in resources if any(_resource_matches(item, name) for name in names)
+    ]
+    selected = (matched or resources)[:8]
+    return tuple(
+        ResourceFacts(
+            title=(item.title or "")[:120],
+            resource_type="OTHER",
+            url=None,
+            cost_level="FREE",
+            skills=[str(tag)[:64] for tag in (item.tags or [])][:5],
+        )
+        for item in selected
+        if item.title
+    )
 
 
 async def _generate_tasks(
@@ -310,24 +727,23 @@ async def _generate_tasks(
     job: Job | None,
     payload: StudyPlanCreate,
     gaps: list[dict],
+    target_title: str,
 ) -> tuple[list[StudyPlanTask], str, dict | None]:
-    """优先走 BYOK 真实模型；未配置或失败时回退规则任务。"""
+    """优先走 BYOK 真实模型；未配置或失败时回退站内资源模板。"""
     pipeline, reason = await ai_generation.create_pipeline(db, user.id)
     if pipeline is None:
+        tasks = await _template_tasks(
+            db,
+            gaps,
+            completeness=int(profile.get("profile_completeness") or 0),
+            target_title=target_title,
+        )
         return (
-            _build_tasks(gaps, payload.horizon_weeks),
+            tasks,
             "rule-based",
             ai_generation.rule_trace(reason, settings.report_model_name),
         )
 
-    target_title = (
-        job.title
-        if job
-        else (
-            payload.target_job_title
-            or (profile["target_job_titles"][0] if profile["target_job_titles"] else "")
-        )
-    )
     try:
         facts = await ai_generation.build_profile_facts(db, user)
         known_gaps = [
@@ -342,28 +758,39 @@ async def _generate_tasks(
         outcome = await pipeline.generate_learning_plan(
             profile=facts,
             target_title=target_title,
-            weeks=payload.horizon_weeks,
-            resources=(),
+            resources=await _resource_facts(db, gaps),
             known_gaps=known_gaps or None,
             user_id=user.id,
         )
     except Exception:
         logger.exception("学习规划 AI 编排调用失败 user_id=%s", user.id)
+        tasks = await _template_tasks(
+            db,
+            gaps,
+            completeness=int(profile.get("profile_completeness") or 0),
+            target_title=target_title,
+        )
         return (
-            _build_tasks(gaps, payload.horizon_weeks),
+            tasks,
             "rule-based",
             ai_generation.rule_trace("pipeline_error", settings.report_model_name),
         )
 
     trace = ai_generation.outcome_trace(outcome)
     if outcome.source_tier in {"llm", "precomputed"}:
-        tasks = _tasks_from_draft(outcome.content, gaps, payload.horizon_weeks)
+        tasks = _tasks_from_draft(outcome.content, gaps)
         if tasks:
             await ai_generation.record_usage_if_llm(db, user.id, outcome)
             return tasks, "llm", trace
 
-    # 模型调用失败 / 输出不可用：保留规则任务，trace 中带可读原因
-    return _build_tasks(gaps, payload.horizon_weeks), "rule-based", trace
+    # 模型调用失败 / 输出不可用：保留模板知识点，trace 中带可读原因
+    tasks = await _template_tasks(
+        db,
+        gaps,
+        completeness=int(profile.get("profile_completeness") or 0),
+        target_title=target_title,
+    )
+    return tasks, "rule-based", trace
 
 
 async def create_plan(
@@ -389,13 +816,12 @@ async def create_plan(
     )
     direction_status = "MATCHED" if role else "RESOURCE_PENDING"
 
-    horizon = payload.horizon_weeks
     if job:
-        plan_title = f"{job.title} · {horizon} 周学习规划"
+        plan_title = f"{job.title} · 知识点学习规划"
     elif role:
-        plan_title = f"{role.role_name} · {horizon} 周学习规划"
+        plan_title = f"{role.role_name} · 知识点学习规划"
     else:
-        plan_title = f"求职能力提升计划 · {horizon} 周"
+        plan_title = "求职能力知识点计划"
 
     gap_summary = {
         "matched": matched,
@@ -417,7 +843,8 @@ async def create_plan(
         title=plan_title,
         target_job_id=job.id if job else None,
         target_job_title=requested_title,
-        horizon_weeks=horizon,
+        # 历史列保留默认值，不再作为业务输入或输出
+        horizon_weeks=4,
         status="ACTIVE",
         generated_by="rule-based",
         gap_summary=gap_summary,
@@ -444,7 +871,7 @@ async def create_plan(
     await db.flush()
 
     tasks, generated_by, ai_trace = await _generate_tasks(
-        db, user, profile, job, payload, gaps
+        db, user, profile, job, payload, gaps, requested_title
     )
     plan.generated_by = generated_by
     plan.ai_trace = ai_trace

@@ -742,7 +742,6 @@ class AIPipeline:
 
         variables = {
             "target_title": neutralize_untrusted(target_title, max_chars=80).text,
-            "weeks": facts.weeks,
             "facts_json": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         }
         rendered = LEARNING_PROMPT.format(**variables)

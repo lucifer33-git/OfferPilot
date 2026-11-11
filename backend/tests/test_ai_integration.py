@@ -41,21 +41,51 @@ VALID_REPORT = json.dumps(
 
 VALID_PLAN = json.dumps(
     {
-        "goal": "补齐 SQL 与项目复盘",
-        "total_weeks": 4,
-        "phases": [
+        "goal": "按知识点补齐 SQL 与项目复盘",
+        "knowledge_points": [
             {
-                "week_range": "第 1–2 周",
-                "focus": "SQL 进阶",
-                "tasks": [
+                "title": "SQL 窗口函数的执行顺序与边界",
+                "category": "method",
+                "summary": (
+                    "窗口函数在 FROM、WHERE、GROUP BY、HAVING 之后执行，"
+                    "因此不能在同一层 WHERE 中直接过滤窗口计算结果，需要借助子查询或 CTE。"
+                    "PARTITION BY 决定分组边界，ORDER BY 决定窗口内排序，"
+                    "两者共同决定累计、排名与偏移类函数的取值。"
+                    "使用 ROW_NUMBER、RANK 与 DENSE_RANK 时要明确并列名次的处理差异；"
+                    "使用 LAG、LEAD 时要确认偏移量与默认值，避免首尾行出现空值。"
+                    "当查询同时包含聚合与窗口计算时，先用子查询固定粒度，再在外层计算排名，"
+                    "可以避免重复计数与口径混乱。"
+                ),
+                "key_points": [
+                    "窗口函数晚于 WHERE 与 GROUP BY 执行",
+                    "PARTITION BY 决定分组边界",
+                    "ORDER BY 决定窗口内顺序",
+                    "ROW_NUMBER 与 RANK 对并列值处理不同"
+                ],
+                "exercises": [
                     {
-                        "title": "完成 SQL 窗口函数练习",
-                        "skill": "SQL",
-                        "estimated_hours": 4,
-                        "success_criteria": "能独立写出 3 个窗口函数查询",
+                        "question": "写出每个部门薪资排名前 3 的查询，并说明并列名次如何处理。",
+                        "answer": (
+                            "先用 ROW_NUMBER() OVER (PARTITION BY dept ORDER BY salary DESC) "
+                            "生成序号，再在外层筛选序号小于等于 3。"
+                        ),
+                        "explanation": (
+                            "窗口函数不能直接写在 WHERE 中，"
+                            "必须通过子查询或 CTE 固定结果后再过滤。"
+                        ),
+                        "difficulty": "basic"
+                    },
+                    {
+                        "question": "计算每个用户相邻两次下单的间隔天数，并处理首单空值。",
+                        "answer": (
+                            "使用 LAG(order_date) OVER (PARTITION BY user_id ORDER BY order_date)，"
+                            "再用当前日期减去上一单日期；首单可用 COALESCE 或过滤处理。"
+                        ),
+                        "explanation": "偏移函数依赖窗口内排序，首行没有前值，必须明确空值口径。",
+                        "difficulty": "medium"
                     }
                 ],
-                "milestone": "提交一份 SQL 练习仓库",
+                "source_hint": None
             }
         ],
         "resources": [],
@@ -308,7 +338,7 @@ async def test_study_plan_uses_byok_llm(
 
     response = await client.post(
         f"{API}/study-plans",
-        json={"target_job_id": "job-001", "horizon_weeks": 4},
+        json={"target_job_id": "job-001"},
         headers=me["headers"],
     )
     assert response.status_code == 201, response.text
@@ -318,7 +348,13 @@ async def test_study_plan_uses_byok_llm(
     assert plan["ai_trace"]["source_tier"] == "llm"
     assert plan["generator"]["mode"] == "llm"
     assert plan["generator"]["source"] == "实时模型"
-    assert plan["tasks"][0]["title"] == "完成 SQL 窗口函数练习"
-    assert plan["tasks"][0]["week_index"] == 1
-    assert plan["tasks"][0]["skill_code"] == "SK003"
+    task = plan["tasks"][0]
+    assert task["title"] == "SQL 窗口函数的执行顺序与边界"
+    assert task["category"] == "method"
+    assert len(task["summary"]) >= 150
+    assert len(task["key_points"]) >= 3
+    assert len(task["exercises"]) >= 2
+    assert task["skill_name"] == "SQL"
+    assert "estimated_hours" not in task
+    assert "week_index" not in task
     assert fake.call_count == 1

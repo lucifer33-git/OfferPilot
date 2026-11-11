@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Level = Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"]
 Priority = Literal["HIGH", "MEDIUM", "LOW"]
@@ -123,20 +123,44 @@ class ReportDraft(StrictModel):
 
 
 # ---------------------------------------------------------------------------
-# 学习规划输出
+# 学习规划输出（v2：按知识点组织，不再输出时长 / 周数 / 阶段）
 # ---------------------------------------------------------------------------
-class LearningTask(StrictModel):
+KnowledgePointCategory = Literal[
+    "concept", "method", "calculation", "application", "common_error"
+]
+ExerciseDifficulty = Literal["basic", "medium", "hard"]
+
+# 知识点总结的“空话”黑名单：提示词与模板兜底都不得命中
+FILLER_PHRASES = ("了解", "熟悉", "掌握")
+
+
+class LearningExercise(StrictModel):
+    """知识点配套练习：题干 + 参考答案 + 解析。"""
+
+    question: str = Field(min_length=1, max_length=500)
+    answer: str = Field(min_length=1, max_length=1200)
+    explanation: str = Field(min_length=1, max_length=1200)
+    difficulty: ExerciseDifficulty = "basic"
+
+
+class LearningKnowledgePoint(StrictModel):
+    """一个可学习、可练习的知识点。"""
+
     title: str = Field(min_length=1, max_length=120)
-    skill: str = Field(min_length=1, max_length=64)
-    estimated_hours: int = Field(ge=1, le=40)
-    success_criteria: str = Field(min_length=1, max_length=160)
+    category: KnowledgePointCategory = "concept"
+    # 至少 150 字，要讲清定义、适用条件与关键结论
+    summary: str = Field(min_length=150, max_length=1500)
+    key_points: list[str] = Field(min_length=3, max_length=6)
+    exercises: list[LearningExercise] = Field(min_length=2, max_length=5)
+    source_hint: str | None = Field(default=None, max_length=160)
 
-
-class LearningPhase(StrictModel):
-    week_range: str = Field(min_length=1, max_length=32)
-    focus: str = Field(min_length=1, max_length=80)
-    tasks: list[LearningTask] = Field(min_length=1, max_length=5)
-    milestone: str = Field(min_length=1, max_length=120)
+    @field_validator("summary")
+    @classmethod
+    def _reject_filler_summary(cls, value: str) -> str:
+        """总结必须是可验证的具体内容，不能用“了解/熟悉/掌握”这类空话交差。"""
+        if any(phrase in value for phrase in FILLER_PHRASES):
+            raise ValueError("summary 不得包含空话：了解 / 熟悉 / 掌握")
+        return value
 
 
 class LearningResource(StrictModel):
@@ -147,10 +171,11 @@ class LearningResource(StrictModel):
 
 
 class LearningPlanDraft(StrictModel):
-    schema_version: Literal["v1"] = "v1"
+    schema_version: Literal["v2"] = "v2"
     goal: str = Field(min_length=1, max_length=200)
-    total_weeks: int = Field(ge=1, le=24)
-    phases: list[LearningPhase] = Field(min_length=1, max_length=4)
+    knowledge_points: list[LearningKnowledgePoint] = Field(
+        min_length=1, max_length=10
+    )
     resources: list[LearningResource] = Field(default_factory=list, max_length=8)
     citations: list[Citation] = Field(default_factory=list, max_length=8)
     is_placeholder: bool = False
@@ -161,10 +186,12 @@ __all__ = [
     "ActionPhase",
     "Citation",
     "DimensionScore",
-    "LearningPhase",
+    "FILLER_PHRASES",
+    "KnowledgePointCategory",
+    "LearningExercise",
+    "LearningKnowledgePoint",
     "LearningPlanDraft",
     "LearningResource",
-    "LearningTask",
     "ModerationVerdict",
     "ProfileFacts",
     "ReportDraft",

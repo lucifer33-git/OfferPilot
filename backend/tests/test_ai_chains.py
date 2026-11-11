@@ -90,7 +90,12 @@ async def test_l3_without_model_never_raises() -> None:
     assert report.degrade_reason == "no_user_model_config"
     assert report.content.is_placeholder is True
     assert plan.source_tier == "template"
-    assert plan.content.total_weeks == 8
+    assert plan.content.is_placeholder is True
+    assert plan.content.generated_by == "template"
+    assert plan.content.knowledge_points
+    assert all(len(item.summary) >= 150 for item in plan.content.knowledge_points)
+    assert all(len(item.exercises) >= 2 for item in plan.content.knowledge_points)
+    assert not hasattr(plan.content, "total_weeks")
 
 
 async def test_l2_fake_provider_validation_cache_and_authoritative_numbers() -> None:

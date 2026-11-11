@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 from app.db.session import SessionLocal  # noqa: E402
 from app.learning.taxonomy import normalize_tags  # noqa: E402
-from app.models import LEARNING_CATEGORIES, JobSkillProfile  # noqa: E402
+from app.models import JOB_PROFILE_CATEGORIES, JobSkillProfile  # noqa: E402
 
 DEFAULT_FILE = BACKEND_ROOT / "data" / "job_skill_profiles.json"
 PROFILE_STATUSES = ("ACTIVE", "DISABLED")
@@ -56,9 +56,9 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
     if not role_name or len(role_name) > 64:
         raise ValueError(f"{role_key}: role_name 必填且最多 64 字符")
     category = str(entry.get("category") or "").strip().upper()
-    if category not in LEARNING_CATEGORIES:
+    if category not in JOB_PROFILE_CATEGORIES:
         raise ValueError(
-            f"{role_key}: category 非法，仅允许 {', '.join(LEARNING_CATEGORIES)}"
+            f"{role_key}: category 非法，仅允许 {', '.join(JOB_PROFILE_CATEGORIES)}"
         )
     status = str(entry.get("status") or "ACTIVE").strip().upper()
     if status not in PROFILE_STATUSES:

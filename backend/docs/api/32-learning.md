@@ -8,7 +8,7 @@
 - 学习资源由数据库 `learning_resources` 驱动，后台可增删改、发布、归档、调权重；
 - `backend/data/learning/` 中的 `index.json` 与 markdown **仅作首次种子**，导入后以库为准；
 - 默认导入只补齐不存在的 `slug`，不覆盖后台编辑；需要强制同步时才使用 `--refresh`；
-- 分类只有两类：`COMPUTER`（计算机类）、`FINANCE_ACCOUNTING`（金融/财会类）；
+- 分类按方向划分：求职方向 `COMPUTER`（计算机类）、`FINANCE_ACCOUNTING`（金融/财会类）；公共课方向 `ENGLISH_GRAMMAR`（英语语法）、`MATH_CALCULUS`（高等数学）、`MATH_LINEAR_ALGEBRA`（线性代数）、`MATH_PROB_STATS`（概率论与数理统计）；
 - 状态：`DRAFT`（草稿）、`PUBLISHED`（已发布）、`ARCHIVED`（已归档）；
 - 公开接口只返回 `PUBLISHED`；草稿与归档一律按“不存在”处理（404 / `70011`），不泄露草稿存在性。
 
@@ -32,7 +32,7 @@
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `category` | string | `COMPUTER` / `FINANCE_ACCOUNTING`；非法 422 / `70012` |
+| `category` | string | `COMPUTER` / `FINANCE_ACCOUNTING` / `ENGLISH_GRAMMAR` / `MATH_CALCULUS` / `MATH_LINEAR_ALGEBRA` / `MATH_PROB_STATS`；非法 422 / `70012` |
 | `tag` | string[] | 可重复，精确匹配标签（大小写不敏感） |
 | `audience` | string | 受众精确匹配，如 `实习`、`应届` |
 | `difficulty` | string | `BEGINNER` / `INTERMEDIATE` / `ADVANCED`；非法 422 / `70012` |
@@ -199,7 +199,7 @@ summary: 一句话摘要
 ```
 
 - `id` 缺省时用文件名；
-- 兼容种子文档常用别名：`category` 支持 `计算机类` / `金融/财会类`；`level` 等同 `difficulty`；`minutes` 等同 `estimated_minutes`；
+- 兼容种子文档常用别名：`category` 支持 `计算机类` / `金融/财会类` / `英语语法` / `高等数学` / `线性代数` / `概率论与数理统计`；`level` 等同 `difficulty`；`minutes` 等同 `estimated_minutes`；
 - `category` 非法 / 正文为空 / 缺标题 → 该文件可读失败，其他文件继续；
 - 管理端批量导入等同 `--refresh`（按 front-matter 更新已有 slug）；CLI 默认不覆盖。
 
@@ -216,6 +216,17 @@ cd backend
 ```
 
 输出 JSON：`{inserted, updated, skipped, items, failures}`；失败不静默，全部失败返回非 0。
+
+公共课资源（英语语法 / 高等数学 / 线性代数 / 概率论与数理统计）单独提供幂等脚本，只处理 index 中这四个分类，不触碰原有求职资源：
+
+```bash
+cd backend
+.venv/Scripts/python.exe scripts/import_common_courses.py
+# 按文件内容更新已有公共课资源（默认跳过已存在项，保护后台编辑）
+.venv/Scripts/python.exe scripts/import_common_courses.py --refresh
+```
+
+脚本输出 `{inserted, updated, skipped, by_category, items}`，`by_category` 为各方向新增/更新/跳过条数。
 
 ## 8. 学习规划响应的模板标识（统一口径）
 
@@ -281,3 +292,37 @@ cd backend
 响应 `data`：`{items: [{target_job_title, role_key, role_name, count, pending_count, latest_at}], page, page_size, total, has_next}`，按 `count DESC`、最近提交时间倒序。
 
 > 学习规划自动写入的缺口反馈仍走 `GET /api/v1/learning/admin/demand-feedback`；本接口只聚合 `source=RESOURCE_REQUEST` 的学生主动提交。
+
+## 10. 学习规划知识点结构（v2，2026-11-11）
+
+> 关联迁移：`0027_study_plan_knowledge_points` · 关联代码：`backend/ai/prompts.py`、`backend/app/services/study_plan.py`
+
+学习规划自 v2 起**按知识点组织**，不再输出“阶段 + 小时”或“预计 X 周”：
+
+- `POST /api/v1/study-plans` 请求体仅保留 `target_job_id`、`target_job_title`、`focus`；`horizon_weeks` 已移除（旧客户端传该字段会 422）；
+- 响应的 `plan` 不再返回 `horizon_weeks`，`tasks[]` 不再返回 `week_index`、`estimated_hours`；
+- 库内 `study_plan_tasks.estimated_hours` / `week_index` 保留给历史数据，新任务写 `estimated_hours=0`、`week_index=1`。
+
+`tasks[]`（知识点）字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | string | 任务 id |
+| `title` | string | 具体知识点名，不允许“阶段一”这类空壳标题 |
+| `category` | string | `concept` / `method` / `calculation` / `application` / `common_error` |
+| `summary` | string | 知识点总结，≥150 字，禁止“了解/熟悉/掌握”等空话；旧数据回退 `description` |
+| `key_points` | string[] | 3–6 条要点短句；旧数据为 `[]` |
+| `exercises` | object[] | ≥2 道练习；旧数据为 `[]` |
+| `exercises[].question` | string | 题干 |
+| `exercises[].answer` | string | 参考答案 |
+| `exercises[].explanation` | string | 解析 |
+| `exercises[].difficulty` | string | `basic` / `medium` / `hard` |
+| `source_hint` | string \| null | 站内学习资源标题；没有则为 `null` |
+| `status` | string | `TODO` / `DOING` / `DONE` |
+| `priority` | string | `HIGH` / `MEDIUM` / `LOW` |
+
+降级口径：
+
+- 未配置模型 key：模板从 `learning_resources` 中 `PUBLISHED` 资源正文抽取知识点（标题去掉“阶段 N：”与“（N 小时）”），`generated_by=template`、`is_placeholder=true`；
+- 资源不足时用岗位技能缺口拼装知识点（`summary` 仍 ≥150 字），不编造学科结论；
+- 模型输出不符合 v2 schema（含时长字段、总结过短、练习不足 2 题）时回退模板，原因写入 `generator.degrade_reason`。

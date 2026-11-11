@@ -62,7 +62,6 @@ def normalize_learning(draft: LearningPlanDraft, facts: LearningFacts) -> Learni
     placeholder = draft.is_placeholder or facts.data_insufficient or not resources
     return draft.model_copy(
         update={
-            "total_weeks": facts.weeks,
             "resources": resources,
             "citations": _filter_citations(draft.citations, facts.citations),
             "is_placeholder": placeholder,
