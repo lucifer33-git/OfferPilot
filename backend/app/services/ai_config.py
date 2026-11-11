@@ -330,35 +330,61 @@ async def delete_config(db: AsyncSession, user_id: str) -> None:
 
 
 async def resolve_runtime_config(db: AsyncSession, user_id: str) -> dict | None:
-    """按当前用户配置返回运行时参数（含解密后的密钥）。
+    """按「用户 BYOK → 平台算力 → 未配置」的优先级返回运行时参数。
 
     仅供 `backend/ai/` 调用；不要在接口层序列化返回值。
-    密钥缺失 / 解密失败抛出可读 ApiError，由上层决定降级还是提示，避免静默当成可用。
+    用户密钥缺失 / 被停用时回落平台 key；两者都不可用返回 None（上层映射 100006）。
+    密钥解密失败抛出可读 ApiError，由上层决定降级还是提示，避免静默当成可用。
     """
     row = await _get_row(db, user_id)
-    if row is None or row.status != "ACTIVE":
-        return None
-    if not crypto.is_available():
-        raise ApiError(60006, "服务端未配置 AI_CONFIG_ENCRYPTION_KEY，无法读取用户密钥")
-    api_key = None
-    if row.api_key_cipher:
-        try:
-            api_key = crypto.decrypt_secret(row.api_key_cipher)
-        except ValueError as exc:
-            raise ApiError(60001, "已保存的密钥无法解密，请重新保存 AI 配置") from exc
-    return {
-        "provider": row.provider,
-        "base_url": row.base_url,
-        "model_name": row.model_name,
-        "api_key": api_key,
-    }
+    if row is not None and row.status == "ACTIVE":
+        if not crypto.is_available():
+            raise ApiError(60006, "服务端未配置 AI_CONFIG_ENCRYPTION_KEY，无法读取用户密钥")
+        api_key = None
+        if row.api_key_cipher:
+            try:
+                api_key = crypto.decrypt_secret(row.api_key_cipher)
+            except ValueError as exc:
+                raise ApiError(60001, "已保存的密钥无法解密，请重新保存 AI 配置") from exc
+        return {
+            "provider": row.provider,
+            "base_url": row.base_url,
+            "model_name": row.model_name,
+            "api_key": api_key,
+            "source": "user",
+        }
+
+    # 用户未配置或配置被停用：回落平台统一算力；平台 DISABLED 视同未配置
+    from app.services import platform_ai
+
+    runtime = await platform_ai.resolve_runtime(db)
+    if runtime is not None:
+        return {**runtime, "source": "platform"}
+    return None
+
+
+async def _has_active_config(db: AsyncSession, user_id: str) -> bool:
+    """当前用户是否存在可用的 BYOK 配置（用于用量记账归属）。"""
+    row = await db.scalar(
+        select(UserAIConfig.id).where(
+            UserAIConfig.user_id == user_id,
+            UserAIConfig.status == "ACTIVE",
+        )
+    )
+    return row is not None
 
 
 async def consume_ai_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> None:
     """原子扣减当日调用/ token 用量；超限抛 60005。
 
     使用 CASE + 条件 UPDATE，不做「读-改-写」；MySQL / SQLite 均可执行。
+    未配置 BYOK 的用户走平台算力，改为在平台用量账本上计数（全局预算超限抛 60009）。
     """
+    if not await _has_active_config(db, user_id):
+        from app.services import platform_ai
+
+        await platform_ai.consume_usage(db, user_id, tokens)
+        return
     if tokens < 0:
         tokens = 0
     today = datetime.now(UTC).date()
@@ -420,7 +446,13 @@ async def record_ai_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> No
 
     用于报告 / 学习规划真实调用成功后的用量展示；限额仍由 `AIPipeline` 与
     `consume_ai_usage` 负责，避免「生成已成功却因统计失败回滚」。
+    未配置 BYOK 的用户走平台算力，用量记到平台账本。
     """
+    if not await _has_active_config(db, user_id):
+        from app.services import platform_ai
+
+        await platform_ai.record_usage(db, user_id, tokens)
+        return
     if tokens < 0:
         tokens = 0
     today = datetime.now(UTC).date()

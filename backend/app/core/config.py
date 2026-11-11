@@ -201,6 +201,13 @@ class Settings(BaseSettings):
     ai_daily_call_limit: int = 100
     ai_daily_token_limit: int = 100000
 
+    # 平台级 AI 算力（超管配置的学校网关），用户未配置 BYOK 时回落使用
+    # 自定义 base_url 主机白名单：逗号分隔；服务商预设域名默认放行
+    platform_ai_allowed_hosts: str = ""
+    # 全局每日预算（0 表示不限制）：超限后走平台 key 的调用直接快速失败
+    platform_ai_daily_call_limit: int = 0
+    platform_ai_daily_token_limit: int = 0
+
     # 报告生成骨架（规则版）；接入 LangChain 后 model 字段由模型标识覆盖
     report_model_name: str = "rule-based-skeleton@v1"
     report_ttl_days: int = 30
@@ -239,6 +246,15 @@ class Settings(BaseSettings):
         if self.registration_mode not in {"student_id", "both"}:
             return False
         return self.app_env != "production" or self.student_id_public_beta
+
+    @property
+    def platform_ai_allowed_host_set(self) -> frozenset[str]:
+        """平台 AI 自定义 base_url 的域名白名单（小写、去空白）。"""
+        return frozenset(
+            item.strip().casefold()
+            for item in self.platform_ai_allowed_hosts.split(",")
+            if item.strip()
+        )
 
     @property
     def enabled_beta_invite_codes(self) -> frozenset[str]:

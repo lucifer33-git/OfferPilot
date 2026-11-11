@@ -414,12 +414,13 @@ async def login(
     return to_auth_user(user), tokens
 
 
-async def _revoke_all_sessions(db: AsyncSession, user_id: str) -> None:
-    await db.execute(
+async def _revoke_all_sessions(db: AsyncSession, user_id: str) -> int:
+    result = await db.execute(
         update(UserSession)
         .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
         .values(revoked_at=utcnow())
     )
+    return result.rowcount or 0
 
 
 async def _claim_rotation(
@@ -604,3 +605,27 @@ async def logout(
 
     await db.commit()
     return revoked
+
+
+async def change_password(
+    db: AsyncSession,
+    user: User,
+    *,
+    old_password: str,
+    new_password: str,
+) -> dict:
+    """修改密码：校验旧密码 → 强度 → 新旧不同，成功后吊销该用户全部会话。
+
+    错误码：30017 原密码不正确；30018 新旧密码相同；30004 强度不达标。
+    会话吊销后旧的 access / refresh 立即失效，用户需要用新密码重新登录。
+    """
+    if not verify_password(old_password, user.password_hash):
+        raise ApiError(30017)
+    if new_password == old_password:
+        raise ApiError(30018)
+    validate_password_policy(new_password, user.student_id or user.phone or "")
+
+    user.password_hash = hash_password(new_password)
+    revoked = await _revoke_all_sessions(db, user.id)
+    await db.commit()
+    return {"changed": True, "revoked_sessions": revoked}

@@ -21,6 +21,8 @@
 | [37-feedback.md](./37-feedback.md) | 用户反馈：游客/登录提交、防刷去重、后台学校隔离与状态流转 | 做反馈入口、运营后台反馈页时 |
 | [38-assistant.md](./38-assistant.md) | 站内 AI 助手：多轮问答、BYOK 强依赖、上下文预算、限额与错误码 | 做助手对话面板、联调与安全评审时 |
 | [39-meta.md](./39-meta.md) | 参考数据：中国城市名单只读接口、个人资料城市校验口径与数据来源 | 做资料表单、城市自动补全时 |
+| [40-platform-ai.md](./40-platform-ai.md) | **本轮实施**：平台级 AI 算力（超管配置 key/模型/开关、连通性测试、用量、优先级与全局预算） | 做超管 AI 控制台、部署评审时 |
+| [41-changelog.md](./41-changelog.md) | **本轮实施**：公开更新日志接口与 JSON 数据驱动 | 做「更新日志」弹窗/页面时 |
 | 本文件 | 全量接口清单、对接流程、待冻结决策、实现映射 | 排期与联调时 |
 
 ## 实施进度
@@ -46,6 +48,9 @@
 | BYOK 模型配置 + SSRF 防护 | 🟢 **已实现（2026-11-07）** | `GET/PUT/DELETE /ai/config`、`POST /ai/config/test`、`POST /ai/test`；`base_url` 仅 https（http 白名单）、全量 A/AAAA 校验、固定连接 IP、关闭重定向与代理，见 `33-ai-config.md` |
 | 站内 AI 助手（多轮问答） | 🟢 **已实现（2026-11-08）** | `POST /assistant/messages` + `GET /assistant/sessions/{id}/messages`；会话/消息持久化、最近 10 轮与 8000 字符预算、知识库上下文、BYOK 强依赖（未配置报 `100006`，不降级模板）、2000 字/每日次数/25 秒超时、规则审核；迁移 `0022_assistant_chat`，见 `38-assistant.md` |
 | 参考数据：中国城市名单 | 🟢 **已实现（2026-11-09）** | `GET /meta/cities` 公开只读（724 条，离线内置）；`PATCH /users/me` 的 `city` 按名单校验，非法 `422/10011`，支持「市」后缀与港澳别名归一化，见 `39-meta.md` |
+| 平台级 AI 算力 | 🟢 **已实现（2026-11-11）** | 超管 `GET/PUT /admin/ai/platform`、`POST /admin/ai/platform/test`、`GET /admin/ai/platform/usage`；Fernet 加密、只回显后四位、调用优先级（用户 key → 平台 key → `100006`）、全局日预算熔断 `60009`、域名白名单与审计；迁移 `0026_platform_ai`，见 `40-platform-ai.md` |
+| 更新日志 | 🟢 **已实现（2026-11-11）** | `GET /changelog` 公开只读，数据来自 `app/data/changelog.json`，按发布日期倒序，见 `41-changelog.md` |
+| 修改密码 | 🟢 **已实现（2026-11-11）** | `PUT /users/me/password`：Argon2 校验旧密码、强度与注册一致、新旧不得相同，成功后吊销全部会话；错误码 `30017/30018`，见 `01-user-api.md` §3.3 |
 | 其余用户端 49 个接口 | ⚪ 草案 | 见 `01-user-api.md`，未排期 |
 | 管理端 40 个接口 | 🟡 部分实现 | 内容审核 6 个已实现（`02-admin-api.md` §7），其余仍为草案 |
 
@@ -86,7 +91,7 @@
 | `GET /community/posts/{post_id}` | 无需鉴权 | `data` 直接是帖子对象，含 `body` 与 `replies[{id,author,createdAt,content}]` | 不存在或非 `PUBLISHED` → 404/`80001` |
 | `POST /community/posts` | Bearer；`{title 2–120, body 2–2000（兼容 content）, tags≤5}` | **201** `data{post, moderation{decision,reason_code,reason,source,model,latency_ms,error_kind,audit_content_id}}` | `allow`→PUBLISHED；`flag`→PENDING；`block`→422/`80003` 且不落库；模型失败降级规则 |
 | `POST /community/posts/{post_id}/comments` | Bearer；`{body 2–1000（兼容 content）}` | **201** `data{comment, moderation}` | 帖子不存在 404/`80001`；非 PUBLISHED 403/`80006`；只有 PUBLISHED 评论计入 `repliesCount` |
-| `GET /learning/resources` | `category`（仅 `COMPUTER`/`FINANCE_ACCOUNTING`）、`tag`（可重复）、`audience`、`difficulty`、`q`≤64、`page`≥1、`page_size` 1–50 | `data{items[], page, page_size, total, has_next}` | 只返回 `PUBLISHED`；列表不含正文；非法分类/难度 422/`70012`；见 `32-learning.md` |
+| `GET /learning/resources` | `category`（`COMPUTER`/`FINANCE_ACCOUNTING`/`ENGLISH_GRAMMAR`/`MATH_CALCULUS`/`MATH_LINEAR_ALGEBRA`/`MATH_PROB_STATS`）、`tag`（可重复）、`audience`、`difficulty`、`q`≤64、`page`≥1、`page_size` 1–50 | `data{items[], page, page_size, total, has_next}` | 只返回 `PUBLISHED`；列表不含正文；非法分类/难度 422/`70012`；见 `32-learning.md` |
 | `GET /learning/resources/{resource_id}` | `resource_id` 即 `slug` | `data` 为资源对象，含 `body_markdown` | 草稿/归档/不存在统一 404/`70011` |
 | `GET /learning/recommendations` | Bearer；`plan_id?`、`limit` 1–30 | `data{plan, reason, items[], matched_skills[]}`；`items[].resource/matched_skills/score` | 无计划 200 + `NO_ACTIVE_PLAN`；指定他人计划 404/`10002` |
 | `POST /learning/references` | Bearer + **SCHOOL_ADMIN / SUPER_ADMIN**；`{url}` | **201** 资源对象（`DRAFT`/`URL_IMPORT`）+ `preview_markdown` | 2026-11-07 收紧为管理员专属（非管理员 403/`20008`）；仅返回清洗后 markdown；错误码 `70014–70019` |
@@ -94,6 +99,9 @@
 | `GET /learning/admin/resource-requests` | Bearer + SCHOOL_ADMIN / SUPER_ADMIN；`status?`、`page`、`page_size` | `data{items[{target_job_title, role_key, role_name, count, pending_count, latest_at}], page, page_size, total, has_next}` | 按岗位词聚合，用于排补充优先级 |
 | `GET/POST/PATCH /learning/admin/resources`<br>`GET /learning/admin/resources/{id}`<br>`POST /learning/admin/resources/import`<br>`GET /learning/admin/resources/{id}/audits` | Bearer + `users.role` 为 `SCHOOL_ADMIN` / `SUPER_ADMIN`；批量导入 multipart md | 标准分页 / 资源对象（详情含正文）/ 导入汇总 / 审计分页 | 非管理员 403/`20008`；`slug` 重复 409/`70013`；每次变更写审计 |
 | `GET/PUT/DELETE /ai/config`<br>`POST /ai/config/test`<br>`POST /ai/test` | Bearer；`{provider, baseUrl?, model?, apiKey?}`（兼容 snake_case）；`PUT` 先探测后落库 | `data{available, configured, provider, baseUrl, model, apiKeyTail, status, usage, updatedAt}`；测试接口返回 `ok/latencyMs/models` | 只回显密钥后四位；`base_url` 仅 https（`AI_HTTP_ALLOWED_HOSTS` 可放行指定 http 域名）；私网/回环/链路本地/元数据地址与重定向统一 422/`60008`；见 `33-ai-config.md` |
+| `GET/PUT /admin/ai/platform`<br>`POST /admin/ai/platform/test`<br>`GET /admin/ai/platform/usage` | Bearer（仅 `SUPER_ADMIN`）；`PUT` 字段 `provider/base_url/model_name/api_key/status` 全部可选，传了才覆盖 | `data{available, configured, provider, base_url, model_name, key_hint, has_key, status, updated_at, updated_by_student_id}`；测试返回 `ok/latency_ms/upstream_status/error_kind`；用量返回 `global/today/limits/top_users` | 密钥只回显后四位；`base_url` 需命中预设或 `PLATFORM_AI_ALLOWED_HOSTS`，否则 422/`60008`；平台 `DISABLED` 视同未配置；全局预算超限 429/`60009`；见 `40-platform-ai.md` |
+| `PUT /users/me/password` | Bearer；`{old_password, new_password}`（8–64） | `data{changed, revoked_sessions}` | 旧密码错误 422/`30017`；新旧相同 422/`30018`；强度不足 422/`30004`；成功后全部会话失效 |
+| `GET /changelog` | 无参数、无鉴权 | `data{latest_version, items[{version, title, released_at, entries[{type, text}]}]}` | 公开只读；按 `released_at` 倒序；数据来自 `app/data/changelog.json`；见 `41-changelog.md` |
 
 > 教育 / 项目接口已全部实现（`GET/POST/PATCH/DELETE /users/me/educations`、`GET/POST/PATCH/DELETE /users/me/projects`，见下方接口清单），但**前端暂无这三类数据的录入入口**。简历正文依赖它们，演示/联调前用 `python scripts/seed_demo_resume.py --student-id <学号>` 通过真实接口幂等播种（详见 `docs/demo/演示前准备清单.md`）。
 
@@ -339,3 +347,4 @@
 | v0.3.12 | 2026-11-08 | 新增 `GET /feedback/mine`（登录用户仅看本人反馈，分页/状态筛选）；文档明确 `PUT/DELETE /admin/admins/{student_id}` 返回裸管理员对象、`GET /admin/feedback` 只返回 `school_code` 不返回 `school_name` |
 | v0.3.13 | 2026-11-08 | 管理端内容审核落地：`GET/PATCH /admin/moderation/posts|comments` 待审队列与通过/驳回/下架，`GET /admin/moderation/records|actions` 原始记录与处置留痕；作者端可回显本人 `PENDING/REMOVED` 内容与 `review`；错误码补 `80008`；迁移 `0021_moderation_actions`；`02-admin-api.md` 第 7 章转为实现契约 |
 | v0.3.14 | 2026-11-08 | 新增 `38-assistant.md`：站内 AI 助手 `POST /assistant/messages` + `GET /assistant/sessions/{id}/messages`；多轮持久化（最近 10 轮 / 8000 字符预算）、BYOK 强依赖（未配置 409/`100006`，不降级模板）、知识库上下文（2000 字符预算）、2000 字上限（`100007`）、每日次数/token 限额（`60005`）、25 秒硬超时（`100003`）、规则审核（`80003`）；错误码补 `100006–100009`；迁移 `0022_assistant_chat` |
+| v0.3.15 | 2026-11-11 | 新增 `40-platform-ai.md`：平台级 AI 算力（超管配置/测试/用量、调用优先级、全局日预算 `60009`、域名白名单、审计）；迁移 `0026_platform_ai`。新增 `41-changelog.md`：公开 `GET /changelog`。`PUT /users/me/password` 实现并吊销全部会话（`30017/30018`） |

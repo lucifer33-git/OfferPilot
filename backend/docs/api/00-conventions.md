@@ -190,6 +190,8 @@
 | `30014` | 409 | 本校公测名额已满 | 邀请码所属学校达到 `SCHOOL_SEAT_LIMITS` 上限 |
 | `30015` | 409 | 新人免费期内无需签到，免费期结束后再来 | `POST /users/me/quota/check-in` 且仍在 14 天免费窗口内 |
 | `30016` | 409 | 当前账号不限额度，无需签到 | 演示账号 / `entitlement_type=UNLIMITED` 调用签到 |
+| `30017` | 422 | 原密码不正确 | `PUT /users/me/password` 旧密码校验失败 |
+| `30018` | 422 | 新密码不能与原密码相同 | `PUT /users/me/password` 新旧密码一致 |
 
 ### 6.4 岗位域（4xxxx）
 

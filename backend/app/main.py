@@ -26,6 +26,7 @@ from app.routers import (
     ai,
     assistant,
     auth,
+    changelog,
     community,
     dashboard,
     feedback,
@@ -35,6 +36,7 @@ from app.routers import (
     messages,
     meta,
     moderation_admin,
+    platform_ai_admin,
     reports,
     resume_templates,
     resumes,
@@ -140,9 +142,11 @@ app.include_router(community.router, prefix=settings.api_v1_prefix)
 app.include_router(moderation_admin.router, prefix=settings.api_v1_prefix)
 app.include_router(team.router, prefix=settings.api_v1_prefix)
 app.include_router(admin.router, prefix=settings.api_v1_prefix)
+app.include_router(platform_ai_admin.router, prefix=settings.api_v1_prefix)
 app.include_router(feedback.router, prefix=settings.api_v1_prefix)
 app.include_router(feedback.admin_router, prefix=settings.api_v1_prefix)
 app.include_router(meta.router, prefix=settings.api_v1_prefix)
+app.include_router(changelog.router, prefix=settings.api_v1_prefix)
 app.include_router(health.router, prefix=settings.api_v1_prefix)
 # 根路径探针：/healthz（云平台/容器默认探测路径）
 app.include_router(health.router)

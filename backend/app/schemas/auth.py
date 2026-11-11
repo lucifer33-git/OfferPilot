@@ -90,6 +90,13 @@ class RefreshRequest(StrictModel):
     refresh_token: str = Field(min_length=10, max_length=4096)
 
 
+class PasswordChangeRequest(StrictModel):
+    """修改密码：新密码长度与注册规则一致，强度与「不得与旧密码相同」由服务层校验。"""
+
+    old_password: str = Field(min_length=8, max_length=64)
+    new_password: str = Field(min_length=8, max_length=64)
+
+
 class LogoutRequest(StrictModel):
     refresh_token: str = Field(min_length=10, max_length=4096)
     logout_all: bool = False

@@ -1,0 +1,95 @@
+"""修改密码与更新日志接口测试。"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.helpers import PASSWORD
+
+API = "/api/v1"
+
+
+async def _login(client, phone: str, password: str):
+    return await client.post(
+        f"{API}/auth/login", json={"phone": phone, "password": password}
+    )
+
+
+@pytest.mark.asyncio
+async def test_change_password_rejects_wrong_old(client, user_factory):
+    me = await user_factory(phone="13900000301")
+    response = await client.put(
+        f"{API}/users/me/password",
+        json={"old_password": "wrongpass1", "new_password": "newpass123"},
+        headers=me["headers"],
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == 30017
+
+
+@pytest.mark.asyncio
+async def test_change_password_rejects_same_password(client, user_factory):
+    me = await user_factory(phone="13900000302")
+    response = await client.put(
+        f"{API}/users/me/password",
+        json={"old_password": PASSWORD, "new_password": PASSWORD},
+        headers=me["headers"],
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == 30018
+
+
+@pytest.mark.asyncio
+async def test_change_password_rejects_weak_password(client, user_factory):
+    me = await user_factory(phone="13900000303")
+    response = await client.put(
+        f"{API}/users/me/password",
+        json={"old_password": PASSWORD, "new_password": "abcdefghij"},
+        headers=me["headers"],
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == 30004
+
+
+@pytest.mark.asyncio
+async def test_change_password_revokes_all_sessions(client, user_factory):
+    phone = "13900000304"
+    me = await user_factory(phone=phone)
+
+    response = await client.put(
+        f"{API}/users/me/password",
+        json={"old_password": PASSWORD, "new_password": "newpass123"},
+        headers=me["headers"],
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["changed"] is True
+    assert data["revoked_sessions"] >= 1
+
+    # 旧 access 立即失效
+    me_response = await client.get(f"{API}/users/me", headers=me["headers"])
+    assert me_response.status_code == 401
+    assert me_response.json()["code"] == 20002
+
+    # 旧密码不能再登录，新密码可以
+    old_login = await _login(client, phone, PASSWORD)
+    assert old_login.status_code == 401
+    assert old_login.json()["code"] == 20005
+
+    new_login = await _login(client, phone, "newpass123")
+    assert new_login.status_code == 200, new_login.text
+
+
+@pytest.mark.asyncio
+async def test_changelog_is_public_and_sorted(client):
+    response = await client.get(f"{API}/changelog")
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["latest_version"] == "0.2.0"
+    assert data["items"]
+    released = [item["released_at"] for item in data["items"]]
+    assert released == sorted(released, reverse=True)
+    assert data["items"][0]["version"] == data["latest_version"]
+    for entry in data["items"][0]["entries"]:
+        assert entry["type"] in {"feature", "fix", "improvement"}
+        assert entry["text"]

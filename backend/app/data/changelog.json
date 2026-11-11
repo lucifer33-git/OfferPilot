@@ -1,0 +1,20 @@
+{
+  "latest_version": "0.2.0",
+  "items": [
+    {
+      "version": "0.2.0",
+      "title": "暖色日间主题与新功能批量上线",
+      "released_at": "2026-11-10",
+      "entries": [
+        { "type": "feature", "text": "暖色日间主题与夜间星座背景，跟随系统或手动切换" },
+        { "type": "feature", "text": "管理端内容审核后台，支持待审队列与通过、驳回、下架处置" },
+        { "type": "feature", "text": "站内 AI 助手，支持多轮问答与会话恢复" },
+        { "type": "feature", "text": "每日签到领取简历生成额度" },
+        { "type": "feature", "text": "城市自动补全与非法城市校验" },
+        { "type": "feature", "text": "帖子与评论点赞" },
+        { "type": "improvement", "text": "新用户注册后 14 天内生成简历不消耗额度" },
+        { "type": "fix", "text": "作者可在帖子列表与详情中看到自己待审内容的审核状态" }
+      ]
+    }
+  ]
+}

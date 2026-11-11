@@ -315,3 +315,33 @@
   2. Vite 代理 `GET http://localhost:5173/api/v1/meta/cities` → 200，`count=724`，含「上海」。
   3. 真实接口冒烟：`杭州市 → 杭州`；`纽约` / `上海市浦东新区` → `422/10011` 且资料保持原值；恢复演示账号城市为「上海」。
 - **边界**：前端名单仅用于输入提示与预校验，服务端 `validate_city` 仍是最终权威；mock 名单与后端手工同步（改动名单时两处一起更新）。
+
+---
+
+## 2026-11-11 · 平台级 AI 算力 / 更新日志 / 修改密码
+
+- **指令来源**：后端实现平台 AI 算力配置（超管）、公开更新日志、修改密码，不部署、不推远端。
+- **产出内容**：
+  - 迁移 `0026_platform_ai`：`platform_ai_configs`（单行、密文 + 后四位）、`platform_ai_usage`（用户 + UTC 日聚合）、`platform_ai_config_audits`（只记字段名与脱敏学号）。
+  - `app/services/platform_ai.py`：Fernet 加解密、域名白名单、SSRF 探测、全局日预算熔断、Top N 用量；`ai_config.resolve_runtime_config` 加入「用户 key → 平台 key → 100006」优先级，`consume/record_ai_usage` 对无 BYOK 用户改记平台账本。
+  - 超管接口 `GET/PUT /admin/ai/platform`、`POST /admin/ai/platform/test`、`GET /admin/ai/platform/usage`（`require_super_admin`）。
+  - `GET /changelog` 公开只读，数据来自 `app/data/changelog.json`。
+  - `PUT /users/me/password`：Argon2 校验旧密码、强度与注册一致、新旧不同，成功后吊销全部会话；错误码 `30017/30018`。
+  - 配置项 `PLATFORM_AI_ALLOWED_HOSTS` / `PLATFORM_AI_DAILY_CALL_LIMIT` / `PLATFORM_AI_DAILY_TOKEN_LIMIT`；错误码 `60009`。
+- **验证**：`pytest` 全通过（新增 13 例：权限、加密不回显、优先级、DISABLED、预算、用量、探测、改密、更新日志）；`ruff check .` All checks passed。
+- **边界**：未部署、未推送；前端并行开发中，接口路径与字段以 `40-platform-ai.md` / `41-changelog.md` 为准。
+
+---
+
+## 2026-11-11 · 平台级 AI 算力 / 更新日志 / 修改密码
+
+- **指令来源**：后端实现平台 AI 算力配置（超管）、公开更新日志、修改密码，不部署、不推远端。
+- **产出内容**：
+  - 迁移 `0026_platform_ai`：`platform_ai_configs`（单行、密文 + 后四位）、`platform_ai_usage`（用户 + UTC 日聚合）、`platform_ai_config_audits`（只记字段名与脱敏学号）。
+  - `app/services/platform_ai.py`：Fernet 加解密、域名白名单、SSRF 探测、全局日预算熔断、Top N 用量；`ai_config.resolve_runtime_config` 加入「用户 key → 平台 key → 100006」优先级，`consume/record_ai_usage` 对无 BYOK 用户改记平台账本。
+  - 超管接口 `GET/PUT /admin/ai/platform`、`POST /admin/ai/platform/test`、`GET /admin/ai/platform/usage`（`require_super_admin`）。
+  - `GET /changelog` 公开只读，数据来自 `app/data/changelog.json`。
+  - `PUT /users/me/password`：Argon2 校验旧密码、强度与注册一致、新旧不同，成功后吊销全部会话；错误码 `30017/30018`。
+  - 配置项 `PLATFORM_AI_ALLOWED_HOSTS` / `PLATFORM_AI_DAILY_CALL_LIMIT` / `PLATFORM_AI_DAILY_TOKEN_LIMIT`；错误码 `60009`。
+- **验证**：`pytest` 全通过（新增 13 例：权限、加密不回显、优先级、DISABLED、预算、用量、探测、改密、更新日志）；`ruff check .` All checks passed。
+- **边界**：未部署、未推送；前端并行开发中，接口路径与字段以 `40-platform-ai.md` / `41-changelog.md` 为准。

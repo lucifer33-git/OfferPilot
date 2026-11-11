@@ -51,6 +51,8 @@ _REASON_ERROR_CODES = {
     "ai_config_decryption_failed": 100009,
     "ai_config_feature_disabled": 100009,
     "invalid_model_config": 100009,
+    # 平台统一算力当日预算用尽：明确提示，不静默降级
+    "platform_budget_exceeded": 60009,
 }
 
 _ASCII_TERM_RE = re.compile(r"[A-Za-z][A-Za-z0-9+#.]{1,}")

@@ -25,7 +25,12 @@ from app.models.feedback import FEEDBACK_STATUSES, FEEDBACK_TYPES, UserFeedback
 from app.models.job import Job, JobMajor, JobSkill
 from app.models.learning import (
     CATEGORY_COMPUTER,
+    CATEGORY_ENGLISH_GRAMMAR,
     CATEGORY_FINANCE_ACCOUNTING,
+    CATEGORY_MATH_CALCULUS,
+    CATEGORY_MATH_LINEAR_ALGEBRA,
+    CATEGORY_MATH_PROB_STATS,
+    JOB_PROFILE_CATEGORIES,
     LEARNING_CATEGORIES,
     LEARNING_DIFFICULTIES,
     LEARNING_STATUSES,
@@ -43,6 +48,13 @@ from app.models.learning_profile import (
 from app.models.market import JobMarketStat
 from app.models.message import Conversation, ConversationReadState, Message
 from app.models.moderation_action import MODERATION_ACTIONS, ModerationAction
+from app.models.platform_ai import (
+    PLATFORM_AI_SCOPE,
+    PLATFORM_AI_STATUSES,
+    PlatformAIConfig,
+    PlatformAIConfigAudit,
+    PlatformAIUsage,
+)
 from app.models.profile import (
     Education,
     ProjectExperience,
@@ -79,10 +91,15 @@ __all__ = [
     "AssistantMessage",
     "AssistantSession",
     "CATEGORY_COMPUTER",
+    "CATEGORY_ENGLISH_GRAMMAR",
     "CATEGORY_FINANCE_ACCOUNTING",
+    "CATEGORY_MATH_CALCULUS",
+    "CATEGORY_MATH_LINEAR_ALGEBRA",
+    "CATEGORY_MATH_PROB_STATS",
     "DEMAND_DIRECTION_STATUSES",
     "DEMAND_REQUEST_STATUSES",
     "DEMAND_SOURCES",
+    "JOB_PROFILE_CATEGORIES",
     "JOB_PROFILE_STATUSES",
     "KNOWLEDGE_CATEGORIES",
     "KNOWLEDGE_STATUSES",
@@ -92,6 +109,8 @@ __all__ = [
     "MODERATION_ACTIONS",
     "MODERATION_CONTENT_TYPES",
     "MODERATION_DECISIONS",
+    "PLATFORM_AI_SCOPE",
+    "PLATFORM_AI_STATUSES",
     "STUDY_PLAN_STATUSES",
     "STUDY_PRIORITIES",
     "STUDY_TASK_STATUSES",
@@ -123,6 +142,9 @@ __all__ = [
     "Message",
     "ModerationAction",
     "ModerationRecord",
+    "PlatformAIConfig",
+    "PlatformAIConfigAudit",
+    "PlatformAIUsage",
     "ProjectExperience",
     "QuotaCheckIn",
     "RESUME_FILE_TYPES",

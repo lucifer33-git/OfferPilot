@@ -35,7 +35,8 @@
 | `avatar_url` | string \| null | 带签名 URL，24 h 有效 |
 | `real_name` | string \| null | 本人可见明文 |
 | `gender` | string | `MALE` / `FEMALE` / `UNDISCLOSED` |
-| `school` | string \| null | 最高学历院校 |
+| `school` | string \| null | 学校名，**由注册邀请码决定、只读**：取 `users.school_code` 映射的三校中文名；`school_code` 为空时才回退历史 `student_profiles.school`（该列仅作兜底） |
+| `school_code` | string \| null | `SUFE` / `BUPT` / `WHUT`，注册时由邀请码写入，客户端不可修改 |
 | `major` | string \| null | 专业名称 |
 | `degree` | string \| null | `ASSOCIATE` / `BACHELOR` / `MASTER` / `DOCTOR` |
 | `graduation_year` | int \| null | 2000–2035 |
@@ -409,7 +410,6 @@ PATCH /api/v1/users/me
 | `avatar_object_key` | string | 否 | 预签名上传后的对象键 |
 | `real_name` | string | 否 | ≤ 20 |
 | `gender` | string | 否 | 枚举 |
-| `school` | string | 否 | ≤ 64 |
 | `major` | string | 否 | ≤ 64 |
 | `degree` | string | 否 | 枚举 |
 | `graduation_year` | int | 否 | 2000–2035 |
@@ -418,24 +418,45 @@ PATCH /api/v1/users/me
 | `target_job_titles` | string[] | 否 | ≤ 3，每个 ≤ 32 |
 | `email` | string | 否 | 需走邮箱验证流程，直接传值 → 422 |
 
+> **学校为邀请码决定的只读属性**：`school` / `school_code` 不在可写字段内，
+> 客户端传入会命中严格模式，返回 `422/10001`（字段级 `extra_forbidden`），
+> 不会静默忽略。`student_profiles.school` 列保留，仅作历史数据兜底。
+
 - **成功 `200`**：`data.user`（更新后完整 UserProfile）
 - **错误**：`422/10001` 字段非法；`422/10011` 城市不在中国城市名单中；`401/20003`
 
 ### 3.3 修改密码
 
+> 已实现（2026-11-11）。此前无该接口，本节由草案转为实现契约。
+
 ```
 PUT /api/v1/users/me/password
+Authorization: Bearer <access_token>
 ```
 
 - **请求体**
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `old_password` | string | 是 | 当前密码 |
-| `new_password` | string | 是 | 8–64 位，不得与旧密码相同 |
+| `old_password` | string | 是 | 当前密码（Argon2 校验） |
+| `new_password` | string | 是 | 8–64 位，强度规则与注册一致，不得与旧密码相同 |
 
-- **成功 `200`**：`data.revoked_count`（除当前会话外全部撤销）
-- **错误**：`401/20005` 旧密码错误；`422/30004` 新密码不合规
+- **成功 `200`**
+
+```json
+{ "changed": true, "revoked_sessions": 3 }
+```
+
+成功后**吊销该用户全部会话**（含当前会话），旧 access / refresh 立即失效，客户端需用新密码重新登录。
+
+- **错误**
+
+| code | HTTP | 说明 |
+|---|---|---|
+| `30017` | 422 | 原密码不正确 |
+| `30018` | 422 | 新密码不能与原密码相同 |
+| `30004` | 422 | 新密码强度不达标（沿用注册规则） |
+| `20001` | 401 | 未登录 / 令牌已失效 |
 
 ### 3.4 注销账号
 

@@ -48,6 +48,7 @@ _REASON_TEXT: dict[str, str] = {
     "llm_timeout": "模型响应超时，已使用规则模板",
     "llm_error": "模型调用失败，已使用规则模板",
     "usage_limit_exceeded": "AI 调用额度已达上限，已使用规则模板",
+    "platform_budget_exceeded": "平台 AI 今日算力已用尽，已使用规则模板",
 }
 
 
@@ -97,6 +98,17 @@ async def create_pipeline(
 
     if runtime is None:
         return None, "no_user_model_config"
+
+    # 走平台统一算力时，先做全局日预算检查：超限直接降级，不打到上游
+    if runtime.get("source") == "platform":
+        from app.services import platform_ai
+
+        try:
+            await platform_ai.ensure_budget(db)
+        except ApiError as exc:
+            return None, (
+                "platform_budget_exceeded" if exc.code == 60009 else "ai_config_invalid"
+            )
 
     provider = _PROVIDER_TO_AI.get(runtime["provider"], runtime["provider"])
     try:

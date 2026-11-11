@@ -13,6 +13,7 @@ from app.core.errors import success
 from app.db.session import get_db
 from app.dependencies.auth import get_current_user
 from app.models import User
+from app.schemas.auth import PasswordChangeRequest
 from app.schemas.profile import (
     EducationCreate,
     EducationUpdate,
@@ -21,6 +22,7 @@ from app.schemas.profile import (
     ProjectUpdate,
     SkillsUpdate,
 )
+from app.services import auth as auth_service
 from app.services import profile as profile_service
 from app.services.quota import check_in as quota_check_in
 from app.services.quota import get_quota
@@ -43,6 +45,22 @@ async def update_current_user(
     db: AsyncSession = Depends(get_db),
 ):
     return success({"user": await profile_service.update_profile(db, current_user, payload)})
+
+
+@router.put("/password", summary="修改密码（成功后全部会话失效）")
+async def change_current_user_password(
+    payload: PasswordChangeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return success(
+        await auth_service.change_password(
+            db,
+            current_user,
+            old_password=payload.old_password,
+            new_password=payload.new_password,
+        )
+    )
 
 
 # ---------------------------------------------------------------- 教育经历
