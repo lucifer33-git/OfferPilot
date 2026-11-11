@@ -98,12 +98,12 @@ class StudyPlanTask(TimestampMixin, Base):
     category: Mapped[str] = mapped_column(
         String(16), default="concept", nullable=False
     )
-    # 知识点总结（真实内容，至少 150 字）
-    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # 知识点总结（真实内容，至少 150 字）；历史行可能为空，读取时兜底
+    summary: Mapped[str | None] = mapped_column(Text, default="", nullable=True)
     # 3–6 条要点短句
-    key_points: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    key_points: Mapped[list | None] = mapped_column(JSON, default=list, nullable=True)
     # 至少 2 道练习：{question, answer, explanation, difficulty}
-    exercises: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    exercises: Mapped[list | None] = mapped_column(JSON, default=list, nullable=True)
     # 站内学习资源标题；没有则为空
     source_hint: Mapped[str | None] = mapped_column(String(160), nullable=True)
     skill_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
