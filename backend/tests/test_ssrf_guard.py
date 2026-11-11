@@ -79,6 +79,29 @@ async def test_http_allowed_only_for_explicit_host():
     assert target.port == 80
 
 
+@pytest.mark.asyncio
+async def test_private_host_requires_explicit_allowlist():
+    """本机/内网网关只在显式放行后可调用，默认仍拒绝。"""
+    url = "http://127.0.0.1:11434/v1/chat/completions"
+    with pytest.raises(ApiError) as exc:
+        await resolve_public_target(url)
+    assert exc.value.code == 60008
+
+    target = await resolve_public_target(url, allow_private_hosts={"127.0.0.1"})
+    assert target.ip == "127.0.0.1"
+    assert target.scheme == "http"
+
+
+@pytest.mark.asyncio
+async def test_private_allowlist_never_permits_metadata_address():
+    with pytest.raises(ApiError) as exc:
+        await resolve_public_target(
+            "http://169.254.169.254/latest", allow_private_hosts={"169.254.169.254"}
+        )
+    assert exc.value.code == 60008
+
+
+@pytest.mark.asyncio
 async def test_transport_pins_validated_ip():
     target = PinnedTarget(
         url="https://api.example.com/v1/chat/completions",

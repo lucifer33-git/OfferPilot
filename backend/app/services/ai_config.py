@@ -24,7 +24,7 @@ from app.core import crypto
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.core.rate_limit import SlidingWindowLimiter
-from app.core.ssrf import build_pinned_transport, resolve_public_target
+from app.core.ssrf import LOOPBACK_HOSTS, build_pinned_transport, resolve_public_target
 from app.models import UserAIConfig
 from app.schemas.ai import AIConfigTest, AIConfigUpsert
 from app.utils.context import iso_now
@@ -96,6 +96,14 @@ def _allowed_http_hosts() -> set[str]:
     }
 
 
+def _allowed_private_hosts(provider: str) -> set[str]:
+    """本机/内网网关放行：显式环境变量 + ollama 预设的回环地址。"""
+    hosts = set(settings.ai_private_host_set)
+    if provider == "ollama":
+        hosts |= set(LOOPBACK_HOSTS)
+    return hosts
+
+
 async def _probe(provider: str, base_url: str, model_name: str, api_key: str | None) -> None:
     """低 token 连通性测试；失败只返回可读原因。
 
@@ -109,6 +117,7 @@ async def _probe(provider: str, base_url: str, model_name: str, api_key: str | N
     target = await resolve_public_target(
         _chat_completions_url(base_url),
         allow_http_hosts=_allowed_http_hosts(),
+        allow_private_hosts=_allowed_private_hosts(provider),
     )
 
     headers = {"Content-Type": "application/json", "Host": target.host_header}

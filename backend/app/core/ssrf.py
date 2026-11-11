@@ -26,6 +26,10 @@ from app.core.errors import ApiError
 
 BLOCKED_MESSAGE = "该地址不被允许"
 MAX_URL_LENGTH = 2048
+# 仅用于显式放行本机 Ollama 预设；默认不生效
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# 即使主机被显式放行也永不外发的地址：云元数据、未指定、组播
+_HARD_BLOCKED_ADDRESSES = frozenset({"169.254.169.254"})
 
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
@@ -57,21 +61,28 @@ async def _default_resolver(host: str, port: int) -> list[str]:
         raise ApiError(60002, "无法解析该地址") from exc
 
 
-def _is_blocked(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if str(address) == "169.254.169.254":
+def _is_blocked(
+    address: ipaddress.IPv4Address | ipaddress.IPv6Address, *, allow_private: bool = False
+) -> bool:
+    """默认拒绝一切非公网地址；仅在主机被显式放行时允许内网/回环。"""
+    if str(address) in _HARD_BLOCKED_ADDRESSES:
         return True
+    if address.is_multicast or address.is_unspecified:
+        return True
+    if allow_private:
+        return False
     return (
         not address.is_global
         or address.is_private
         or address.is_loopback
         or address.is_link_local
-        or address.is_multicast
         or address.is_reserved
-        or address.is_unspecified
     )
 
 
-def _parse(raw_url: str) -> tuple[str, str, int, str]:
+def _parse(
+    raw_url: str, *, allow_hosts: set[str] | None = None
+) -> tuple[str, str, int, str]:
     candidate = (raw_url or "").strip()
     if not candidate or len(candidate) > MAX_URL_LENGTH or "\\" in candidate:
         raise ApiError(60008, BLOCKED_MESSAGE)
@@ -84,7 +95,8 @@ def _parse(raw_url: str) -> tuple[str, str, int, str]:
     host = (parsed.hostname or "").lower()
     if not host or any(ch.isspace() for ch in host):
         raise ApiError(60008, BLOCKED_MESSAGE)
-    if host == "localhost" or host.endswith(".localhost"):
+    allowed = {item.lower() for item in (allow_hosts or set())}
+    if (host == "localhost" or host.endswith(".localhost")) and host not in allowed:
         raise ApiError(60008, BLOCKED_MESSAGE)
     try:
         port = parsed.port
@@ -102,12 +114,18 @@ async def resolve_public_target(
     raw_url: str,
     *,
     allow_http_hosts: set[str] | None = None,
+    allow_private_hosts: set[str] | None = None,
     resolver: Resolver | None = None,
 ) -> PinnedTarget:
-    """校验 URL 并返回固定连接目标；任何可疑情况统一抛 60008。"""
-    scheme, host, port, url = _parse(raw_url)
+    """校验 URL 并返回固定连接目标；任何可疑情况统一抛 60008。
+
+    `allow_private_hosts` 只对显式列出的主机放行内网/回环（本机 Ollama、
+    局域网网关）；未列出的主机仍按公网规则严格校验。云元数据地址永远拒绝。
+    """
+    private_hosts = {item.lower() for item in (allow_private_hosts or set())}
+    scheme, host, port, url = _parse(raw_url, allow_hosts=private_hosts)
     allowed_http = {item.lower() for item in (allow_http_hosts or set())}
-    if scheme == "http" and host not in allowed_http:
+    if scheme == "http" and host not in allowed_http and host not in private_hosts:
         raise ApiError(60008, BLOCKED_MESSAGE)
 
     try:
@@ -117,19 +135,20 @@ async def resolve_public_target(
     if literal is not None:
         addresses = [literal]
     else:
-        if "." not in host:
+        if "." not in host and host not in private_hosts:
             raise ApiError(60008, BLOCKED_MESSAGE)
         addresses = await (resolver or _default_resolver)(host, port)
         if not addresses:
             raise ApiError(60002, "无法解析该地址")
 
+    allow_private = host in private_hosts
     parsed_addresses = []
     for value in addresses:
         try:
             address = ipaddress.ip_address(value)
         except ValueError as exc:
             raise ApiError(60008, BLOCKED_MESSAGE) from exc
-        if _is_blocked(address):
+        if _is_blocked(address, allow_private=allow_private):
             raise ApiError(60008, BLOCKED_MESSAGE)
         parsed_addresses.append(address)
 

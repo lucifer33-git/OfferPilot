@@ -197,6 +197,10 @@ class Settings(BaseSettings):
     ai_config_write_limit_per_hour: int = 20
     # 仅 https；如需允许 http，把域名加入此逗号分隔白名单（仍会拦截私网/回环 IP）
     ai_http_allowed_hosts: str = ""
+    # 显式放行本机/内网 LLM 网关（本机 Ollama、局域网地址）。逗号分隔主机名/IP，
+    # 可含协议（如 `http://127.0.0.1:11434`）。留空则本机 Ollama 预设不可调用。
+    # 一旦配置，仅该列表内的主机可走内网/回环；云元数据地址永远拒绝。
+    ai_private_hosts: str = ""
     # 每用户每日 AI 调用 / token 上限（0 表示不限制）
     ai_daily_call_limit: int = 100
     ai_daily_token_limit: int = 100000
@@ -256,6 +260,28 @@ class Settings(BaseSettings):
             for item in self.platform_ai_allowed_hosts.split(",")
             if item.strip()
         )
+
+    @property
+    def ai_private_host_set(self) -> frozenset[str]:
+        """显式放行的本机/内网 LLM 网关：去协议与端口，只留主机名/IP。"""
+        return frozenset(
+            item
+            for raw in self.ai_private_hosts.split(",")
+            if raw.strip()
+            for item in [self._strip_host(raw)]
+            if item
+        )
+
+    @staticmethod
+    def _strip_host(raw: str) -> str:
+        candidate = raw.strip().casefold()
+        if "://" in candidate:
+            candidate = candidate.split("://", 1)[1]
+        candidate = candidate.split("/", 1)[0]
+        # 仅当冒号后是端口（如 :11434）时剥离；IPv6 字面量保留
+        if candidate.count(":") == 1:
+            candidate = candidate.rsplit(":", 1)[0]
+        return candidate
 
     @property
     def enabled_beta_invite_codes(self) -> frozenset[str]:

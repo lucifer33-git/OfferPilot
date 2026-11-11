@@ -20,7 +20,12 @@ from pydantic import SecretStr
 
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.core.ssrf import PinnedTarget, build_pinned_sync_transport, resolve_public_target
+from app.core.ssrf import (
+    LOOPBACK_HOSTS,
+    PinnedTarget,
+    build_pinned_sync_transport,
+    resolve_public_target,
+)
 
 from .base import ProviderError, classify_status
 
@@ -34,9 +39,21 @@ def _allowed_http_hosts() -> set[str]:
     return hosts | {item.lower() for item in settings.platform_ai_allowed_host_set}
 
 
-def _resolve_target_sync(url: str) -> PinnedTarget:
+def _allowed_private_hosts(provider_name: str) -> set[str]:
+    """本机/内网放行：显式环境变量 + ollama 预设的回环地址，公网仍严格校验。"""
+    hosts = set(settings.ai_private_host_set)
+    if provider_name == "ollama":
+        hosts |= set(LOOPBACK_HOSTS)
+    return hosts
+
+
+def _resolve_target_sync(url: str, provider_name: str) -> PinnedTarget:
     """同步解析并校验外发地址；`_post` 运行在线程里，这里用独立事件循环。"""
-    coro = resolve_public_target(url, allow_http_hosts=_allowed_http_hosts())
+    coro = resolve_public_target(
+        url,
+        allow_http_hosts=_allowed_http_hosts(),
+        allow_private_hosts=_allowed_private_hosts(provider_name),
+    )
     try:
         asyncio.get_running_loop()
     except RuntimeError:
@@ -110,7 +127,7 @@ class OpenAICompatibleChatModel(BaseChatModel):
         url = self.base_url.rstrip("/") + "/chat/completions"
         # 与 probe 一致：解析并校验目标地址，连接固定到校验后的 IP，禁用环境代理
         try:
-            target = _resolve_target_sync(url)
+            target = _resolve_target_sync(url, self.provider_name)
             transport = build_pinned_sync_transport(target)
         except ApiError as exc:
             # SSRF 校验失败按不可达处理，交给编排层降级，不向前端透出内网细节

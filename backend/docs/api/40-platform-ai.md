@@ -145,11 +145,12 @@ Authorization: Bearer <access_token>
 保存时（`PUT`）做最小校验：
 
 - 仅允许 `http` / `https`；禁止带用户名/密码、非法端口；
-- 主机必须在白名单内：**当前服务商预设域名** ∪ `PLATFORM_AI_ALLOWED_HOSTS`（逗号分隔）；
-- 平台 key 默认只允许 `https`；`http` 必须先把主机显式写入 `PLATFORM_AI_ALLOWED_HOSTS`；
+- 主机必须在白名单内：**当前服务商预设域名** ∪ `PLATFORM_AI_ALLOWED_HOSTS` ∪ 内网放行名单；
+  内网放行名单 = `AI_PRIVATE_HOSTS` + `ollama` 预设的回环地址（`127.0.0.1`/`localhost`/`::1`）；
+- 平台 key 默认只允许 `https`；`http` 必须先把主机显式写入 `PLATFORM_AI_ALLOWED_HOSTS` 或内网放行名单；
 - 未命中统一返回 `422/60008`。
 
-真实探测/调用时复用与 BYOK 相同的 SSRF 防护：解析全部 A/AAAA、拒绝回环/私网/链路本地/保留/元数据地址、连接固定到已校验 IP、关闭重定向与环境代理。因此「保存成功」不等于「一定可连通」，需通过 4.3 验证。
+真实探测/调用时复用与 BYOK 相同的 SSRF 防护：解析全部 A/AAAA、默认拒绝回环/私网/链路本地/保留地址、连接固定到已校验 IP、关闭重定向与环境代理。仅当主机在 `AI_PRIVATE_HOSTS`（或 `ollama` 预设回环）中时才放行内网；`169.254.169.254` 等云元数据地址**永远拒绝**。「保存成功」不等于「一定可连通」，需通过 4.3 验证。
 
 ## 7. 错误码
 
@@ -167,6 +168,9 @@ Authorization: Bearer <access_token>
 ```dotenv
 # 自定义网关域名白名单（逗号分隔）；服务商预设域名默认放行
 PLATFORM_AI_ALLOWED_HOSTS=
+# 显式放行本机/内网 LLM 网关（逗号分隔主机名/IP，可带协议与端口）
+# 留空时仅 ollama 预设的回环地址可用；云元数据地址永远拒绝
+AI_PRIVATE_HOSTS=
 # 全局每日预算：生产环境必须设置为非 0（0 = 不限，仅本地联调）
 # 代码默认 3000 次 / 10,000,000 token，漏配时仍有兜底
 PLATFORM_AI_DAILY_CALL_LIMIT=3000
@@ -179,5 +183,6 @@ PLATFORM_AI_DAILY_TOKEN_LIMIT=10000000
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| v0.3.17 | 2026-11-11 | 二次审计修复：预占改为独立短事务立即提交（不跨 LLM 调用持 SQLite 写锁）、补 `usage_limit_exceeded → 60005` 映射、`AI_PRIVATE_HOSTS` 显式放行本机/内网网关（ollama 预设自动放行回环） |
 | v0.3.16 | 2026-11-11 | 安全审计修复：预算统一原子预占、跨请求累计到 `platform_ai_usage`、默认预算非 0、换商必须补 key、短 key 不回显、按 `Asia/Shanghai` 切日；注明用量为平台级全局视图 |
 | v0.3.15 | 2026-11-11 | 首次成文：平台 AI 配置读写/测试/用量、调用优先级、全局预算熔断、主机白名单与审计；迁移 `0026_platform_ai`；错误码补 `60009` |
