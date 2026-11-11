@@ -430,15 +430,21 @@ async def _claim_rotation(
     successor_jti: str,
     now: datetime,
 ) -> bool:
-    """原子占位：只有仍未被轮换的会话才能写入后继，返回是否抢占成功。
+    """原子占位：只有仍未被轮换、也未被撤销的会话才能写入后继，返回是否抢占成功。
 
-    `UPDATE ... WHERE rotated_at IS NULL` 在 SQLite / MySQL 都是单条原子写：
-    并发刷新时只有一个请求能拿到 rowcount=1，其余请求据此走宽限期复用分支，
-    不会产生两条并行的刷新令牌链。`replaced_by` 的唯一索引是最终兜底。
+    `UPDATE ... WHERE rotated_at IS NULL AND revoked_at IS NULL` 在 SQLite / MySQL
+    都是单条原子写：并发刷新时只有一个请求能拿到 rowcount=1，其余请求据此走
+    宽限期复用分支，不会产生两条并行的刷新令牌链。改密并发撤销会话时，
+    rowcount=0 会让刷新请求回退重查并拒绝，而不是复活出 `revoked_at=None` 的后继。
+    `replaced_by` 的唯一索引是最终兜底。
     """
     result = await db.execute(
         update(UserSession)
-        .where(UserSession.id == session_id, UserSession.rotated_at.is_(None))
+        .where(
+            UserSession.id == session_id,
+            UserSession.rotated_at.is_(None),
+            UserSession.revoked_at.is_(None),
+        )
         .values(rotated_at=now, replaced_by=successor_jti)
     )
     return bool(result.rowcount)
@@ -456,6 +462,9 @@ async def _refresh_rotated(
     误伤场景（必须避免）：前端请求已成功轮换，但响应超时/丢失，客户端用旧令牌重试。
     此时后继令牌还没被任何人用过，重放旧令牌不应导致全端下线。
     """
+    # 改密等操作可能已把会话整链撤销：此时没有可用于复用的后继，直接拒绝
+    if session.rotated_at is None or session.revoked_at is not None:
+        raise ApiError(20004)
     within_grace = (now - session.rotated_at).total_seconds() <= settings.refresh_grace_seconds
     successor = None
     if session.replaced_by:
@@ -512,14 +521,24 @@ async def refresh(db: AsyncSession, token: str) -> TokenPair:
     if not await _claim_rotation(
         db, session_id=session.id, successor_jti=successor.jti, now=now
     ):
-        # 竞争失败：另一请求已完成轮换。丢弃本地后继，按宽限期复用胜者的令牌。
+        # 竞争失败：另一请求已完成轮换，或改密并发撤销了会话。丢弃本地后继后重查。
         await db.rollback()
         rotated = await db.scalar(select(UserSession).where(UserSession.jti == jti))
-        if rotated is None:
+        if (
+            rotated is None
+            or rotated.revoked_at is not None
+            or rotated.rotated_at is None
+        ):
             raise ApiError(20004)
         return await _refresh_rotated(db, rotated, user_id=user_id, now=now)
 
     await db.commit()
+    # 提交后再复核一次：若改密事务在窗口内撤销了该会话，不能把令牌发出去
+    revoked_at = await db.scalar(
+        select(UserSession.revoked_at).where(UserSession.jti == successor.jti)
+    )
+    if revoked_at is not None:
+        raise ApiError(20004)
     return _tokens_for_session(successor, user_id)
 
 
@@ -613,14 +632,22 @@ async def change_password(
     *,
     old_password: str,
     new_password: str,
+    client_ip: str | None = None,
 ) -> dict:
     """修改密码：校验旧密码 → 强度 → 新旧不同，成功后吊销该用户全部会话。
 
-    错误码：30017 原密码不正确；30018 新旧密码相同；30004 强度不达标。
-    会话吊销后旧的 access / refresh 立即失效，用户需要用新密码重新登录。
+    错误码：30017 原密码不正确；30018 新旧密码相同；30004 强度不达标；
+    连续失败过多时复用登录锁定（429 / 20010），避免旧密码被在线爆破。
     """
+    failure_key = f"pwchange:{user.id}|ip:{client_ip or 'unknown'}"
+    locked_for = login_failures.locked_for(failure_key)
+    if locked_for is not None:
+        raise ApiError(20010, headers={"Retry-After": str(locked_for)})
+
     if not verify_password(old_password, user.password_hash):
+        _record_login_failure(failure_key)
         raise ApiError(30017)
+    login_failures.reset(failure_key)
     if new_password == old_password:
         raise ApiError(30018)
     validate_password_policy(new_password, user.student_id or user.phone or "")

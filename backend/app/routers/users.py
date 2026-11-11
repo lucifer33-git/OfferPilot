@@ -6,9 +6,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errors import success
 from app.db.session import get_db
 from app.dependencies.auth import get_current_user
@@ -26,6 +27,7 @@ from app.services import auth as auth_service
 from app.services import profile as profile_service
 from app.services.quota import check_in as quota_check_in
 from app.services.quota import get_quota
+from app.utils.net import resolve_client_ip
 
 router = APIRouter(prefix="/users/me", tags=["用户"])
 
@@ -50,15 +52,23 @@ async def update_current_user(
 @router.put("/password", summary="修改密码（成功后全部会话失效）")
 async def change_current_user_password(
     payload: PasswordChangeRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    client = request.client
+    client_ip = resolve_client_ip(
+        client.host if client else None,
+        request.headers.get("X-Forwarded-For"),
+        settings.trusted_proxy_set,
+    )
     return success(
         await auth_service.change_password(
             db,
             current_user,
             old_password=payload.old_password,
             new_password=payload.new_password,
+            client_ip=client_ip,
         )
     )
 

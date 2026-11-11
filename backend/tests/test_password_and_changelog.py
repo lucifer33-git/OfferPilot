@@ -81,11 +81,40 @@ async def test_change_password_revokes_all_sessions(client, user_factory):
 
 
 @pytest.mark.asyncio
+async def test_change_password_is_throttled_after_repeated_failures(
+    client, user_factory, monkeypatch
+):
+    """旧密码连续输错达到阈值后锁定，避免在线爆破。"""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "login_max_failures", 2)
+    monkeypatch.setattr(settings, "login_lock_seconds", 900)
+    me = await user_factory(phone="13900000305")
+
+    for _ in range(2):
+        response = await client.put(
+            f"{API}/users/me/password",
+            json={"old_password": "wrongpass1", "new_password": "newpass123"},
+            headers=me["headers"],
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == 30017
+
+    locked = await client.put(
+        f"{API}/users/me/password",
+        json={"old_password": "wrongpass1", "new_password": "newpass123"},
+        headers=me["headers"],
+    )
+    assert locked.status_code == 429
+    assert locked.json()["code"] == 20010
+
+
+@pytest.mark.asyncio
 async def test_changelog_is_public_and_sorted(client):
     response = await client.get(f"{API}/changelog")
     assert response.status_code == 200, response.text
     data = response.json()["data"]
-    assert data["latest_version"] == "0.2.0"
+    assert data["latest_version"] == "0.3.0"
     assert data["items"]
     released = [item["released_at"] for item in data["items"]]
     assert released == sorted(released, reverse=True)
