@@ -8,6 +8,7 @@ import {
   BookOpen,
   Briefcase,
   ClipboardList,
+  Cpu,
   FileText,
   GraduationCap,
   HeartHandshake,
@@ -79,6 +80,13 @@ export const NAV_GROUPS = [
         routeName: 'admin-users',
         label: '管理员管理',
         icon: ShieldCheck,
+        requiresRole: ROLE.SUPER_ADMIN,
+      },
+      {
+        // 平台算力控制台：仅超级管理员
+        routeName: 'admin-platform-ai',
+        label: '平台算力',
+        icon: Cpu,
         requiresRole: ROLE.SUPER_ADMIN,
       },
     ],

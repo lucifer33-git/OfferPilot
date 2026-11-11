@@ -47,10 +47,9 @@ export async function sendAssistantMessage({ sessionId, message }) {
 
 /** 读取会话历史（按时间升序），用于刷新后恢复上一次会话 */
 export async function fetchAssistantMessages(sessionId, { limit = 20 } = {}) {
-  const data = await request(
-    `/assistant/sessions/${encodeURIComponent(sessionId)}/messages`,
-    { params: { limit } },
-  )
+  const data = await request(`/assistant/sessions/${encodeURIComponent(sessionId)}/messages`, {
+    params: { limit },
+  })
 
   return {
     session: {
@@ -94,6 +93,13 @@ export function describeAssistantError(error) {
   if (code === 60005) {
     return { text: '今日 AI 调用次数已用完，请明天再来。', retryable: false, resetSession: false }
   }
+  if (code === 60009) {
+    return {
+      text: '平台今日算力已用完，请明天再试。',
+      retryable: false,
+      resetSession: false,
+    }
+  }
   if (code === 80003) {
     const raw = error?.message || ''
     // 后端可能只回审核原因（reason_text），也可能已经带完整文案
@@ -134,7 +140,11 @@ export function describeAssistantError(error) {
     }
   }
   if (code === 20001) {
-    return { text: '登录状态已失效，请重新登录后使用 AI 助手。', retryable: false, resetSession: false }
+    return {
+      text: '登录状态已失效，请重新登录后使用 AI 助手。',
+      retryable: false,
+      resetSession: false,
+    }
   }
 
   return {

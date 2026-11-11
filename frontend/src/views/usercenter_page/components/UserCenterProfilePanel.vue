@@ -1,92 +1,104 @@
 <template>
-  <!-- 资料 -->
-  <section v-if="tab === '资料'" class="surface-card panel">
-    <SectionHeader
-      title="个人资料"
-      description="资料读写走 GET/PATCH /api/v1/users/me；保存失败会保留当前输入。"
-    />
+  <!-- 资料：资料表单与账号安全同属个人中心「资料」层级 -->
+  <template v-if="tab === '资料'">
+    <section class="surface-card panel">
+      <SectionHeader
+        title="个人资料"
+        description="资料读写走 GET/PATCH /api/v1/users/me；保存失败会保留当前输入。"
+      />
 
-    <el-form label-position="top" @submit.prevent>
-      <div class="panel__form-row">
-        <el-form-item label="昵称">
-          <el-input v-model="form.nickname" placeholder="2–20 个字符" :maxlength="20" />
-        </el-form-item>
-        <el-form-item label="真实姓名">
-          <el-input v-model="form.realName" placeholder="选填，用于简历抬头" :maxlength="20" />
-        </el-form-item>
-      </div>
+      <el-form label-position="top" @submit.prevent>
+        <div class="panel__form-row">
+          <el-form-item label="昵称">
+            <el-input v-model="form.nickname" placeholder="2–20 个字符" :maxlength="20" />
+          </el-form-item>
+          <el-form-item label="真实姓名">
+            <el-input v-model="form.realName" placeholder="选填，用于简历抬头" :maxlength="20" />
+          </el-form-item>
+        </div>
 
-      <div class="panel__form-row">
-        <el-form-item label="学校">
-          <el-input v-model="form.school" placeholder="如：上海财经大学" :maxlength="64" />
-        </el-form-item>
-        <el-form-item label="专业">
-          <el-input v-model="form.major" placeholder="如：经济统计学" :maxlength="64" />
-        </el-form-item>
-      </div>
+        <div class="panel__form-row">
+          <el-form-item label="学校">
+            <!-- 学校由注册邀请码决定，只读展示；不用禁用输入框，避免被误解为「以后能开」 -->
+            <div class="panel__readonly">
+              <span class="panel__readonly-value">{{ profile.school || '未识别' }}</span>
+              <span class="panel__readonly-hint">由注册邀请码决定，不可修改</span>
+            </div>
+          </el-form-item>
+          <el-form-item label="专业">
+            <el-input v-model="form.major" placeholder="如：经济统计学" :maxlength="64" />
+          </el-form-item>
+        </div>
 
-      <div class="panel__form-row">
-        <el-form-item label="学历">
-          <el-select v-model="form.degree" placeholder="请选择">
-            <el-option
-              v-for="item in DEGREE_OPTIONS"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
+        <div class="panel__form-row">
+          <el-form-item label="学历">
+            <el-select v-model="form.degree" placeholder="请选择">
+              <el-option
+                v-for="item in DEGREE_OPTIONS"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="毕业年份">
+            <el-input
+              v-model="form.graduationYear"
+              placeholder="如：2027"
+              inputmode="numeric"
+              :maxlength="4"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="毕业年份">
-          <el-input
-            v-model="form.graduationYear"
-            placeholder="如：2027"
-            inputmode="numeric"
-            :maxlength="4"
-          />
-        </el-form-item>
+          </el-form-item>
+        </div>
+
+        <div class="panel__form-row">
+          <el-form-item label="城市" :error="cityError">
+            <el-autocomplete
+              v-model="form.city"
+              class="panel__city"
+              :fetch-suggestions="queryCities"
+              placeholder="如：上海（输入后从下拉选择）"
+              :maxlength="32"
+              clearable
+              @input="cityError = ''"
+              @blur="checkCity"
+            >
+              <template #default="{ item }">
+                <span>{{ item.value }}</span>
+              </template>
+            </el-autocomplete>
+          </el-form-item>
+          <el-form-item label="目标岗位">
+            <el-input
+              v-model="form.targetJobTitles"
+              placeholder="最多 3 个，用顿号或逗号分隔"
+              :maxlength="120"
+            />
+          </el-form-item>
+        </div>
+      </el-form>
+
+      <p v-if="errorMessage" class="panel__error" role="alert">{{ errorMessage }}</p>
+
+      <div class="panel__actions">
+        <span class="panel__hint">
+          <template v-if="profile.studentId">学号 {{ profile.studentId }} · </template>
+          保存成功后会同步到简历生成的画像数据
+        </span>
+        <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
       </div>
+    </section>
 
-      <div class="panel__form-row">
-        <el-form-item label="城市" :error="cityError">
-          <el-autocomplete
-            v-model="form.city"
-            class="panel__city"
-            :fetch-suggestions="queryCities"
-            placeholder="如：上海（输入后从下拉选择）"
-            :maxlength="32"
-            clearable
-            @input="cityError = ''"
-            @blur="checkCity"
-          >
-            <template #default="{ item }">
-              <span>{{ item.value }}</span>
-            </template>
-          </el-autocomplete>
-        </el-form-item>
-        <el-form-item label="目标岗位">
-          <el-input
-            v-model="form.targetJobTitles"
-            placeholder="最多 3 个，用顿号或逗号分隔"
-            :maxlength="120"
-          />
-        </el-form-item>
-      </div>
-    </el-form>
-
-    <p v-if="errorMessage" class="panel__error" role="alert">{{ errorMessage }}</p>
-
-    <div class="panel__actions">
-      <span class="panel__hint">
-        <template v-if="profile.studentId">学号 {{ profile.studentId }} · </template>
-        保存成功后会同步到简历生成的画像数据
-      </span>
-      <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
-    </div>
-  </section>
+    <!-- 账号安全：修改密码，与资料表单同一层级 -->
+    <AccountSecurityPanel />
+  </template>
 
   <!-- 通知 -->
   <section v-else class="surface-card panel">
-    <SectionHeader title="通知" :description="`共 ${center.notifications.length} 条，含未读标记。`" />
+    <SectionHeader
+      title="通知"
+      :description="`共 ${center.notifications.length} 条，含未读标记。`"
+    />
     <EmptyState
       v-if="!center.notifications.length"
       class="panel__empty"
@@ -130,6 +142,7 @@ import { Bell } from 'lucide-vue-next'
 import { buildProfilePatch, parseJobTitles, updateMyProfile } from '@/api/profile'
 import { getCities } from '@/api/meta'
 import { filterCities, resolveCityName } from '@/utils/city'
+import AccountSecurityPanel from './AccountSecurityPanel.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import SectionHeader from '@/components/common/SectionHeader.vue'
 import { useAuthGuard } from '@/composables/useAuthGuard'
@@ -157,7 +170,6 @@ const { requireAuth } = useAuthGuard()
 const form = reactive({
   nickname: '',
   realName: '',
-  school: '',
   major: '',
   degree: '',
   graduationYear: '',
@@ -227,7 +239,6 @@ watch(
     if (!profile) return
     form.nickname = profile.nickname ?? profile.name ?? ''
     form.realName = profile.realName ?? ''
-    form.school = profile.school ?? ''
     form.major = profile.major ?? ''
     form.degree = profile.degree ?? ''
     form.graduationYear = profile.graduationYear ? String(profile.graduationYear) : ''
@@ -322,6 +333,27 @@ function handleSave() {
 /* 城市自动补全：占满表单项，候选宽度与输入框一致 */
 .panel__city {
   width: 100%;
+}
+
+/* 只读学校：展示值与说明小字，视觉上不具备输入框暗示 */
+.panel__readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 32px;
+  justify-content: center;
+}
+
+.panel__readonly-value {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-label);
+}
+
+.panel__readonly-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-label-tertiary);
 }
 
 .panel__actions {

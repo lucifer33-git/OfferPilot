@@ -126,6 +126,13 @@ export const routes = [
         meta: { title: '管理员管理', requiresAuth: true, requiresRole: 'SUPER_ADMIN' },
       },
       {
+        // 平台算力控制台：仅超级管理员，SCHOOL_ADMIN 直达由路由守卫回首页
+        path: 'admin/platform-ai',
+        name: 'admin-platform-ai',
+        component: () => import('@/views/admin_page/PlatformAiView.vue'),
+        meta: { title: '平台算力', requiresAuth: true, requiresRole: 'SUPER_ADMIN' },
+      },
+      {
         // 用户反馈：游客可提交（仅回执），登录用户额外可查看自己的历史
         path: 'feedback',
         name: 'feedback',

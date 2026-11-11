@@ -40,8 +40,10 @@ describe('助手错误码文案', () => {
     expect(describeAssistantError({ code: 100002 }).retryable).toBe(true)
   })
 
-  it('次数用完、审核拦截与会话失效分开处理', () => {
+  it('次数用完、平台预算耗尽、审核拦截与会话失效分开处理', () => {
     expect(describeAssistantError({ code: 60005 }).text).toContain('明天')
+    expect(describeAssistantError({ code: 60009 }).text).toContain('平台今日算力已用完')
+    expect(describeAssistantError({ code: 60009 }).retryable).toBe(false)
     expect(describeAssistantError({ code: 80003, message: '涉及违规关键词' }).text).toContain(
       '涉及违规关键词',
     )
@@ -81,16 +83,21 @@ describe('助手会话 mock', () => {
       session_id: first.data.session_id,
       message: '第二条',
     })
-    const history = route(`/api/v1/assistant/sessions/${first.data.session_id}/messages`, 'GET', null, '?limit=2')
+    const history = route(
+      `/api/v1/assistant/sessions/${first.data.session_id}/messages`,
+      'GET',
+      null,
+      '?limit=2',
+    )
     expect(history.data.messages).toHaveLength(2)
     expect(history.data.messages[1].content).toContain('第二条')
   })
 
   it('空消息与超长消息分别返回 10001 / 100007', () => {
     expect(route('/api/v1/assistant/messages', 'POST', { message: '   ' }).code).toBe(10001)
-    expect(
-      route('/api/v1/assistant/messages', 'POST', { message: 'x'.repeat(2001) }).code,
-    ).toBe(100007)
+    expect(route('/api/v1/assistant/messages', 'POST', { message: 'x'.repeat(2001) }).code).toBe(
+      100007,
+    )
   })
 
   it('会话不存在返回 100008', () => {

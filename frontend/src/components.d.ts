@@ -13,6 +13,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     AppSidebar: typeof import('./components/shell/AppSidebar.vue')['default']
     AppToolbar: typeof import('./components/shell/AppToolbar.vue')['default']
+    ChangelogDialog: typeof import('./components/common/ChangelogDialog.vue')['default']
     DemoAccountEntry: typeof import('./components/dev/DemoAccountEntry.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElAutocomplete: typeof import('element-plus/es')['ElAutocomplete']

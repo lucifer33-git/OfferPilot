@@ -1,6 +1,8 @@
 <template>
   <el-config-provider :locale="zhCn">
     <router-view />
+    <!-- 更新日志：公开接口，访客同样可见；无新版本或接口失败时静默不弹 -->
+    <ChangelogDialog />
   </el-config-provider>
 </template>
 
@@ -11,4 +13,6 @@
  * 这里统一成简体中文，保证全站文案一致。
  */
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
+
+import ChangelogDialog from '@/components/common/ChangelogDialog.vue'
 </script>
