@@ -99,12 +99,13 @@ async def create_pipeline(
     if runtime is None:
         return None, "no_user_model_config"
 
-    # 走平台统一算力时，先原子预占一次调用：全局日预算与单用户日上限都在请求前拦住
+    # 走平台统一算力时，先原子预占一次调用：独立短事务立即提交，
+    # 不会在后续大模型调用期间占住 SQLite 写锁；生成失败也照常计数
     if runtime.get("source") == "platform":
         from app.services import platform_ai
 
         try:
-            await platform_ai.reserve_call(db, user_id)
+            await platform_ai.reserve_call(user_id)
         except ApiError as exc:
             if exc.code == 60009:
                 return None, "platform_budget_exceeded"

@@ -186,8 +186,8 @@ async def test_platform_usage_accounting_and_summary(
         )
         await session.commit()
 
+    await platform_ai.reserve_call(user["id"])
     async with session_factory() as session:
-        await platform_ai.reserve_call(session, user["id"])
         await ai_config_service.consume_ai_usage(session, user["id"], 30)
         await session.commit()
 
@@ -217,9 +217,7 @@ async def test_daily_budget_fails_fast_before_upstream(
         await session.commit()
     monkeypatch.setattr(settings, "platform_ai_daily_call_limit", 1)
 
-    async with session_factory() as session:
-        await platform_ai.reserve_call(session, user["id"])
-        await session.commit()
+    await platform_ai.reserve_call(user["id"])
 
     response = await client.post(
         f"{API}/assistant/messages", json={"message": "你好"}, headers=user["headers"]
@@ -277,14 +275,47 @@ async def test_user_daily_call_limit_rejects_second_reserve(
     user = await user_factory(phone="13900000284")
     monkeypatch.setattr(settings, "ai_daily_call_limit", 1)
 
-    async with session_factory() as session:
-        await platform_ai.reserve_call(session, user["id"])
-        await session.commit()
+    await platform_ai.reserve_call(user["id"])
 
     with pytest.raises(ApiError) as excinfo:
-        async with session_factory() as session:
-            await platform_ai.reserve_call(session, user["id"])
+        await platform_ai.reserve_call(user["id"])
     assert excinfo.value.code == 60005
+
+
+@pytest.mark.asyncio
+async def test_reserve_call_commits_in_its_own_transaction(
+    client, user_factory, session_factory
+):
+    """预占走独立短事务并立即提交：调用方回滚也不会丢掉这次计数。"""
+    user = await user_factory(phone="13900000285")
+
+    await platform_ai.reserve_call(user["id"])
+
+    async with session_factory() as session:
+        row = await session.scalar(
+            select(PlatformAIUsage).where(PlatformAIUsage.user_id == user["id"])
+        )
+        assert row is not None
+        assert row.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_assistant_usage_limit_maps_to_60005(
+    client, user_factory, session_factory, monkeypatch
+):
+    """个人日额度用尽应返回 60005，而不是被误报成「AI 配置不可用」。"""
+    admin = await user_factory(phone="13900000286")
+    await _set_role(session_factory, admin["id"])
+    await _save_platform(client, admin["headers"])
+    user = await user_factory(phone="13900000287")
+    monkeypatch.setattr(settings, "ai_daily_call_limit", 1)
+    await platform_ai.reserve_call(user["id"])
+
+    response = await client.post(
+        f"{API}/assistant/messages", json={"message": "你好"}, headers=user["headers"]
+    )
+    assert response.status_code == 429
+    assert response.json()["code"] == 60005
 
 
 @pytest.mark.asyncio

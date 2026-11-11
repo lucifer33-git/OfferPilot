@@ -53,6 +53,8 @@ _REASON_ERROR_CODES = {
     "invalid_model_config": 100009,
     # 平台统一算力当日预算用尽：明确提示，不静默降级
     "platform_budget_exceeded": 60009,
+    # 个人日调用/token 额度用尽：沿用 60005，不要落成「配置不可用」
+    "usage_limit_exceeded": 60005,
 }
 
 _ASCII_TERM_RE = re.compile(r"[A-Za-z][A-Za-z0-9+#.]{1,}")

@@ -27,10 +27,12 @@ from app.core import crypto
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.core.ssrf import (
+    LOOPBACK_HOSTS,
     PinnedTarget,
     build_pinned_transport,
     resolve_public_target,
 )
+from app.db.session import session_scope
 from app.models import (
     PLATFORM_AI_SCOPE,
     PlatformAIConfig,
@@ -109,6 +111,14 @@ def _chat_completions_url(base_url: str) -> str:
     return f"{base}/chat/completions"
 
 
+def _private_hosts(provider: str | None) -> set[str]:
+    """本机/内网放行名单：显式环境变量 + ollama 预设的回环地址。"""
+    hosts = set(settings.ai_private_host_set)
+    if provider == "ollama":
+        hosts |= set(LOOPBACK_HOSTS)
+    return hosts
+
+
 def _validate_base_url(base_url: str, provider: str) -> None:
     """保存期的主机白名单校验（完整 SSRF 校验在真实探测/调用时执行）。"""
     try:
@@ -128,11 +138,12 @@ def _validate_base_url(base_url: str, provider: str) -> None:
     if invalid:
         raise ApiError(60008)
     extra_hosts = settings.platform_ai_allowed_host_set
-    allowed = set(extra_hosts) | {_preset_host(provider)}
+    private_hosts = _private_hosts(provider)
+    allowed = set(extra_hosts) | {_preset_host(provider)} | private_hosts
     if host not in allowed:
         raise ApiError(60008, "该平台 AI 地址不在域名白名单内")
-    # 平台密钥默认只允许 https；http 必须显式写进白名单
-    if parsed.scheme == "http" and host not in extra_hosts:
+    # 平台密钥默认只允许 https；http 必须显式写进白名单或内网放行名单
+    if parsed.scheme == "http" and host not in extra_hosts and host not in private_hosts:
         raise ApiError(60008, "平台 AI 密钥仅允许使用 https 地址")
 
 
@@ -353,6 +364,7 @@ async def probe(db: AsyncSession) -> dict:
         target = await resolve_public_target(
             _chat_completions_url(row.base_url),
             allow_http_hosts=set(settings.platform_ai_allowed_host_set),
+            allow_private_hosts=_private_hosts(row.provider),
         )
         headers["Host"] = target.host_header
         upstream_status = await _probe_target(
@@ -459,46 +471,47 @@ async def _add_usage(
     return int(row[0] or 0), int(row[1] or 0)
 
 
-async def reserve_call(db: AsyncSession, user_id: str) -> None:
+async def reserve_call(user_id: str) -> None:
     """发请求前原子预占一次调用：全局预算 + 单用户日调用上限。
 
     条件更新由数据库保证原子性（`call_count < limit` 不满足时 rowcount=0），
     避免并发请求都通过只读检查。超限抛 60005 / 60009。
+
+    使用独立短会话并**立即提交**：SQLite（WAL 单写者）下写事务不会跨越大模型
+    调用；即使后续生成失败或请求事务回滚，本次调用也照常计数。
     """
-    await ensure_budget(db)
-    today = _today()
-    user_limit = settings.ai_daily_call_limit
-    where_user_day = (
-        PlatformAIUsage.user_id == user_id,
-        PlatformAIUsage.usage_date == today,
-    )
+    async with session_scope() as db:
+        await ensure_budget(db)
+        today = _today()
+        user_limit = settings.ai_daily_call_limit
+        where_user_day = (
+            PlatformAIUsage.user_id == user_id,
+            PlatformAIUsage.usage_date == today,
+        )
 
-    stmt = update(PlatformAIUsage).where(*where_user_day)
-    if user_limit > 0:
-        stmt = stmt.where(PlatformAIUsage.call_count < user_limit)
-    result = await db.execute(stmt.values(call_count=PlatformAIUsage.call_count + 1))
-    if not result.rowcount:
-        exists = await db.scalar(select(PlatformAIUsage.id).where(*where_user_day))
-        if exists is not None:
-            raise ApiError(60005)
-        # 首日首调用：插入一行（并发冲突由 savepoint + 重试处理）
-        await _add_usage(db, user_id, calls=1)
+        stmt = update(PlatformAIUsage).where(*where_user_day)
+        if user_limit > 0:
+            stmt = stmt.where(PlatformAIUsage.call_count < user_limit)
+        result = await db.execute(stmt.values(call_count=PlatformAIUsage.call_count + 1))
+        if not result.rowcount:
+            exists = await db.scalar(select(PlatformAIUsage.id).where(*where_user_day))
+            if exists is not None:
+                raise ApiError(60005)
+            # 首日首调用：插入一行（并发冲突由 savepoint + 重试处理）
+            await _add_usage(db, user_id, calls=1)
 
-    # 预占后只拦「并发越界」：等于上限是合法占用的最后一次，不能误伤
-    global_call_limit = settings.platform_ai_daily_call_limit
-    global_token_limit = settings.platform_ai_daily_token_limit
-    if global_call_limit > 0 or global_token_limit > 0:
-        calls, tokens = await _totals(db, today)
-        over_calls = global_call_limit > 0 and calls > global_call_limit
-        over_tokens = global_token_limit > 0 and tokens >= global_token_limit
-        if over_calls or over_tokens:
-            # 全局预算被并发占满：撤销本次预占，避免把未发出的请求计入
-            await db.execute(
-                update(PlatformAIUsage)
-                .where(*where_user_day, PlatformAIUsage.call_count > 0)
-                .values(call_count=PlatformAIUsage.call_count - 1)
-            )
-            raise ApiError(60009)
+        # 预占后只拦「并发越界」：等于上限是合法占用的最后一次，不能误伤
+        global_call_limit = settings.platform_ai_daily_call_limit
+        global_token_limit = settings.platform_ai_daily_token_limit
+        if global_call_limit > 0 or global_token_limit > 0:
+            calls, tokens = await _totals(db, today)
+            over_calls = global_call_limit > 0 and calls > global_call_limit
+            over_tokens = global_token_limit > 0 and tokens >= global_token_limit
+            if over_calls or over_tokens:
+                # 未提交即回滚，本次不计数，也不会把额度泄露给并发请求
+                raise ApiError(60009)
+
+        await db.commit()
 
 
 async def consume_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> None:
