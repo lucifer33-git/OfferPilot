@@ -8,7 +8,8 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import re
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -132,6 +133,11 @@ ExerciseDifficulty = Literal["basic", "medium", "hard"]
 
 # 知识点总结的“空话”黑名单：提示词与模板兜底都不得命中
 FILLER_PHRASES = ("了解", "熟悉", "掌握")
+# 只拦整句空话（如「掌握该知识点」）；「掌握 HTTP 缓存协商」这类具体内容不误杀
+FILLER_SENTENCE = re.compile(r"^(?:了解|熟悉|掌握)[^，。；,;]*$")
+# 单条要点的长度上限：防止模型把整段正文塞进一条要点
+KEY_POINT_MAX_CHARS = 120
+KeyPointText = Annotated[str, Field(min_length=1, max_length=KEY_POINT_MAX_CHARS)]
 
 
 class LearningExercise(StrictModel):
@@ -150,16 +156,16 @@ class LearningKnowledgePoint(StrictModel):
     category: KnowledgePointCategory = "concept"
     # 至少 150 字，要讲清定义、适用条件与关键结论
     summary: str = Field(min_length=150, max_length=1500)
-    key_points: list[str] = Field(min_length=3, max_length=6)
+    key_points: list[KeyPointText] = Field(min_length=3, max_length=6)
     exercises: list[LearningExercise] = Field(min_length=2, max_length=5)
     source_hint: str | None = Field(default=None, max_length=160)
 
     @field_validator("summary")
     @classmethod
     def _reject_filler_summary(cls, value: str) -> str:
-        """总结必须是可验证的具体内容，不能用“了解/熟悉/掌握”这类空话交差。"""
-        if any(phrase in value for phrase in FILLER_PHRASES):
-            raise ValueError("summary 不得包含空话：了解 / 熟悉 / 掌握")
+        """总结必须是可验证的具体内容；只拦截整句空话，避免误杀具体表述。"""
+        if FILLER_SENTENCE.match(value):
+            raise ValueError("summary 不得用「了解 / 熟悉 / 掌握 + 名词」的空话交差")
         return value
 
 

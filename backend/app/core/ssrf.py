@@ -185,3 +185,45 @@ def build_pinned_transport(target: PinnedTarget) -> httpx.AsyncBaseTransport:
         http2=False,
     )
     return transport
+
+
+class _SyncPinnedNetworkBackend:
+    """同步版固定 IP 后端：供 AI 真实调用（在线程里同步执行）复用同一套校验结果。"""
+
+    def __init__(self, ip: str) -> None:
+        self._ip = ip
+        self._backend = httpcore.SyncBackend()
+
+    def connect_tcp(
+        self, host, port, timeout=None, local_address=None, socket_options=None
+    ):
+        return self._backend.connect_tcp(
+            self._ip,
+            port,
+            timeout=timeout,
+            local_address=local_address,
+            socket_options=socket_options,
+        )
+
+    def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        return self._backend.connect_unix_socket(
+            path, timeout=timeout, socket_options=socket_options
+        )
+
+    def sleep(self, seconds: float) -> None:
+        self._backend.sleep(seconds)
+
+
+def build_pinned_sync_transport(target: PinnedTarget) -> httpx.BaseTransport:
+    """同步版固定 IP transport；同样关闭环境代理，避免绕过 SSRF 校验。"""
+    transport = httpx.HTTPTransport(retries=0, trust_env=False)
+    pool = getattr(transport, "_pool", None)
+    if pool is None:
+        raise ApiError(60008, BLOCKED_MESSAGE)
+    transport._pool = httpcore.SyncConnectionPool(
+        ssl_context=httpx.create_ssl_context(verify=True, trust_env=False),
+        network_backend=_SyncPinnedNetworkBackend(target.ip),
+        http1=True,
+        http2=False,
+    )
+    return transport

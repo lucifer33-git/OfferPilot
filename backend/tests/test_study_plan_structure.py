@@ -51,10 +51,26 @@ def test_summary_shorter_than_150_is_rejected():
         _point(summary="太短的总结，只写了几个字。")
 
 
-@pytest.mark.parametrize("filler", ["了解", "熟悉", "掌握"])
-def test_summary_with_filler_words_is_rejected(filler: str):
+@pytest.mark.parametrize("filler", ["了解该知识点", "熟悉本模块", "掌握相关方法"])
+def test_summary_with_filler_sentence_is_rejected(filler: str):
     with pytest.raises(ValidationError):
-        _point(summary=LONG_SUMMARY + f"需要{filler}该知识点。")
+        _point(summary=filler)
+
+
+def test_summary_mentions_filler_verbs_in_specific_content_is_accepted():
+    """「掌握 HTTP 缓存协商」属于具体内容，不能因为含「掌握」就被误杀。"""
+    point = _point(summary=LONG_SUMMARY + "需要掌握 HTTP 缓存协商中 ETag 与 max-age 的取舍。")
+    assert "掌握 HTTP 缓存协商" in point.summary
+
+
+def test_key_point_accepts_120_chars():
+    point = _point(key_points=["要点一", "要点二", "要" * 120])
+    assert len(point.key_points[2]) == 120
+
+
+def test_key_point_over_limit_is_rejected():
+    with pytest.raises(ValidationError):
+        _point(key_points=["要点一", "要点二", "要" * 121])
 
 
 def test_requires_at_least_two_exercises():

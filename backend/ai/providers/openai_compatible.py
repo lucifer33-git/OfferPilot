@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -16,7 +18,31 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import SecretStr
 
+from app.core.config import settings
+from app.core.errors import ApiError
+from app.core.ssrf import PinnedTarget, build_pinned_sync_transport, resolve_public_target
+
 from .base import ProviderError, classify_status
+
+
+def _allowed_http_hosts() -> set[str]:
+    hosts = {
+        item.strip().lower()
+        for item in settings.ai_http_allowed_hosts.split(",")
+        if item.strip()
+    }
+    return hosts | {item.lower() for item in settings.platform_ai_allowed_host_set}
+
+
+def _resolve_target_sync(url: str) -> PinnedTarget:
+    """同步解析并校验外发地址；`_post` 运行在线程里，这里用独立事件循环。"""
+    coro = resolve_public_target(url, allow_http_hosts=_allowed_http_hosts())
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 def _content_to_text(content: Any) -> str:
@@ -82,12 +108,24 @@ class OpenAICompatibleChatModel(BaseChatModel):
 
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         url = self.base_url.rstrip("/") + "/chat/completions"
+        # 与 probe 一致：解析并校验目标地址，连接固定到校验后的 IP，禁用环境代理
+        try:
+            target = _resolve_target_sync(url)
+            transport = build_pinned_sync_transport(target)
+        except ApiError as exc:
+            # SSRF 校验失败按不可达处理，交给编排层降级，不向前端透出内网细节
+            raise ProviderError("blocked", retryable=False) from exc
         headers = {
             "Authorization": f"Bearer {self.api_key.get_secret_value()}",
             "Content-Type": "application/json",
         }
-        with httpx.Client(timeout=self.request_timeout) as client:
-            response = client.post(url, json=payload, headers=headers)
+        with httpx.Client(
+            timeout=self.request_timeout,
+            transport=transport,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = client.post(target.url, json=payload, headers=headers)
         if response.status_code != 200:
             kind, retryable = classify_status(response.status_code)
             raise ProviderError(kind, retryable=retryable, status_code=response.status_code)
