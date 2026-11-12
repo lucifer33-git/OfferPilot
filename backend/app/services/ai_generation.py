@@ -45,6 +45,7 @@ _REASON_TEXT: dict[str, str] = {
     "pipeline_error": "AI 编排调用失败，已使用规则模板",
     "prompt_too_long": "输入内容过长，已使用规则模板",
     "output_validation_failed": "模型输出格式校验失败，已使用规则模板",
+    "output_truncated": "模型输出被长度截断，已使用规则模板",
     "llm_timeout": "模型响应超时，已使用规则模板",
     "llm_error": "模型调用失败，已使用规则模板",
     "usage_limit_exceeded": "AI 调用额度已达上限，已使用规则模板",

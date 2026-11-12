@@ -106,6 +106,12 @@ class AISettings:
     temperature: float = 0.2
     # 单次请求的输出 token 上限
     max_output_tokens: int = 1200
+    # 学习规划链路单独的输出预算：6 个知识点 ×（summary 150+ 字 + 要点 + 练习）
+    # 实测 1200 会在 2716 字符处截断，4096 仍写不完 6 个点，这里默认 6144；
+    # 只作用于 learning 链路，其它链路继续用 max_output_tokens。
+    learning_max_output_tokens: int = 6144
+    # 学习规划是长输出链路，单次 HTTP 请求超时需要比短链路宽松
+    learning_timeout_seconds: float = 90.0
     # 单次请求的提示词字符上限（中文按约 2 字符 ≈ 1 token 估算）
     max_prompt_chars: int = 9000
     request_timeout_seconds: float = 20.0
@@ -131,6 +137,12 @@ class AISettings:
             base_url=_env_str("AI_BASE_URL"),
             temperature=_env_float("AI_TEMPERATURE", 0.2),
             max_output_tokens=max(64, _env_int("AI_MAX_OUTPUT_TOKENS", 1200)),
+            learning_max_output_tokens=max(
+                1024, _env_int("AI_LEARNING_MAX_OUTPUT_TOKENS", 6144)
+            ),
+            learning_timeout_seconds=max(
+                5.0, _env_float("AI_LEARNING_TIMEOUT_SECONDS", 90.0)
+            ),
             max_prompt_chars=max(1000, _env_int("AI_MAX_PROMPT_CHARS", 9000)),
             request_timeout_seconds=max(1.0, _env_float("AI_TIMEOUT_SECONDS", 20.0)),
             max_retries=max(0, _env_int("AI_MAX_RETRIES", 2)),

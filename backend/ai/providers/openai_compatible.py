@@ -187,7 +187,15 @@ class OpenAICompatibleChatModel(BaseChatModel):
                     "output_tokens": int(usage.get("completion_tokens") or 0),
                     "total_tokens": int(usage.get("total_tokens") or 0),
                 }
-                message = AIMessage(content=text, usage_metadata=usage_metadata)
+                # finish_reason=length 表示被 max_tokens 截断，上层据此决定是否重试
+                finish_reason = str(
+                    (data["choices"][0] or {}).get("finish_reason") or ""
+                )
+                message = AIMessage(
+                    content=text,
+                    usage_metadata=usage_metadata,
+                    response_metadata={"finish_reason": finish_reason},
+                )
                 return ChatResult(generations=[ChatGeneration(message=message)])
 
             if not last_error.retryable or attempt >= self.max_retries:

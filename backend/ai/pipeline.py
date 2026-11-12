@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import threading
 import time
@@ -83,6 +84,67 @@ def _safe_error_detail(exc: Exception) -> str:
     detail = f"{type(exc).__name__}: {exc}".strip()
     detail = _SECRET_PATTERN.sub("[redacted]", detail)
     return detail[:300]
+
+
+logger = logging.getLogger("ai.pipeline")
+
+# 学习规划输出被截断时的重试提示：只要 4 个知识点，确保一次写得完
+_TRUNCATION_RETRY_HINT = (
+    "上一次输出因为长度限制被截断，JSON 不完整。请重新输出完整、合法的 JSON："
+    "knowledge_points 最多 4 个；每个知识点 summary 控制在 150-220 字，"
+    "key_points 3-4 条、每条不超过 80 字；exercises 保持 2 道。"
+    "只输出 JSON，不要输出任何额外文字。"
+)
+
+
+class _TruncatedOutputError(Exception):
+    """模型输出被 max_tokens 截断，且重试后仍不完整。"""
+
+
+def _finish_reason(reply: object) -> str:
+    metadata = getattr(reply, "response_metadata", None) or {}
+    value = metadata.get("finish_reason") if isinstance(metadata, dict) else None
+    return str(value or "")
+
+
+def _model_attempts(model: object) -> int:
+    """真实调用次数：至少 1 次，避免日志里出现 attempts=0 的假数据。"""
+    return max(1, int(getattr(model, "last_attempts", 0) or 0))
+
+
+def _looks_truncated(text: str) -> bool:
+    """`finish_reason` 缺失时的兜底：对象 JSON 没有闭合即可判定为截断。"""
+    body = text.strip()
+    if body.startswith("```"):
+        body = re.sub(r"^```[a-zA-Z]*\s*", "", body)
+        body = re.sub(r"\s*```$", "", body).strip()
+    if not body.startswith("{"):
+        return False
+    return not body.endswith("}")
+
+
+def _learning_parse_detail(text: str) -> str:
+    """把解析/校验失败定位到具体字段，不打印正文。"""
+    body = text.strip()
+    fence = re.search(r"```(?:json)?\s*(.*?)```", body, re.S)
+    if fence:
+        body = fence.group(1).strip()
+    start, end = body.find("{"), body.rfind("}")
+    if start >= 0 and end > start:
+        body = body[start : end + 1]
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError as exc:
+        return f"invalid_json:{exc.msg}@{exc.pos}"
+    try:
+        LearningPlanDraft.model_validate(payload)
+    except ValidationError as exc:
+        fields = []
+        for error in exc.errors()[:3]:
+            loc = ".".join(str(part) for part in error["loc"]) or "root"
+            fields.append(f"{loc}:{error['type']}")
+        return "schema:" + ",".join(fields)
+    return "schema:unknown"
 
 
 @dataclass
@@ -220,6 +282,22 @@ class AIPipeline:
         with self._semaphore:
             return chain.invoke(variables)  # type: ignore[attr-defined]
 
+    def _learn_model(
+        self, model: BaseChatModel, *, budget: int | None = None
+    ) -> BaseChatModel:
+        """学习规划单独放大输出预算与请求超时，其它链路继续用全局设置。"""
+        updates = {
+            "max_output_tokens": int(budget or self.settings.learning_max_output_tokens),
+            "request_timeout": float(self.settings.learning_timeout_seconds),
+        }
+        available = {key: value for key, value in updates.items() if hasattr(model, key)}
+        if not available:
+            return model
+        try:
+            return model.model_copy(update=available)
+        except (TypeError, ValueError):
+            return model
+
     # ------------------------------------------------------------------
     # 数据采集
     # ------------------------------------------------------------------
@@ -310,7 +388,7 @@ class AIPipeline:
                     prompt_chars=prompt_chars,
                     output_chars=0,
                     latency_ms=0,
-                    attempts=0,
+                    attempts=_model_attempts(model),
                     status="failed",
                     error_kind=exc.kind,
                     request_id=request_id,
@@ -331,7 +409,7 @@ class AIPipeline:
                     prompt_chars=prompt_chars,
                     output_chars=0,
                     latency_ms=0,
-                    attempts=0,
+                    attempts=_model_attempts(model),
                     status="failed",
                     error_kind=error_kind,
                     degrade_reason=_safe_error_detail(exc),
@@ -354,7 +432,7 @@ class AIPipeline:
                     prompt_chars=prompt_chars,
                     output_chars=0,
                     latency_ms=0,
-                    attempts=0,
+                    attempts=_model_attempts(model),
                     status="failed",
                     error_kind="empty_response",
                     request_id=request_id,
@@ -375,7 +453,7 @@ class AIPipeline:
             prompt_chars=prompt_chars,
             output_chars=len(text),
             latency_ms=0,
-            attempts=1,
+            attempts=_model_attempts(model),
             status="success",
             request_id=request_id,
         )
@@ -476,6 +554,8 @@ class AIPipeline:
         start: float,
         hash_value: str,
         error_kind: str | None = None,
+        attempts: int = 0,
+        output_chars: int | None = None,
     ) -> GenerationOutcome:
         log = CallLog(
             chain=chain,
@@ -485,9 +565,11 @@ class AIPipeline:
             source_tier="template",
             input_hash=hash_value,
             prompt_chars=prompt_chars,
-            output_chars=_content_chars(content),
+            output_chars=(
+                output_chars if output_chars is not None else _content_chars(content)
+            ),
             latency_ms=0,
-            attempts=0,
+            attempts=attempts,
             status="degraded",
             degrade_reason=reason,
             error_kind=error_kind,
@@ -681,6 +763,7 @@ class AIPipeline:
             start=start,
             hash_value=facts_hash,
             error_kind=error_kind,
+            attempts=_model_attempts(model),
         )
 
     # ------------------------------------------------------------------
@@ -804,19 +887,62 @@ class AIPipeline:
                 hash_value=facts_hash,
             )
 
-        try:
-            reply = await asyncio.wait_for(
-                asyncio.to_thread(self._invoke_with_limit, LEARNING_PROMPT | model, variables),
-                timeout=self.settings.request_timeout_seconds * (self.settings.max_retries + 1) + 2,
+        learning_model = self._learn_model(model)
+        retry_model = self._learn_model(
+            model, budget=min(8192, self.settings.learning_max_output_tokens + 1024)
+        )
+        timeout = (
+            self.settings.learning_timeout_seconds * (self.settings.max_retries + 1) + 5
+        )
+        prompt_messages = LEARNING_PROMPT.format_messages(**variables)
+        attempts = 0
+        actual_tokens = 0
+        output_chars = 0
+        text = ""
+
+        def _call(target: BaseChatModel, messages: object) -> object:
+            with self._semaphore:
+                return target.invoke(messages)  # type: ignore[arg-type]
+
+        async def _invoke(target: BaseChatModel, messages: object) -> object:
+            nonlocal attempts, actual_tokens
+            attempts += 1
+            reply_obj = await asyncio.wait_for(
+                asyncio.to_thread(_call, target, messages), timeout=timeout
             )
+            usage_metadata = getattr(reply_obj, "usage_metadata", None) or {}
+            actual_tokens += int(usage_metadata.get("total_tokens") or 0)
+            return reply_obj
+
+        try:
+            reply = await _invoke(learning_model, prompt_messages)
             text = _message_text(reply)
+            output_chars = len(text)
+            if _finish_reason(reply) == "length" or _looks_truncated(text):
+                logger.warning(
+                    "学习规划输出被截断，按缩减版提示重试一次 chain=learning "
+                    "finish=%s chars=%s",
+                    _finish_reason(reply) or "unknown",
+                    output_chars,
+                )
+                reply = await _invoke(
+                    retry_model,
+                    [*prompt_messages, HumanMessage(content=_TRUNCATION_RETRY_HINT)],
+                )
+                text = _message_text(reply)
+                output_chars = len(text)
+                if _finish_reason(reply) == "length" or _looks_truncated(text):
+                    raise _TruncatedOutputError(
+                        f"finish={_finish_reason(reply) or 'unknown'},"
+                        f"chars={output_chars},attempts={attempts}"
+                    )
             if contains_injection(text):
                 raise ValueError("model_output_contains_injection")
             draft = LEARNING_PARSER.parse(text)
             content = normalize_learning(draft, facts)
-            usage = getattr(reply, "usage_metadata", None) or {}
-            actual = int(usage.get("total_tokens") or estimate_tokens(text) + estimated)
-            self._usage.settle(user_id, estimated, actual)
+            self._usage.settle(
+                user_id, estimated, actual_tokens or estimate_tokens(text) + estimated
+            )
             self._cache.set(cache_key, content)
             log = CallLog(
                 chain="learning",
@@ -828,7 +954,7 @@ class AIPipeline:
                 prompt_chars=len(rendered),
                 output_chars=len(text),
                 latency_ms=0,
-                attempts=int(getattr(model, "last_attempts", 1)),
+                attempts=attempts,
                 status="success",
                 injection_flags=flags,
                 request_id=request_id,
@@ -842,18 +968,27 @@ class AIPipeline:
                 degrade_reason=None,
                 call_log=log,
             )
+        except _TruncatedOutputError as exc:
+            self._usage.settle(user_id, estimated, actual_tokens or estimated)
+            reason, error_kind = f"output_truncated:{exc}", "OutputTruncated"
         except TimeoutError:
-            self._usage.settle(user_id, estimated, estimated)
+            self._usage.settle(user_id, estimated, actual_tokens or estimated)
             reason, error_kind = "llm_timeout", "TimeoutError"
         except ProviderError as exc:
-            self._usage.settle(user_id, estimated, estimated)
+            self._usage.settle(user_id, estimated, actual_tokens or estimated)
             reason, error_kind = f"llm_{exc.kind}", "ProviderError"
-        except (OutputParserException, ValidationError, ValueError):
-            self._usage.settle(user_id, estimated, estimated)
-            reason, error_kind = "output_validation_failed", "OutputValidationError"
-        except Exception:  # noqa: BLE001 兜底降级，接口不 500
-            self._usage.settle(user_id, estimated, estimated)
-            reason, error_kind = "llm_error", "UnknownModelError"
+        except OutputParserException:
+            self._usage.settle(user_id, estimated, actual_tokens or estimated)
+            reason = f"output_validation_failed:{_learning_parse_detail(text)}"
+            error_kind = "OutputValidationError"
+        except (ValidationError, ValueError) as exc:
+            self._usage.settle(user_id, estimated, actual_tokens or estimated)
+            reason = f"output_validation_failed:{_safe_error_detail(exc)[:200]}"
+            error_kind = "OutputValidationError"
+        except Exception as exc:  # noqa: BLE001 兜底降级，接口不 500
+            self._usage.settle(user_id, estimated, actual_tokens or estimated)
+            reason = f"llm_error:{_safe_error_detail(exc)[:200]}"
+            error_kind = "UnknownModelError"
 
         return self._degrade(
             content=template_learning_plan(facts),
@@ -866,6 +1001,8 @@ class AIPipeline:
             start=start,
             hash_value=facts_hash,
             error_kind=error_kind,
+            attempts=attempts,
+            output_chars=output_chars,
         )
 
 
@@ -1031,6 +1168,7 @@ class AIPipeline:
             start=start,
             hash_value=content_hash,
             error_kind=error_kind,
+            attempts=_model_attempts(model),
         )
 
 
