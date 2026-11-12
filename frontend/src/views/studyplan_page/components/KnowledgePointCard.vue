@@ -11,8 +11,15 @@
       </span>
     </header>
 
-    <p v-if="point.summary" class="kp-card__summary">{{ point.summary }}</p>
+    <!-- 总结、要点与练习题都可能含 Markdown / LaTeX，统一交给 MarkdownView 渲染 -->
+    <div v-if="point.summary" class="kp-card__summary">
+      <MarkdownView :source="point.summary" dense />
+    </div>
     <p v-else class="kp-card__summary kp-card__summary--empty">该知识点暂未生成总结。</p>
+
+    <p v-if="point.needsRebuild" class="kp-card__rebuild" data-test="kp-rebuild">
+      该知识点来自旧版学习计划，缺少具体要点与练习，建议重新生成学习计划。
+    </p>
 
     <!-- 要点列表默认折叠，避免一屏堆满文字 -->
     <div v-if="point.keyPoints.length" class="kp-card__points">
@@ -27,7 +34,9 @@
         <ChevronDown :size="14" class="kp-card__chevron" :class="{ 'is-open': pointsOpen }" />
       </button>
       <ul v-show="pointsOpen" class="kp-card__point-list">
-        <li v-for="(item, index) in point.keyPoints" :key="index">{{ item }}</li>
+        <li v-for="(item, index) in point.keyPoints" :key="index">
+          <MarkdownView :source="item" dense />
+        </li>
       </ul>
     </div>
 
@@ -41,7 +50,9 @@
       >
         <div class="kp-card__exercise-head-row">
           <span class="kp-card__exercise-index">Q{{ index + 1 }}</span>
-          <p class="kp-card__question">{{ exercise.question }}</p>
+          <div class="kp-card__question">
+            <MarkdownView :source="exercise.question" dense />
+          </div>
           <span class="kp-card__difficulty" :class="`kp-card__difficulty--${exercise.difficulty}`">
             {{ exercise.difficultyLabel }}
           </span>
@@ -59,9 +70,13 @@
 
         <div v-show="isAnswerOpen(index)" class="kp-card__answer" data-test="answer-panel">
           <p class="kp-card__answer-label">参考答案</p>
-          <p class="kp-card__answer-text">{{ exercise.answer }}</p>
+          <div class="kp-card__answer-text">
+            <MarkdownView :source="exercise.answer" dense />
+          </div>
           <p class="kp-card__answer-label">解析</p>
-          <p class="kp-card__answer-text">{{ exercise.explanation }}</p>
+          <div class="kp-card__answer-text">
+            <MarkdownView :source="exercise.explanation" dense />
+          </div>
         </div>
       </article>
     </section>
@@ -83,6 +98,8 @@
  */
 import { ref } from 'vue'
 import { ChevronDown } from 'lucide-vue-next'
+
+import MarkdownView from '@/components/common/MarkdownView.vue'
 
 const props = defineProps({
   point: {
@@ -174,6 +191,15 @@ function toggleAnswer(index) {
 
 .kp-card__summary--empty {
   color: var(--color-label-tertiary);
+}
+
+.kp-card__rebuild {
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-warning);
+  background-color: color-mix(in srgb, var(--color-warning) 12%, transparent);
 }
 
 .kp-card__toggle {

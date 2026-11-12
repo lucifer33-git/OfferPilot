@@ -39,6 +39,7 @@ describe('normalizeKnowledgePoint', () => {
     expect(POINT.exercises).toHaveLength(2)
     expect(POINT.exercises[1].difficultyLabel).toBe('进阶')
     expect(POINT.sourceHint).toBe('会计学原理：借贷记账法')
+    expect(POINT.needsRebuild).toBe(false)
     expect(POINT).not.toHaveProperty('hours')
     expect(POINT).not.toHaveProperty('weekIndex')
   })
@@ -56,6 +57,7 @@ describe('normalizeKnowledgePoint', () => {
     expect(legacy.summary).toBe('旧版段落描述，没有知识点总结字段。')
     expect(legacy.keyPoints).toEqual([])
     expect(legacy.exercises).toEqual([])
+    expect(legacy.needsRebuild).toBe(true)
     expect(legacy).not.toHaveProperty('hours')
   })
 
