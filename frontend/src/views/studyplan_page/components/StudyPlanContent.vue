@@ -38,7 +38,15 @@
             >
               <div class="studyplan-content__plan-head">
                 <p class="studyplan-content__plan-title">{{ plan.title }}</p>
-                <span class="studyplan-content__status">{{ plan.status }}</span>
+                <span
+                  class="studyplan-content__status"
+                  :class="{
+                    'is-generating': plan.generating,
+                    'is-failed': plan.failed,
+                  }"
+                >
+                  {{ plan.status }}
+                </span>
               </div>
               <p class="studyplan-content__plan-goal">{{ plan.goal }}</p>
               <el-progress
@@ -48,7 +56,8 @@
                 class="studyplan-content__progress"
               />
               <div class="studyplan-content__plan-foot">
-                <span v-if="plan.tasksTotal !== null">任务 {{ plan.tasksDone }}/{{ plan.tasksTotal }}</span>
+                <span v-if="plan.generating">正在生成知识点…</span>
+                <span v-else-if="plan.tasksTotal !== null">任务 {{ plan.tasksDone }}/{{ plan.tasksTotal }}</span>
                 <span v-else>知识点明细见下方</span>
                 <span>{{ plan.footNote }}</span>
               </div>
@@ -61,6 +70,7 @@
           v-if="selectedPlanId"
           :plan-id="selectedPlanId"
           @updated="loadPlans"
+          @rebuild="(title) => emit('rebuild', title)"
         />
 
         <div class="studyplan-content__pagination">
@@ -102,6 +112,7 @@ import StudyPlanDetailPanel from './StudyPlanDetailPanel.vue'
 import StudyResourceList from './StudyResourceList.vue'
 
 const PLAN_PAGE_SIZE = 5
+const emit = defineEmits(['rebuild'])
 
 const planPage = ref(1)
 const selectedPlanId = ref('')
@@ -129,7 +140,13 @@ function selectPlan(id) {
 
 onMounted(loadPlans)
 
-defineExpose({ reload: loadPlans })
+/** 重新加载；传入 planId 时自动展开该计划（创建完成后定位到新计划） */
+async function reload(planId = '') {
+  await loadPlans()
+  if (planId) selectedPlanId.value = planId
+}
+
+defineExpose({ reload })
 </script>
 
 <style scoped>
@@ -206,6 +223,16 @@ defineExpose({ reload: loadPlans })
   font-size: 12px;
   color: var(--color-accent);
   background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+.studyplan-content__status.is-generating {
+  color: var(--color-primary);
+  background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+
+.studyplan-content__status.is-failed {
+  color: var(--color-danger);
+  background-color: color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
 
 .studyplan-content__plan-goal {

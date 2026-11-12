@@ -48,6 +48,7 @@ from app.routers import (
 from app.services import admin as admin_service
 from app.services import agent_knowledge as agent_knowledge_service
 from app.services import resume as resume_service
+from app.services import study_plan as study_plan_service
 from app.utils.context import set_request_id
 
 # 日志必须在应用创建前初始化：启动期错误也要落文件并带统一格式
@@ -81,6 +82,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.warning("管理员启动绑定失败，可在注册后自动生效或运行脚本", exc_info=True)
     # 进程重启后残留的简历任务不会被执行，启动时标记为可重试失败，避免前端无限轮询
     await resume_service.recover_interrupted_tasks()
+    # 学习规划同理：GENERATING 残留计划标记为可重试失败
+    try:
+        await study_plan_service.recover_interrupted_plans()
+    except Exception:  # noqa: BLE001 表未就绪时不影响启动
+        logger.warning("学习规划残留任务恢复失败，将在下次创建时兜底", exc_info=True)
     yield
     await dispose_db()
 

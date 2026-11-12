@@ -26,7 +26,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
 
-STUDY_PLAN_STATUSES = ("ACTIVE", "ARCHIVED")
+STUDY_PLAN_STATUSES = ("GENERATING", "ACTIVE", "FAILED", "ARCHIVED")
 STUDY_TASK_STATUSES = ("TODO", "DOING", "DONE")
 STUDY_PRIORITIES = ("HIGH", "MEDIUM", "LOW")
 # 知识点类型：概念 / 方法 / 计算 / 应用 / 易错点
