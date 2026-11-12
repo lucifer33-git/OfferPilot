@@ -1192,10 +1192,12 @@ async def run_plan_generation(plan_id: str) -> None:
 
 
 async def recover_interrupted_plans() -> int:
-    """启动兜底：只把已超时的 GENERATING 计划标记为可重试失败。
+    """启动兜底：进程启动时仍处于 GENERATING 的计划一律标记为可重试失败。
 
-    多进程部署时不能一启动就清空所有生成中计划，否则会误杀其它 worker 正在跑的任务；
-    未超时的残留计划由 `create_plan` 的互斥逻辑在下次请求时兜底处理。
+    该恢复逻辑依赖“单 worker、生成在进程内”的部署假设：进程重启后，上一个进程里
+    正在跑的生成任务必然已经结束（没有其它 worker 会接管），因此不需要等待超时。
+    若未来改为多 worker 或独立任务队列，启动时不能直接回收全部 GENERATING，
+    应改为按任务归属/心跳判断，详见 docs/deploy 下的部署说明。
     """
     async with db_session.session_scope() as db:
         plans = list(
@@ -1205,17 +1207,16 @@ async def recover_interrupted_plans() -> int:
                 )
             ).all()
         )
-        stale = [plan for plan in plans if _is_generation_stale(plan)]
-        for plan in stale:
+        for plan in plans:
             _mark_generation_failed(
                 plan,
                 code="generation_interrupted",
                 text="服务重启导致生成中断，请重新发起",
             )
-        if stale:
+        if plans:
             await db.commit()
-            logger.warning("学习规划：%s 个超时的生成任务已标记为失败", len(stale))
-        return len(stale)
+            logger.warning("学习规划：启动时回收 %s 个生成中的残留计划", len(plans))
+        return len(plans)
 
 
 async def list_plans(
