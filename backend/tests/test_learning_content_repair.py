@@ -79,21 +79,47 @@ async def test_repair_backfills_legacy_task_and_audit_passes(session_factory, us
                 priority="HIGH",
             )
         )
+        session.add(
+            StudyPlanTask(
+                plan_id=plan.id,
+                week_index=2,
+                sort_order=1,
+                title="阶段 5：面试冲刺（8 小时）",
+                description="熟悉常见面试流程。",
+                estimated_hours=8,
+                skill_name="不存在的技能",
+                status="TODO",
+                priority="LOW",
+            )
+        )
         await session.commit()
 
     async with session_factory() as session:
         before = await audit_learning_content(session)
         assert before.resources_with_stage == 0
-        assert before.tasks_without_points_and_stage == 1
+        assert before.tasks_without_points_and_stage == 2
 
         result = await repair_learning_content(session)
         assert result["tasks_backfilled"] == 1
+        assert result["tasks_marked"] == 1
 
         after = await audit_learning_content(session)
         assert after.ok, after.as_dict()
         assert after.tasks_without_points_and_stage == 0
 
-        task = (await session.execute(StudyPlanTask.__table__.select())).first()
+        # 重复执行不应再产生任何修改
+        again = await repair_learning_content(session)
+        assert again["resources_fixed"] == 0
+        assert again["tasks_backfilled"] == 0
+        assert again["tasks_marked"] == 0
+
+        task = (
+            await session.execute(
+                StudyPlanTask.__table__.select().where(
+                    StudyPlanTask.title == "JavaScript 语言核心"
+                )
+            )
+        ).first()
         assert task is not None
         assert len(task.key_points or []) >= 3
         assert "小时" not in (task.summary or "")

@@ -177,8 +177,10 @@ async def repair_learning_content(db: AsyncSession) -> dict:
             backfilled += 1
             continue
 
-        task.summary = sanitize_legacy_text(task.summary or "") or REBUILD_NOTICE
-        marked += 1
+        notice = sanitize_legacy_text(task.summary or "") or REBUILD_NOTICE
+        if task.summary != notice:
+            task.summary = notice
+            marked += 1
 
     await db.commit()
     audit = await audit_learning_content(db)
