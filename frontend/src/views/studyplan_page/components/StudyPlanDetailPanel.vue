@@ -305,10 +305,9 @@ async function refreshGeneration() {
     detail.value = next
     if (!next.generating) {
       stopPolling()
-      if (next.statusRaw === 'ACTIVE') {
-        loadRecommendations()
-        emit('updated')
-      }
+      // 成功与失败都要通知列表刷新状态，避免列表一直停在“生成中”
+      if (next.statusRaw === 'ACTIVE') loadRecommendations()
+      emit('updated')
     }
   } catch {
     // 轮询期间网络抖动不改变页面状态，下一次继续
