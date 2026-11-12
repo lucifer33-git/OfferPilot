@@ -114,6 +114,18 @@ describe('更新日志弹窗', () => {
     wrapper.unmount()
   })
 
+  it('跨多个版本升级时只展示最新一次', async () => {
+    // 用户上次只读到 1.2.0，中间隔了 1.3.0，本次仍只展示 1.4.0
+    markChangelogVersionRead('1.2.0')
+    fetchChangelog.mockResolvedValue(normalizeChangelog(PAYLOAD))
+    const wrapper = await mountDialog()
+
+    expect(wrapper.vm.visible).toBe(true)
+    expect(wrapper.vm.release?.version).toBe('1.4.0')
+
+    wrapper.unmount()
+  })
+
   it('接口失败静默忽略，不弹窗也不报错', async () => {
     fetchChangelog.mockRejectedValue(new Error('network down'))
     const wrapper = await mountDialog()
