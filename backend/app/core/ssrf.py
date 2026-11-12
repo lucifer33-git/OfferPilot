@@ -239,7 +239,10 @@ def build_pinned_sync_transport(target: PinnedTarget) -> httpx.BaseTransport:
     pool = getattr(transport, "_pool", None)
     if pool is None:
         raise ApiError(60008, BLOCKED_MESSAGE)
-    transport._pool = httpcore.SyncConnectionPool(
+    # httpcore 1.x 的同步连接池叫 ConnectionPool；部分版本才提供
+    # SyncConnectionPool 别名，这里做兼容，避免写死单一名字导致构造即失败。
+    pool_class = getattr(httpcore, "SyncConnectionPool", None) or httpcore.ConnectionPool
+    transport._pool = pool_class(
         ssl_context=httpx.create_ssl_context(verify=True, trust_env=False),
         network_backend=_SyncPinnedNetworkBackend(target.ip),
         http1=True,

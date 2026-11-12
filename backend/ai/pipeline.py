@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 import time
 from collections.abc import Sequence
@@ -54,6 +55,34 @@ from .schemas import (
     SkillGap,
 )
 from .sources.job_market import JobMarketSource, JobMarketStats
+
+# 这些异常来自我们自己的代码或依赖版本不匹配，不应被记成“上游响应异常”
+_INTERNAL_ERROR_TYPES = (
+    AttributeError,
+    TypeError,
+    NameError,
+    ImportError,
+    KeyError,
+    IndexError,
+    AssertionError,
+)
+_SECRET_PATTERN = re.compile(
+    r"(sk-[A-Za-z0-9_-]{4,}|api[_-]?key\s*[=:]\s*\S+)", re.IGNORECASE
+)
+
+
+def _classify_unexpected_error(exc: Exception) -> str:
+    """区分上游响应问题与本地代码异常，便于日志定位。"""
+    if isinstance(exc, _INTERNAL_ERROR_TYPES):
+        return "internal_error"
+    return "bad_response"
+
+
+def _safe_error_detail(exc: Exception) -> str:
+    """异常类名 + 消息，去掉可能的密钥并截断；不记录请求体。"""
+    detail = f"{type(exc).__name__}: {exc}".strip()
+    detail = _SECRET_PATTERN.sub("[redacted]", detail)
+    return detail[:300]
 
 
 @dataclass
@@ -290,6 +319,7 @@ class AIPipeline:
             )
             raise
         except Exception as exc:  # noqa: BLE001 上游异常统一转可读错误
+            error_kind = _classify_unexpected_error(exc)
             self._record(
                 log=CallLog(
                     chain="assistant",
@@ -303,12 +333,13 @@ class AIPipeline:
                     latency_ms=0,
                     attempts=0,
                     status="failed",
-                    error_kind="bad_response",
+                    error_kind=error_kind,
+                    degrade_reason=_safe_error_detail(exc),
                     request_id=request_id,
                 ),
                 start=start,
             )
-            raise ProviderError("bad_response") from exc
+            raise ProviderError(error_kind) from exc
 
         text = _message_text(result).strip()
         if not text:
