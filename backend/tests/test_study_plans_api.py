@@ -257,12 +257,13 @@ async def test_legacy_task_data_is_renderable(
     detail = await client.get(f"{API}/{plan_id}", headers=me["headers"])
     assert detail.status_code == 200, detail.text
     task = detail.json()["data"]["plan"]["tasks"][0]
-    assert task["title"] == "阶段 1：HTML 基础"
+    # 旧数据的“阶段 N / 时长”前缀在读取时被清洗，并标记为待重建
+    assert task["title"] == "HTML 基础"
     assert task["summary"] == "旧版段落描述，没有知识点总结字段。"
     assert task["category"] == "concept"
     assert task["key_points"] == []
     assert task["exercises"] == []
-    assert "estimated_hours" not in task
+    assert task["needs_rebuild"] is True
     assert "week_index" not in task
 
 
