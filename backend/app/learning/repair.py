@@ -157,7 +157,8 @@ async def repair_learning_content(db: AsyncSession) -> dict:
     marked = 0
     for task in tasks:
         task.title = sanitize_legacy_text(task.title) or task.title
-        task.description = sanitize_legacy_text(task.description or "") or None
+        # description 是 NOT NULL 历史字段：清理后为空必须保留空串，不能写 None
+        task.description = sanitize_legacy_text(task.description or "")
         if task.key_points:
             cleaned_points = [
                 sanitize_legacy_text(point)

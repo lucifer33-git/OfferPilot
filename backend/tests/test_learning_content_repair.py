@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
 
 from app.learning.importer import build_document, load_directory, upsert_documents
 from app.learning.repair import (
@@ -12,7 +14,16 @@ from app.learning.repair import (
     clean_stage_markdown,
     repair_learning_content,
 )
-from app.models import StudyPlan, StudyPlanTask
+from app.models import LearningResource, StudyPlan, StudyPlanTask
+
+
+def _load_script():
+    """按文件路径加载治理脚本（scripts 不是包，不能直接 import）。"""
+    path = Path(__file__).resolve().parents[1] / "scripts" / "repair_learning_content.py"
+    spec = importlib.util.spec_from_file_location("repair_learning_script", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_build_document_rejects_stage_and_duration_body():
@@ -123,3 +134,79 @@ async def test_repair_backfills_legacy_task_and_audit_passes(session_factory, us
         assert task is not None
         assert len(task.key_points or []) >= 3
         assert "小时" not in (task.summary or "")
+
+
+@pytest.mark.asyncio
+async def test_repair_keeps_empty_description_not_null(session_factory, user_factory):
+    """线上回归：description 为空串的老任务不能被写成 None，且可重复执行。"""
+    me = await user_factory(phone="13900000089")
+    async with session_factory() as session:
+        plan = StudyPlan(
+            user_id=me["id"],
+            title="空描述旧计划",
+            target_job_title="前端开发工程师",
+            horizon_weeks=4,
+            status="ACTIVE",
+            generated_by="rule-based",
+        )
+        session.add(plan)
+        await session.flush()
+        session.add(
+            StudyPlanTask(
+                plan_id=plan.id,
+                week_index=1,
+                sort_order=0,
+                title="旧知识点",
+                description="",
+                key_points=[],
+                exercises=[],
+                status="TODO",
+                priority="MEDIUM",
+            )
+        )
+        await session.commit()
+
+    async with session_factory() as session:
+        first = await repair_learning_content(session)
+        assert first["tasks_backfilled"] == 0
+        assert first["tasks_marked"] == 1
+
+        task = await session.scalar(select(StudyPlanTask))
+        assert task is not None
+        assert task.description == ""
+        assert task.description is not None
+        assert task.key_points in (None, [])
+
+        second = await repair_learning_content(session)
+        assert second["resources_fixed"] == 0
+        assert second["tasks_backfilled"] == 0
+        assert second["tasks_marked"] == 0
+        assert task.description == ""
+
+
+@pytest.mark.asyncio
+async def test_apply_logs_import_counts_when_repair_fails(
+    session_factory, monkeypatch, caplog
+):
+    """import 先提交、repair 再失败：导入计数要有日志，异常必须向上抛。"""
+    script = _load_script()
+    monkeypatch.setattr(script, "SessionLocal", session_factory)
+
+    async def _boom(_session):
+        raise RuntimeError("repair failed")
+
+    monkeypatch.setattr(script, "repair_learning_content", _boom)
+
+    with (
+        caplog.at_level("INFO", logger="repair_learning_script"),
+        pytest.raises(RuntimeError, match="repair failed"),
+    ):
+        await script.run(Path("data/learning"), apply=True)
+
+    assert "学习资源导入完成" in caplog.text
+    assert "导入结果已提交" in caplog.text
+
+    # 导入已提交：即使 repair 失败，正文也已落库
+    async with session_factory() as session:
+        total = await session.scalar(select(func.count()).select_from(LearningResource))
+        assert total == 60

@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -32,6 +33,8 @@ from app.learning.repair import (  # noqa: E402
     repair_learning_content,
 )
 
+logger = logging.getLogger(__name__)
+
 
 async def run(directory: Path, *, apply: bool) -> dict:
     documents: list = []
@@ -41,10 +44,26 @@ async def run(directory: Path, *, apply: bool) -> dict:
 
     async with SessionLocal() as session:
         if apply:
+            # 导入在 upsert_documents 内部单独提交；之后 repair 失败也不影响已刷新的正文
             imported = await importer.upsert_documents(
                 session, documents, refresh=True
             )
-            repaired = await repair_learning_content(session)
+            logger.info(
+                "学习资源导入完成 inserted=%s updated=%s skipped=%s",
+                imported["inserted"],
+                imported["updated"],
+                imported["skipped"],
+            )
+            try:
+                repaired = await repair_learning_content(session)
+            except Exception:  # noqa: BLE001 记录已提交的导入计数后再抛出
+                logger.exception(
+                    "学习内容治理失败，导入结果已提交：inserted=%s updated=%s skipped=%s",
+                    imported["inserted"],
+                    imported["updated"],
+                    imported["skipped"],
+                )
+                raise
             return {
                 "mode": "apply",
                 "import": imported,
@@ -75,6 +94,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     result = asyncio.run(run(args.dir, apply=args.apply))
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
