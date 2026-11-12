@@ -115,4 +115,18 @@ describe('KnowledgePointCard', () => {
     expect(wrapper.text()).toContain('该知识点暂无练习题')
     expect(wrapper.find('[data-test="points-toggle"]').exists()).toBe(false)
   })
+
+  it('prompts rebuild for legacy tasks without key points', () => {
+    const legacy = normalizeKnowledgePoint({
+      id: '50610010',
+      title: '阶段 2：项目复盘与量化改写（4 小时）',
+      description: '完成一次项目复盘，并把经历改写成可量化的结果。',
+      estimated_hours: 4,
+      status: 'TODO',
+    })
+    const wrapper = mount(KnowledgePointCard, { props: { point: legacy } })
+    const notice = wrapper.get('[data-test="kp-rebuild"]')
+    expect(notice.text()).toContain('旧版学习计划')
+    expect(notice.text()).toContain('重新生成')
+  })
 })

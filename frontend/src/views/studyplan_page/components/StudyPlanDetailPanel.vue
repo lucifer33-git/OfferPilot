@@ -21,6 +21,54 @@
 
       <el-progress :percentage="detail.progress" :stroke-width="6" :show-text="false" />
 
+      <!-- 生成中：阶段 + 已用时间，轮询到完成或失败 -->
+      <el-alert
+        v-if="detail.generating"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="detail.generation?.stageLabel || '正在生成知识点'"
+        :description="`已用 ${formatElapsed(detail.generation?.elapsedSeconds)}，刷新后可回到这里继续查看进度。`"
+      />
+
+      <!-- 模板兜底：明确标注，不伪装成模型结果 -->
+      <el-alert
+        v-else-if="detail.isPlaceholder"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="本次为模板生成"
+        :description="detail.templateReasonText || '内容来自学习资源库模板，未使用模型个性化生成。'"
+      />
+
+      <!-- 失败/超时：可重试 -->
+      <el-alert
+        v-else-if="detail.failed"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="detail.generation?.errorCode === 'generation_timeout' ? '生成超时' : '生成失败'"
+      >
+        <template #default>
+          <p>{{ describeGenerationFailure(detail.generation) }}</p>
+          <el-button size="small" type="primary" @click="retryRebuild">重新生成</el-button>
+        </template>
+      </el-alert>
+
+      <!-- 旧版任务没有要点：提示重建，并提供入口 -->
+      <el-alert
+        v-if="legacyCount"
+        type="warning"
+        :closable="false"
+        show-icon
+        :title="`有 ${legacyCount} 个旧版知识点缺少要点与练习`"
+      >
+        <template #default>
+          <p>这些内容来自旧版生成，展示可能不完整；建议按当前岗位重新生成一份知识点计划。</p>
+          <el-button size="small" @click="retryRebuild">重新生成计划</el-button>
+        </template>
+      </el-alert>
+
       <!-- 真实接口返回知识点；mock 样本只有 outline/practice -->
       <ul v-if="detail.tasks.length" class="plan-detail__tasks">
         <li v-for="task in detail.tasks" :key="task.id" class="plan-detail__task">
@@ -52,7 +100,10 @@
             <li v-for="step in detail.practice.steps" :key="step">{{ step }}</li>
           </ul>
         </div>
-        <p v-if="!detail.outline.length && !detail.practice" class="plan-detail__task-meta">
+        <p
+          v-if="!detail.outline.length && !detail.practice && !detail.generating && !detail.failed"
+          class="plan-detail__task-meta"
+        >
           该计划没有知识点数据。
         </p>
       </template>
@@ -171,24 +222,35 @@
  * 真实模式：GET /api/v1/study-plans/{id} 取知识点，PATCH 更新状态；
  * mock 模式：GET /study-plan/{id} 只有 outline/practice，不伪造任务。
  */
-import { reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import TemplateBadge from '@/components/common/TemplateBadge.vue'
 import KnowledgePointCard from './KnowledgePointCard.vue'
 import { getPlanRecommendations } from '@/api/learningResources'
 import { describeResourceFeedbackError, submitResourceRequest } from '@/api/resourceFeedback'
-import { TASK_STATUS, describeStudyError, getStudyPlanDetail, updateStudyTask } from '@/api/studyPlans'
+import {
+  TASK_STATUS,
+  describeGenerationFailure,
+  describeStudyError,
+  getStudyPlanDetail,
+  updateStudyTask,
+} from '@/api/studyPlans'
 
 const props = defineProps({
   planId: { type: String, required: true },
 })
 
-const emit = defineEmits(['updated'])
+const emit = defineEmits(['updated', 'rebuild'])
 
 const detail = ref(null)
 const loading = ref(false)
 const error = ref('')
 const updatingId = ref('')
+const legacyCount = computed(
+  () => (detail.value?.tasks || []).filter((task) => task.needsRebuild).length,
+)
+const GENERATION_POLL_INTERVAL = 2000
+let pollTimer = null
 
 const recommendations = ref([])
 const recommendLoading = ref(false)
@@ -208,12 +270,64 @@ async function load() {
   error.value = ''
   try {
     detail.value = await getStudyPlanDetail(props.planId)
+    syncGenerationPolling()
   } catch (e) {
     error.value = describeStudyError(e)
   } finally {
     loading.value = false
   }
 }
+
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+}
+
+/** 生成中才轮询；离开页面时提示任务仍在后台 */
+function syncGenerationPolling() {
+  stopPolling()
+  if (!detail.value?.generating) return
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  pollTimer = setInterval(refreshGeneration, GENERATION_POLL_INTERVAL)
+}
+
+function handleBeforeUnload(event) {
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+async function refreshGeneration() {
+  try {
+    const next = await getStudyPlanDetail(props.planId)
+    detail.value = next
+    if (!next.generating) {
+      stopPolling()
+      if (next.statusRaw === 'ACTIVE') {
+        loadRecommendations()
+        emit('updated')
+      }
+    }
+  } catch {
+    // 轮询期间网络抖动不改变页面状态，下一次继续
+  }
+}
+
+function formatElapsed(seconds) {
+  const total = Math.max(0, Number(seconds) || 0)
+  const minute = Math.floor(total / 60)
+  const second = total % 60
+  return minute > 0 ? `${minute} 分 ${String(second).padStart(2, '0')} 秒` : `${second} 秒`
+}
+
+/** 重建：把目标岗位带回创建流程，由父组件打开生成弹窗 */
+function retryRebuild() {
+  emit('rebuild', detail.value?.targetTitle || '')
+}
+
+onBeforeUnmount(stopPolling)
 
 async function loadRecommendations() {
   if (!props.planId) return
@@ -312,6 +426,7 @@ async function changeStatus(task, value) {
 watch(
   () => props.planId,
   () => {
+    stopPolling()
     requestRecord.value = readRequestRecord()
     requestDialogVisible.value = false
     load()
