@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai.content_rules import find_forbidden_phrases
 from app.learning.frontmatter import FrontMatterError, parse_markdown
 from app.learning.taxonomy import normalize_tags
 from app.models import (
@@ -134,6 +135,14 @@ def build_document(
         raise ValueError("正文为空")
     if len(body) > MAX_BODY_CHARS:
         raise ValueError(f"正文超过 {MAX_BODY_CHARS} 字符上限")
+
+    # 学习资源必须是知识点结构：拒绝“阶段 N / X 小时 / 第 N 周”式目录
+    forbidden = find_forbidden_phrases(body)
+    if forbidden:
+        raise ValueError(
+            "正文包含阶段/时长表述，请改写为知识点结构："
+            + "、".join(forbidden[:5])
+        )
 
     return LearningDocument(
         slug=slug[:64],

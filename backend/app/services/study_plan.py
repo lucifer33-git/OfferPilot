@@ -1,4 +1,4 @@
-"""学习规划服务：按知识点组织（技能差距 → 知识点 + 总结 + 练习）。
+﻿"""学习规划服务：按知识点组织（技能差距 → 知识点 + 总结 + 练习）。
 
 AI 挂载：用户配置 BYOK 时走 `backend/ai/` 的 L2 真实调用；
 未配置 / 调用失败时使用模板兜底，模板从站内学习资源抽取真实知识点，
@@ -18,6 +18,7 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai.content_rules import check_learning_point, find_forbidden_phrases, is_vague_only
 from ai.schemas import ResourceFacts, SkillGap
 from app.core.config import settings
 from app.core.errors import ApiError
@@ -72,26 +73,44 @@ GENERIC_SECTION_TITLES = {
 _BOLD_HEADING = re.compile(r"^\*\*(.+?)\*\*\s*$")
 _MD_HEADING = re.compile(r"^#{2,3}\s+(.+?)\s*$")
 _STAGE_PREFIX = re.compile(r"^阶段\s*[0-9一二三四五六七八九十]+\s*[:：]\s*")
+_KNOWLEDGE_PREFIX = re.compile(r"^知识点\s*[0-9一二三四五六七八九十]+\s*[:：]\s*")
 _DURATION_SUFFIX = re.compile(r"[（(][^）)]*(?:小时|分钟|天|周|月)[^）)]*[）)]\s*$")
 _LIST_PREFIX = re.compile(r"^(?:[-*+]|\d+[.、])\s*")
 
 
+def sanitize_legacy_text(value: str) -> str:
+    """只清理旧数据里的“阶段 N / X 小时”痕迹，保留 Markdown 结构。"""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    text = _STAGE_PREFIX.sub("", text)
+    text = _KNOWLEDGE_PREFIX.sub("", text)
+    for phrase in find_forbidden_phrases(text):
+        text = text.replace(phrase, "")
+    text = re.sub(r"[（(]\s*[）)]", "", text)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
 def _task_dict(item: StudyPlanTask) -> dict:
     """对外任务结构：知识点字段 + 状态；旧数据用 description 兜底。"""
-    summary = (item.summary or item.description or "").strip()
+    summary = sanitize_legacy_text(item.summary or item.description or "")
+    key_points = [sanitize_legacy_text(point) for point in (item.key_points or [])]
+    key_points = [point for point in key_points if point]
     category = item.category if item.category in KNOWLEDGE_POINT_CATEGORIES else "concept"
     return {
         "id": item.id,
         "sort_order": item.sort_order,
-        "title": item.title,
+        "title": sanitize_legacy_text(item.title) or item.title,
         "category": category,
         "summary": summary,
-        "key_points": item.key_points or [],
+        "key_points": key_points,
         "exercises": item.exercises or [],
         "source_hint": item.source_hint,
         "skill_name": item.skill_name,
         "priority": item.priority,
         "status": item.status,
+        # 旧数据没有知识点结构：前端提示重新生成，而不是继续显示笼统描述
+        "needs_rebuild": not key_points,
         "completed_at": iso_now(item.completed_at) if item.completed_at else None,
         "created_at": iso_now(item.created_at),
         "updated_at": iso_now(item.updated_at),
@@ -267,16 +286,21 @@ def _clean_text(value: str) -> str:
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"\*\*|__", "", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    # 旧正文里的“阶段 3 / 16 小时 / 第 2 周”不得进入知识点
+    for phrase in find_forbidden_phrases(text):
+        text = text.replace(phrase, "")
     for source, target in FILLER_REPLACEMENTS:
         text = text.replace(source, target)
     return re.sub(r"\s+", " ", text).strip()
 
 
 def _clean_heading(raw: str) -> str:
-    """去掉“阶段 N：”前缀与“（N 小时）”后缀；通用标题返回空串。"""
+    """去掉“阶段 N：/ 知识点 N：”前缀与“（N 小时）”后缀；通用标题返回空串。"""
     title = _clean_text(raw)
     title = _STAGE_PREFIX.sub("", title)
+    title = _KNOWLEDGE_PREFIX.sub("", title)
     title = _DURATION_SUFFIX.sub("", title).strip()
+    title = re.sub(r"[（(]\s*[）)]", "", title).strip()
     title = re.sub(r"^[：:\-—]+|[：:\-—]+$", "", title).strip()
     if not title or title in GENERIC_SECTION_TITLES:
         return ""
@@ -354,13 +378,13 @@ def _build_key_points(lines: list[str], summary: str) -> list[str]:
     points: list[str] = []
     for item in lines:
         text = _clean_text(item)
-        if not text or len(text) > 120:
+        if not text or len(text) > 120 or is_vague_only(text):
             continue
         points.append(text[:80])
     if len(points) < 3:
         for sentence in _split_sentences(summary):
             text = sentence.strip("。；， ")
-            if text and text not in points:
+            if text and text not in points and not is_vague_only(text):
                 points.append(text[:80])
             if len(points) >= 6:
                 break
@@ -720,6 +744,37 @@ async def _resource_facts(
     )
 
 
+def _task_problems(task: StudyPlanTask) -> list[str]:
+    """落库前的知识点质量检查：时长/阶段表述与空话一律拒绝。"""
+    return check_learning_point(
+        summary=task.summary or "",
+        key_points=list(task.key_points or []),
+        exercises=list(task.exercises or []),
+    )
+
+
+def _ensure_valid_tasks(
+    tasks: list[StudyPlanTask],
+    *,
+    completeness: int,
+    target_title: str,
+) -> list[StudyPlanTask]:
+    """过滤不合规任务；全部被过滤时降级到画像梳理知识点。"""
+    valid = [task for task in tasks if not _task_problems(task)]
+    if len(valid) != len(tasks):
+        logger.warning(
+            "学习规划模板任务未通过质量校验，已丢弃 %s 条：%s",
+            len(tasks) - len(valid),
+            [task.title for task in tasks if _task_problems(task)][:3],
+        )
+    if valid:
+        return valid
+    fallback = _task_from_point(
+        _generic_profile_point(completeness, target_title), 0
+    )
+    return [fallback]
+
+
 async def _generate_tasks(
     db: AsyncSession,
     user: User,
@@ -730,16 +785,19 @@ async def _generate_tasks(
     target_title: str,
 ) -> tuple[list[StudyPlanTask], str, dict | None]:
     """优先走 BYOK 真实模型；未配置或失败时回退站内资源模板。"""
+    completeness = int(profile.get("profile_completeness") or 0)
     pipeline, reason = await ai_generation.create_pipeline(db, user.id)
     if pipeline is None:
         tasks = await _template_tasks(
             db,
             gaps,
-            completeness=int(profile.get("profile_completeness") or 0),
+            completeness=completeness,
             target_title=target_title,
         )
         return (
-            tasks,
+            _ensure_valid_tasks(
+                tasks, completeness=completeness, target_title=target_title
+            ),
             "rule-based",
             ai_generation.rule_trace(reason, settings.report_model_name),
         )
@@ -767,11 +825,13 @@ async def _generate_tasks(
         tasks = await _template_tasks(
             db,
             gaps,
-            completeness=int(profile.get("profile_completeness") or 0),
+            completeness=completeness,
             target_title=target_title,
         )
         return (
-            tasks,
+            _ensure_valid_tasks(
+                tasks, completeness=completeness, target_title=target_title
+            ),
             "rule-based",
             ai_generation.rule_trace("pipeline_error", settings.report_model_name),
         )
@@ -779,7 +839,14 @@ async def _generate_tasks(
     trace = ai_generation.outcome_trace(outcome)
     if outcome.source_tier in {"llm", "precomputed"}:
         tasks = _tasks_from_draft(outcome.content, gaps)
-        if tasks:
+        invalid = [task for task in tasks if _task_problems(task)]
+        if invalid:
+            logger.warning(
+                "学习规划模型输出未通过质量校验 user_id=%s invalid=%s",
+                user.id,
+                [task.title for task in invalid][:3],
+            )
+        elif tasks:
             await ai_generation.record_usage_if_llm(db, user.id, outcome)
             return tasks, "llm", trace
 
@@ -787,10 +854,16 @@ async def _generate_tasks(
     tasks = await _template_tasks(
         db,
         gaps,
-        completeness=int(profile.get("profile_completeness") or 0),
+        completeness=completeness,
         target_title=target_title,
     )
-    return tasks, "rule-based", trace
+    return (
+        _ensure_valid_tasks(
+            tasks, completeness=completeness, target_title=target_title
+        ),
+        "rule-based",
+        trace,
+    )
 
 
 async def create_plan(
@@ -873,6 +946,13 @@ async def create_plan(
     tasks, generated_by, ai_trace = await _generate_tasks(
         db, user, profile, job, payload, gaps, requested_title
     )
+    problems = [
+        (task.title, items) for task in tasks if (items := _task_problems(task))
+    ]
+    if problems:
+        # 最后一道闸：任何不合规内容都不允许落库
+        logger.error("学习规划内容未通过质量校验 tasks=%s", problems[:3])
+        raise ApiError(60010, "学习规划内容未通过质量校验，请稍后重试")
     plan.generated_by = generated_by
     plan.ai_trace = ai_trace
     for task in tasks:

@@ -8,10 +8,11 @@
 
 from __future__ import annotations
 
-import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .content_rules import find_forbidden_phrases, is_vague_only
 
 Level = Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"]
 Priority = Literal["HIGH", "MEDIUM", "LOW"]
@@ -133,8 +134,6 @@ ExerciseDifficulty = Literal["basic", "medium", "hard"]
 
 # 知识点总结的“空话”黑名单：提示词与模板兜底都不得命中
 FILLER_PHRASES = ("了解", "熟悉", "掌握")
-# 只拦整句空话（如「掌握该知识点」）；「掌握 HTTP 缓存协商」这类具体内容不误杀
-FILLER_SENTENCE = re.compile(r"^(?:了解|熟悉|掌握)[^，。；,;]*$")
 # 单条要点的长度上限：防止模型把整段正文塞进一条要点
 KEY_POINT_MAX_CHARS = 120
 KeyPointText = Annotated[str, Field(min_length=1, max_length=KEY_POINT_MAX_CHARS)]
@@ -162,10 +161,37 @@ class LearningKnowledgePoint(StrictModel):
 
     @field_validator("summary")
     @classmethod
-    def _reject_filler_summary(cls, value: str) -> str:
-        """总结必须是可验证的具体内容；只拦截整句空话，避免误杀具体表述。"""
-        if FILLER_SENTENCE.match(value):
+    def _reject_vague_summary(cls, value: str) -> str:
+        """总结必须是可验证的具体内容，不得出现阶段/时长或整句空话。"""
+        if is_vague_only(value):
             raise ValueError("summary 不得用「了解 / 熟悉 / 掌握 + 名词」的空话交差")
+        phrases = find_forbidden_phrases(value)
+        if phrases:
+            raise ValueError(f"summary 不得包含阶段/时长表述：{'、'.join(phrases)}")
+        return value
+
+    @field_validator("key_points")
+    @classmethod
+    def _reject_vague_key_points(cls, value: list[str]) -> list[str]:
+        """每条要点都要有具体内容，不能是「掌握 xx」式罗列。"""
+        for item in value:
+            if is_vague_only(item):
+                raise ValueError(f"要点不得是空话：{item[:40]}")
+            phrases = find_forbidden_phrases(item)
+            if phrases:
+                raise ValueError(f"要点不得包含阶段/时长表述：{'、'.join(phrases)}")
+        return value
+
+    @field_validator("exercises")
+    @classmethod
+    def _reject_duration_in_exercises(cls, value: list[LearningExercise]) -> list[LearningExercise]:
+        for exercise in value:
+            for text in (exercise.question, exercise.answer, exercise.explanation):
+                phrases = find_forbidden_phrases(text)
+                if phrases:
+                    raise ValueError(
+                        f"练习题不得包含阶段/时长表述：{'、'.join(phrases)}"
+                    )
         return value
 
 
