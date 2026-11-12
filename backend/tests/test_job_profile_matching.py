@@ -112,8 +112,10 @@ async def test_frontend_plan_and_recommendations(client, session_factory, market
         json={"target_job_title": "前端开发工程师"},
         headers=me["headers"],
     )
-    assert response.status_code == 201, response.text
-    plan = response.json()["data"]["plan"]
+    assert response.status_code == 202, response.text
+    plan_id = response.json()["data"]["plan"]["id"]
+    detail = await client.get(API + f"/study-plans/{plan_id}", headers=me["headers"])
+    plan = detail.json()["data"]["plan"]
     assert plan["gap_summary"]["role_key"] == "frontend"
     assert plan["gap_summary"]["direction_status"] == "MATCHED"
     assert any(task["skill_name"] == "Vue" for task in plan["tasks"])
@@ -149,8 +151,10 @@ async def test_unknown_skill_falls_back_with_pending_status(client, session_fact
         json={"target_job_title": "算法工程师"},
         headers=me["headers"],
     )
-    assert response.status_code == 201, response.text
-    plan = response.json()["data"]["plan"]
+    assert response.status_code == 202, response.text
+    plan_id = response.json()["data"]["plan"]["id"]
+    detail = await client.get(API + f"/study-plans/{plan_id}", headers=me["headers"])
+    plan = detail.json()["data"]["plan"]
     assert plan["gap_summary"]["role_key"] == "algorithm"
 
     recommend = await client.get(

@@ -170,6 +170,8 @@ class Settings(BaseSettings):
     study_plan_max_weeks: int = 12
     # 是否扣额度：MVP 暂不扣（TODO：产品确认后改为 True）
     study_plan_consume_quota: bool = False
+    # 后台生成总超时：超时标记为可重试失败，避免前端无限轮询
+    study_plan_generation_timeout_seconds: int = Field(default=300, ge=30)
 
     # 学习资源库：种子目录、抓取限制与缓存
     learning_import_dir: str = "data/learning"

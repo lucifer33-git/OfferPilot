@@ -341,8 +341,10 @@ async def test_study_plan_uses_byok_llm(
         json={"target_job_id": "job-001"},
         headers=me["headers"],
     )
-    assert response.status_code == 201, response.text
-    plan = response.json()["data"]["plan"]
+    assert response.status_code == 202, response.text
+    plan_id = response.json()["data"]["plan"]["id"]
+    detail = await client.get(f"{API}/study-plans/{plan_id}", headers=me["headers"])
+    plan = detail.json()["data"]["plan"]
     assert plan["generated_by"] == "model"
     assert plan["is_placeholder"] is False
     assert plan["ai_trace"]["source_tier"] == "llm"

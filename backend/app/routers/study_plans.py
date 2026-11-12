@@ -1,14 +1,15 @@
 """学习规划接口：创建、列表、详情、任务状态更新。
 
 鉴权：全部需要登录；计划与任务按 user_id / plan_id 双重校验归属，他人资源统一 404。
-生成逻辑为规则化版本，`generated_by` 字段标识来源，后续接入 AI 时替换实现。
+创建为异步任务：立即返回 202 与 GENERATING 计划，前端轮询详情；
+同一用户已有生成中计划时复用原计划，不重复消耗 token。
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import success
@@ -19,19 +20,27 @@ from app.models import User
 from app.schemas.study_plan import StudyPlanCreate, StudyPlanTaskUpdate
 from app.services import study_plan as study_service
 
-PlanStatus = Literal["ACTIVE", "ARCHIVED"]
+PlanStatus = Literal["GENERATING", "ACTIVE", "FAILED", "ARCHIVED"]
 
 router = APIRouter(prefix="/study-plans", tags=["学习规划"])
 
 
-@router.post("", status_code=201, summary="基于技能差距生成学习规划")
+@router.post("", status_code=202, summary="创建学习规划（后台生成，轮询详情）")
 async def create_plan(
     payload: StudyPlanCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    plan = await study_service.create_plan(db, current_user, payload)
-    return success({"plan": plan}, message="created", status_code=201)
+    plan, created = await study_service.create_plan(db, current_user, payload)
+    if created:
+        # 生成在响应之后执行；前端按 plan.id 轮询详情
+        background_tasks.add_task(study_service.run_plan_generation, plan["id"])
+    return success(
+        {"plan": plan, "in_progress": not created},
+        message="accepted" if created else "generation_in_progress",
+        status_code=202,
+    )
 
 
 @router.get("", summary="我的学习规划列表")

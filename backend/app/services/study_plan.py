@@ -12,8 +12,11 @@ AI 挂载：用户配置 BYOK 时走 `backend/ai/` 的 L2 真实调用；
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import time
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +25,7 @@ from ai.content_rules import check_learning_point, find_forbidden_phrases, is_va
 from ai.schemas import ResourceFacts, SkillGap
 from app.core.config import settings
 from app.core.errors import ApiError
+from app.db import session as db_session
 from app.learning.taxonomy import normalize_tag
 from app.models import (
     CATEGORY_COMPUTER,
@@ -48,6 +52,26 @@ LEVEL_RANK = {"BEGINNER": 1, "INTERMEDIATE": 2, "ADVANCED": 3}
 LEVEL_NAME = {1: "BEGINNER", 2: "INTERMEDIATE", 3: "ADVANCED"}
 PRIORITY_BY_GAP = {3: "HIGH", 2: "MEDIUM", 1: "LOW"}
 LEVEL_TEXT = {"BEGINNER": "入门", "INTERMEDIATE": "进阶", "ADVANCED": "高阶"}
+
+# 后台生成状态：GENERATING 期间同一用户只允许一个任务，避免重复消耗 token
+PLAN_GENERATING = "GENERATING"
+PLAN_ACTIVE = "ACTIVE"
+PLAN_FAILED = "FAILED"
+GENERATION_STAGE_LABELS = {
+    "queued": "正在准备画像与技能差距",
+    "generating": "正在生成知识点与练习",
+    "validating": "正在校验内容并保存",
+    "done": "已完成",
+    "failed": "生成失败",
+}
+# 生成中的互斥锁按事件循环隔离，兼容测试里的多事件循环
+_admission_locks: dict[int, asyncio.Lock] = {}
+
+
+def _admission_lock() -> asyncio.Lock:
+    loop_id = id(asyncio.get_running_loop())
+    return _admission_locks.setdefault(loop_id, asyncio.Lock())
+
 
 # 单份计划最多展示的知识点数量，与历史任务上限保持一致
 MAX_KNOWLEDGE_POINTS = 6
@@ -127,6 +151,61 @@ def _generation_flags(plan: StudyPlan) -> tuple[str, bool]:
     return ("model" if is_model else "template"), not is_model
 
 
+def _generation_meta(plan: StudyPlan) -> dict:
+    return dict((plan.ai_trace or {}).get("generation") or {})
+
+
+def _generation_info(plan: StudyPlan) -> dict | None:
+    """生成中/失败时返回进度信息；已完成计划不额外占字段。"""
+    if plan.status not in {PLAN_GENERATING, PLAN_FAILED}:
+        return None
+    meta = _generation_meta(plan)
+    started_ts = meta.get("started_ts")
+    elapsed = None
+    started_at = None
+    if isinstance(started_ts, (int, float)) and started_ts > 0:
+        elapsed = max(0, int(time.time() - float(started_ts)))
+        started_at = iso_now(datetime.fromtimestamp(float(started_ts), UTC))
+    stage = str(
+        meta.get("stage") or ("generating" if plan.status == PLAN_GENERATING else "failed")
+    )
+    return {
+        "stage": stage,
+        "stage_label": GENERATION_STAGE_LABELS.get(stage, "正在生成"),
+        "started_at": started_at,
+        "elapsed_seconds": elapsed,
+        "retryable": plan.status == PLAN_FAILED,
+        "error_code": meta.get("error_code"),
+        "error_text": meta.get("error_text"),
+    }
+
+
+def _is_generation_stale(plan: StudyPlan) -> bool:
+    started_ts = _generation_meta(plan).get("started_ts")
+    if not isinstance(started_ts, (int, float)) or started_ts <= 0:
+        return True
+    return time.time() - float(started_ts) > settings.study_plan_generation_timeout_seconds
+
+
+def _mark_generation_failed(
+    plan: StudyPlan, *, code: str, text: str, retryable: bool = True
+) -> None:
+    trace = dict(plan.ai_trace or {})
+    meta = dict(trace.get("generation") or {})
+    meta.update(
+        {
+            "stage": "failed",
+            "finished_ts": time.time(),
+            "error_code": code,
+            "error_text": text,
+            "retryable": retryable,
+        }
+    )
+    trace["generation"] = meta
+    plan.ai_trace = trace
+    plan.status = PLAN_FAILED
+
+
 def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
     done = sum(1 for item in tasks if item.status == "DONE")
     total = len(tasks)
@@ -137,6 +216,8 @@ def _plan_dict(plan: StudyPlan, tasks: list[StudyPlanTask]) -> dict:
         "target_job_id": plan.target_job_id,
         "target_job_title": plan.target_job_title,
         "status": plan.status,
+        # 生成中/失败时提供阶段、已用时间与重试标记，前端据此区分三种状态
+        "generation": _generation_info(plan),
         "generated_by": generated_by,
         "is_placeholder": is_placeholder,
         "generator": {
@@ -167,6 +248,7 @@ def _summary_dict(plan: StudyPlan, done: int, total: int) -> dict:
         "title": plan.title,
         "target_job_title": plan.target_job_title,
         "status": plan.status,
+        "generation": _generation_info(plan),
         "generated_by": generated_by,
         "is_placeholder": is_placeholder,
         "progress_percent": round(done / total * 100) if total else 0,
@@ -866,9 +948,10 @@ async def _generate_tasks(
     )
 
 
-async def create_plan(
+async def _plan_context(
     db: AsyncSession, user: User, payload: StudyPlanCreate
 ) -> dict:
+    """计算画像、岗位与技能差距：创建时先落库，后台生成时按同一口径复算。"""
     profile = await profile_service.serialize_profile(db, user)
     job = await _target_job(db, payload, profile["target_job_titles"] or [])
     titles = [
@@ -910,64 +993,229 @@ async def create_plan(
         "fallback_tags": job_profiles.fallback_tags_for(role),
         "requested_job_title": requested_title,
     }
+    return {
+        "profile": profile,
+        "job": job,
+        "role": role,
+        "skills": skills,
+        "gaps": gaps,
+        "gap_summary": gap_summary,
+        "plan_title": plan_title,
+        "requested_title": requested_title,
+        "direction_status": direction_status,
+    }
 
-    plan = StudyPlan(
-        user_id=user.id,
-        title=plan_title,
-        target_job_id=job.id if job else None,
-        target_job_title=requested_title,
-        # 历史列保留默认值，不再作为业务输入或输出
-        horizon_weeks=4,
-        status="ACTIVE",
-        generated_by="rule-based",
-        gap_summary=gap_summary,
-        ai_trace=None,
-    )
-    db.add(plan)
 
-    if requested_title:
-        detected = (
-            role.skills if role is not None else [item["name"] for item in skills]
-        )
-        db.add(
-            LearningDemandFeedback(
-                user_id=user.id,
-                target_job_title=requested_title[:128],
-                role_key=role.role_key if role else None,
-                role_name=role.role_name if role else None,
-                direction_status=direction_status,
-                detected_skills=job_profiles.normalize_skill_names(detected),
-                source="STUDY_PLAN",
+def _set_generation_stage(plan: StudyPlan, stage: str) -> None:
+    trace = dict(plan.ai_trace or {})
+    meta = dict(trace.get("generation") or {})
+    meta["stage"] = stage
+    trace["generation"] = meta
+    plan.ai_trace = trace
+
+
+def _finished_trace(ai_trace: dict | None, previous: dict) -> dict:
+    """保留创建时的请求快照与开始时间，写入完成阶段。"""
+    trace = dict(ai_trace or {})
+    meta = dict(previous.get("generation") or {})
+    meta.update({"stage": "done", "finished_ts": time.time()})
+    trace["generation"] = meta
+    trace["request"] = previous.get("request")
+    return trace
+
+
+async def create_plan(
+    db: AsyncSession, user: User, payload: StudyPlanCreate
+) -> tuple[dict, bool]:
+    """创建学习规划：立即返回 GENERATING，生成由后台任务执行。
+
+    同一用户同一时间只允许一个生成中计划；重复提交直接复用原计划，
+    避免刷新或连点导致重复消耗 token。
+    """
+    async with _admission_lock():
+        existing = await db.scalar(
+            select(StudyPlan)
+            .where(
+                StudyPlan.user_id == user.id,
+                StudyPlan.status == PLAN_GENERATING,
             )
+            .order_by(StudyPlan.created_at.desc())
+            .limit(1)
         )
+        if existing is not None:
+            if not _is_generation_stale(existing):
+                return _plan_dict(existing, []), False
+            _mark_generation_failed(
+                existing,
+                code="generation_stale",
+                text="上一次生成已超时，可以重新发起",
+            )
+            await db.commit()
 
-    await db.flush()
+        context = await _plan_context(db, user, payload)
+        plan = StudyPlan(
+            user_id=user.id,
+            title=context["plan_title"],
+            target_job_id=context["job"].id if context["job"] else None,
+            target_job_title=context["requested_title"],
+            # 历史列保留默认值，不再作为业务输入或输出
+            horizon_weeks=4,
+            status=PLAN_GENERATING,
+            generated_by="rule-based",
+            gap_summary=context["gap_summary"],
+            ai_trace={
+                "generation": {"stage": "queued", "started_ts": time.time()},
+                "request": {
+                    "target_job_id": payload.target_job_id,
+                    "target_job_title": payload.target_job_title,
+                    "focus": list(payload.focus or []),
+                },
+            },
+        )
+        db.add(plan)
 
-    tasks, generated_by, ai_trace = await _generate_tasks(
-        db, user, profile, job, payload, gaps, requested_title
-    )
-    problems = [
-        (task.title, items) for task in tasks if (items := _task_problems(task))
-    ]
-    if problems:
-        # 最后一道闸：任何不合规内容都不允许落库
-        logger.error("学习规划内容未通过质量校验 tasks=%s", problems[:3])
-        raise ApiError(60010, "学习规划内容未通过质量校验，请稍后重试")
-    plan.generated_by = generated_by
-    plan.ai_trace = ai_trace
-    for task in tasks:
-        task.plan_id = plan.id
-        db.add(task)
+        requested_title = context["requested_title"]
+        if requested_title:
+            role = context["role"]
+            detected = (
+                role.skills
+                if role is not None
+                else [item["name"] for item in context["skills"]]
+            )
+            db.add(
+                LearningDemandFeedback(
+                    user_id=user.id,
+                    target_job_title=requested_title[:128],
+                    role_key=role.role_key if role else None,
+                    role_name=role.role_name if role else None,
+                    direction_status=context["direction_status"],
+                    detected_skills=job_profiles.normalize_skill_names(detected),
+                    source="STUDY_PLAN",
+                )
+            )
 
-    # 未定口径：学习规划是否扣额度，默认不扣（TODO：产品确认后打开配置）
-    if settings.study_plan_consume_quota:
-        await consume_quota(db, user)
+        await db.flush()
+        await db.commit()
+        await db.refresh(plan)
+        return _plan_dict(plan, []), True
 
-    await db.commit()
-    await db.refresh(plan)
-    for task in tasks:
-        await db.refresh(task)
-    return _plan_dict(plan, tasks)
+
+async def run_plan_generation(plan_id: str) -> None:
+    """后台生成知识点：独立会话，失败/超时都落成可重试的 FAILED 状态。"""
+    async with db_session.session_scope() as db:
+        plan = await db.get(StudyPlan, plan_id)
+        if plan is None or plan.status != PLAN_GENERATING:
+            return
+        user = await db.get(User, plan.user_id)
+        if user is None:
+            _mark_generation_failed(
+                plan, code="user_missing", text="用户不存在，无法生成学习计划", retryable=False
+            )
+            await db.commit()
+            return
+
+        trace = dict(plan.ai_trace or {})
+        try:
+            payload = StudyPlanCreate(**dict(trace.get("request") or {}))
+        except Exception:
+            _mark_generation_failed(
+                plan, code="invalid_request", text="请求参数缺失，请重新创建", retryable=True
+            )
+            await db.commit()
+            return
+
+        _set_generation_stage(plan, "generating")
+        await db.commit()
+
+        try:
+            context = await _plan_context(db, user, payload)
+            tasks, generated_by, ai_trace = await asyncio.wait_for(
+                _generate_tasks(
+                    db,
+                    user,
+                    context["profile"],
+                    context["job"],
+                    payload,
+                    context["gaps"],
+                    context["requested_title"],
+                ),
+                timeout=settings.study_plan_generation_timeout_seconds,
+            )
+            problems = [
+                (task.title, items) for task in tasks if (items := _task_problems(task))
+            ]
+            if problems:
+                # 最后一道闸：任何不合规内容都不允许落库
+                logger.error("学习规划内容未通过质量校验 tasks=%s", problems[:3])
+                raise ApiError(60010, "学习规划内容未通过质量校验，请稍后重试")
+
+            _set_generation_stage(plan, "validating")
+            await db.commit()
+
+            plan.title = context["plan_title"]
+            plan.target_job_id = context["job"].id if context["job"] else None
+            plan.target_job_title = context["requested_title"]
+            plan.gap_summary = context["gap_summary"]
+            plan.generated_by = generated_by
+            plan.ai_trace = _finished_trace(ai_trace, trace)
+            for task in tasks:
+                task.plan_id = plan.id
+                db.add(task)
+
+            # 未定口径：学习规划是否扣额度，默认不扣（TODO：产品确认后打开配置）
+            if settings.study_plan_consume_quota:
+                await consume_quota(db, user)
+
+            plan.status = PLAN_ACTIVE
+            await db.commit()
+        except asyncio.CancelledError:
+            raise
+        except TimeoutError:
+            logger.warning("学习规划生成超时 plan_id=%s", plan_id)
+            _mark_generation_failed(
+                plan,
+                code="generation_timeout",
+                text="生成超时，请稍后重试",
+            )
+            await db.commit()
+        except ApiError as exc:
+            _mark_generation_failed(
+                plan, code=str(exc.code), text=exc.message or "生成失败，请重试"
+            )
+            await db.commit()
+        except Exception:
+            logger.exception("学习规划后台生成失败 plan_id=%s", plan_id)
+            _mark_generation_failed(
+                plan, code="generation_failed", text="生成失败，请稍后重试"
+            )
+            await db.commit()
+
+
+async def recover_interrupted_plans() -> int:
+    """启动兜底：只把已超时的 GENERATING 计划标记为可重试失败。
+
+    多进程部署时不能一启动就清空所有生成中计划，否则会误杀其它 worker 正在跑的任务；
+    未超时的残留计划由 `create_plan` 的互斥逻辑在下次请求时兜底处理。
+    """
+    async with db_session.session_scope() as db:
+        plans = list(
+            (
+                await db.scalars(
+                    select(StudyPlan).where(StudyPlan.status == PLAN_GENERATING)
+                )
+            ).all()
+        )
+        stale = [plan for plan in plans if _is_generation_stale(plan)]
+        for plan in stale:
+            _mark_generation_failed(
+                plan,
+                code="generation_interrupted",
+                text="服务重启导致生成中断，请重新发起",
+            )
+        if stale:
+            await db.commit()
+            logger.warning("学习规划：%s 个超时的生成任务已标记为失败", len(stale))
+        return len(stale)
 
 
 async def list_plans(
@@ -1062,5 +1310,7 @@ __all__ = [
     "create_plan",
     "get_plan",
     "list_plans",
+    "recover_interrupted_plans",
+    "run_plan_generation",
     "update_task_status",
 ]
