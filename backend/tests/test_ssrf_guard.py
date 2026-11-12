@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import httpcore
 import httpx
 import pytest
 
 from app.core.errors import ApiError
-from app.core.ssrf import PinnedTarget, build_pinned_transport, resolve_public_target
+from app.core.ssrf import (
+    PinnedTarget,
+    build_pinned_sync_transport,
+    build_pinned_transport,
+    resolve_public_target,
+)
 from app.services import ai_config as ai_service
 
 BLOCKED = "该地址不被允许"
@@ -113,6 +119,31 @@ async def test_transport_pins_validated_ip():
     transport = build_pinned_transport(target)
     assert transport._pool._network_backend._ip == "8.8.8.8"
     await transport.aclose()
+
+
+def test_sync_transport_builds_and_pins_validated_ip():
+    """回归：httpcore 1.0.9 没有 SyncConnectionPool，构造同步 transport 不能抛错。"""
+    target = PinnedTarget(
+        url="https://api.example.com/v1/chat/completions",
+        scheme="https",
+        host="api.example.com",
+        port=443,
+        ip="8.8.8.8",
+    )
+    transport = build_pinned_sync_transport(target)
+    assert transport._pool._network_backend._ip == "8.8.8.8"
+
+    client = httpx.Client(transport=transport)
+    try:
+        assert client._transport is transport
+    finally:
+        client.close()
+
+
+def test_httpcore_exports_sync_and_async_pool_classes():
+    """锁住两个连接池类名：拼写错了应该在测试里暴露，而不是线上 43ms 失败。"""
+    assert hasattr(httpcore, "ConnectionPool")
+    assert hasattr(httpcore, "AsyncConnectionPool")
 
 
 class _FakeResponse:
