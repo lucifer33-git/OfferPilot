@@ -29,45 +29,57 @@ sort_weight: 125
 - 会用 npm 安装依赖、运行 `npm run dev`。
 - 了解 Promise 与 `async/await`。
 
-## 分阶段学习路径
+## 知识点拆解
 
-**阶段 1：工程与模板（4 小时）**
+### 知识点 1：工程与模板
 
-用 Vite 创建项目：`npm create vite@latest my-app -- --template vue`，安装依赖后运行。掌握单文件组件的 `template/script/style` 三段结构，`v-if`、`v-for`、`v-bind`、`v-on`、`v-model`。`v-for` 必须写 `:key`，避免复用错位。
+**概念**：用 Vite 创建项目：`npm create vite@latest my-app -- --template vue`，安装依赖后运行。
 
-**阶段 2：响应式与组合式 API（12 小时）**
+**为什么重要**：掌握单文件组件的 `template/script/style` 三段结构，`v-if`、`v-for`、`v-bind`、`v-on`、`v-model`。`v-for` 必须写 `:key`，避免复用错位。
 
-`ref` 适合基本类型与单个对象，模板中自动解包；`reactive` 适合对象，但解构会丢失响应性。`computed` 用于派生值，`watch` 用于副作用，`watchEffect` 自动收集依赖。把逻辑抽成 `useXxx` 组合函数，例如 `useTaskFilter`、`useRequest`。
+**易错点**：解构 `reactive` 对象后继续使用解构变量，响应性丢失。
 
-```vue
-<script setup>
-import { computed, ref } from 'vue'
+**可执行练习**：用 Vite 创建 Vue3 项目，实现一个计数器与待办清单，不使用任何 UI 组件库。
 
-const tasks = ref([{ id: 1, title: '学习 Vue3', done: false }])
-const keyword = ref('')
-const filtered = computed(() =>
-  tasks.value.filter((task) => task.title.includes(keyword.value.trim())
-)
-function toggle(id) {
-  const task = tasks.value.find((item) => item.id === id)
-  if (task) task.done = !task.done
-}
-</script>
-```
+### 知识点 2：响应式与组合式 API
 
-**阶段 3：组件通信与表单（10 小时）**
+**概念**：`ref` 适合基本类型与单个对象，模板中自动解包；`reactive` 适合对象，但解构会丢失响应性。
 
-掌握 `props` 向下、`emit` 向上、`v-model` 双向绑定、插槽与作用域插槽。复杂状态不要层层透传，交给 Pinia。表单要处理校验、提交中状态、失败重试与重复提交。
+**为什么重要**：`computed` 用于派生值，`watch` 用于副作用，`watchEffect` 自动收集依赖。把逻辑抽成 `useXxx` 组合函数，例如 `useTaskFilter`、`useRequest`。```vue <script setup> import { computed, ref } from 'vue' const tasks = ref([{ id: 1, title: '学习 Vue3', done: false }]) const keyword = ref('') const filtered = computed(() => tasks.value.filter((task) => task.title.includes(keyword.value.trim()) ) function toggle(id) { const task = tasks.value.find((item) => item.id === id) if (task) task.done = !task.done } </script> ```
 
-**阶段 4：路由与状态管理（12 小时）**
+**易错点**：在 `watch` 中修改被监听的值，造成循环触发。
 
-Vue Router：动态路由、嵌套路由、编程式导航、路由守卫。Pinia：`defineStore`、`state/getters/actions`，组件中用 `storeToRefs` 保留响应性。接口层单独封装，统一处理超时、错误码与加载状态。
+**可执行练习**：把待办清单拆成 `TaskList`、`TaskItem`、`TaskForm` 三个组件，用 props/emit 通信。
 
-**阶段 5：综合项目（12 小时）**
+### 知识点 3：组件通信与表单
 
-做一个任务管理单页应用：任务列表、筛选、新增、编辑、删除、详情页、登录态模拟。要求组件单文件不超过 300 行，接口请求与业务逻辑分离，关键路径有错误提示与空态。
+**概念**：需要能说明并实际使用 `props` 向下、`emit` 向上、`v-model` 双向绑定、插槽与作用域插槽。
 
-交付前做一次自检：确认所有列表都有 `:key`，所有异步按钮都有提交中状态，所有页面都能处理空数据与请求失败。把公共的加载态、错误提示抽成组合函数，避免每个页面各写一套。最后用生产构建产物验证一次，开发环境正常不代表上线正常。
+**为什么重要**：复杂状态不要层层透传，交给 Pinia。表单要处理校验、提交中状态、失败重试与重复提交。
+
+**易错点**：用 `v-if` 和 `v-for` 同时作用在同一元素上，优先级与可读性都差。
+
+**可执行练习**：增加 `useTaskStore`，管理任务增删改查与筛选条件，组件通过 `storeToRefs` 读取。
+
+### 知识点 4：路由与状态管理
+
+**概念**：Vue Router：动态路由、嵌套路由、编程式导航、路由守卫。
+
+**为什么重要**：Pinia：`defineStore`、`state/getters/actions`，组件中用 `storeToRefs` 保留响应性。接口层单独封装，统一处理超时、错误码与加载状态。
+
+**易错点**：所有状态都放进全局 store，组件本身失去内聚性。
+
+**可执行练习**：配置 Vue Router，增加 `/tasks` 与 `/tasks/:id` 两个路由，详情页展示任务信息。
+
+### 知识点 5：综合项目
+
+**概念**：做一个任务管理单页应用：任务列表、筛选、新增、编辑、删除、详情页、登录态模拟。
+
+**为什么重要**：要求组件单文件不超过 300 行，接口请求与业务逻辑分离，关键路径有错误提示与空态。交付前做一次自检：确认所有列表都有 `:key`，所有异步按钮都有提交中状态，所有页面都能处理空数据与请求失败。把公共的加载态、错误提示抽成组合函数，避免每个页面各写一套。最后用生产构建产物验证一次，开发环境正常不代表上线正常。
+
+**易错点**：接口请求直接写在模板组件里，无法复用也难以测试。
+
+**可执行练习**：封装 `request` 函数，统一处理 `loading`、错误提示与超时；用一个公开 JSON 接口验证。
 
 ## 可执行练习
 
