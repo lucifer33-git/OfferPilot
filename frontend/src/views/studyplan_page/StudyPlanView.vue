@@ -155,8 +155,6 @@ const mockMode = isMockMode()
 const { requireAuth } = useAuthGuard()
 
 const POLL_INTERVAL = 2000
-// 后端 300 秒超时；前端多留 30 秒兜底，避免轮询永不结束
-const CLIENT_TIMEOUT_SECONDS = 330
 
 const contentRef = ref(null)
 const dialogVisible = ref(false)
@@ -277,10 +275,8 @@ function startTimers() {
   startedAt = Date.now()
   elapsed.value = 0
   tickTimer = setInterval(() => {
+    // 只负责展示已用时间；是否超时以服务端 status / error_code 为准
     elapsed.value = Math.floor((Date.now() - startedAt) / 1000)
-    if (elapsed.value > CLIENT_TIMEOUT_SECONDS) {
-      finishFailed({ errorCode: 'generation_timeout', errorText: '生成超时，请重试' })
-    }
   }, 1000)
   pollTimer = setInterval(pollPlan, POLL_INTERVAL)
 }
