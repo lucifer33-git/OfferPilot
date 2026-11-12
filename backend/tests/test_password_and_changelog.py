@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from tests.helpers import PASSWORD
@@ -114,11 +116,18 @@ async def test_changelog_is_public_and_sorted(client):
     response = await client.get(f"{API}/changelog")
     assert response.status_code == 200, response.text
     data = response.json()["data"]
-    assert data["latest_version"] == "0.3.0"
+    assert data["latest_version"] == "0.3.1"
     assert data["items"]
+    # 老版本条目必须保留，跨版本进来的用户仍能看到历史
+    versions = [item["version"] for item in data["items"]]
+    assert "0.3.0" in versions
     released = [item["released_at"] for item in data["items"]]
     assert released == sorted(released, reverse=True)
     assert data["items"][0]["version"] == data["latest_version"]
     for entry in data["items"][0]["entries"]:
         assert entry["type"] in {"feature", "fix", "improvement"}
         assert entry["text"]
+    # 面向用户的文案不出现实现细节
+    latest_text = json.dumps(data["items"][0], ensure_ascii=False)
+    for banned in ("httpcore", "KaTeX", "60010"):
+        assert banned not in latest_text
