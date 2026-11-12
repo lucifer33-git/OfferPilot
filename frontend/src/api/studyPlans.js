@@ -77,9 +77,10 @@ export function normalizeKnowledgePoint(task = {}) {
     title: task.title || '未命名知识点',
     category,
     categoryLabel: KNOWLEDGE_CATEGORY_META[category].label,
-    // 旧版任务把正文写在 description
+    // 旧版任务把正文写在 description；key_points 为空时提示重新生成
     summary: String(task.summary || task.description || '').trim(),
     keyPoints,
+    needsRebuild: Boolean(task.needs_rebuild) || keyPoints.length === 0,
     exercises,
     sourceHint: task.source_hint || '',
     skillName: task.skill_name || '',
