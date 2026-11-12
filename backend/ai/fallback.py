@@ -60,7 +60,7 @@ def template_report(facts: ReportFacts) -> ReportDraft:
     if facts.gaps:
         action_plan.append(
             ActionPhase(
-                phase="第 1–2 周",
+                phase="先修阶段",
                 actions=[
                     f"补齐 {gap.skill_name}（目标 {gap.required_level}）"
                     for gap in facts.gaps[:3]
@@ -69,7 +69,7 @@ def template_report(facts: ReportFacts) -> ReportDraft:
         )
     action_plan.append(
         ActionPhase(
-            phase="第 3–4 周",
+            phase="冲刺阶段",
             actions=[
                 "把项目成果改写为可量化指标（性能 / 用户量 / 提效比例）",
                 "按目标岗位准备 2 个 STAR 面试案例",

@@ -252,7 +252,7 @@ async def _build_content(
     if gaps:
         action_plan.append(
             {
-                "phase": "第 1–2 周",
+                "phase": "先修阶段",
                 "actions": [
                     f"补齐 {gap['skill_name']}"
                     f"（目标 {LEVEL_LABEL.get(gap['required_level'], '掌握')}）"
@@ -262,7 +262,7 @@ async def _build_content(
         )
     action_plan.append(
         {
-            "phase": "第 3–4 周",
+            "phase": "冲刺阶段",
             "actions": ["把项目成果改写为可量化指标（性能 / 用户量 / 提效比例）"],
         }
     )
