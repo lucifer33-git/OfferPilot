@@ -463,6 +463,60 @@ async def test_stale_generating_plan_is_recovered(
     assert stale_plan["generation"]["error_code"] == "generation_stale"
 
 
+async def test_startup_recovery_reclaims_all_generating_plans(
+    session_factory, user_factory
+):
+    """单 worker：启动时所有 GENERATING 都已失联，立即置失败且不碰其它状态。"""
+    from app.models import StudyPlan
+    from app.services import study_plan as study_plan_service
+
+    me = await user_factory(phone="13900000036")
+    async with session_factory() as session:
+        recent = StudyPlan(
+            user_id=me["id"],
+            title="刚刚开始的计划",
+            target_job_title="前端开发工程师",
+            horizon_weeks=4,
+            status="GENERATING",
+            generated_by="rule-based",
+            # 未超时：仍应立即回收
+            ai_trace={"generation": {"stage": "generating", "started_ts": time.time()}},
+        )
+        active = StudyPlan(
+            user_id=me["id"],
+            title="已完成的计划",
+            horizon_weeks=4,
+            status="ACTIVE",
+            generated_by="rule-based",
+        )
+        archived = StudyPlan(
+            user_id=me["id"],
+            title="已归档的计划",
+            horizon_weeks=4,
+            status="ARCHIVED",
+            generated_by="rule-based",
+        )
+        session.add_all([recent, active, archived])
+        await session.commit()
+        recent_id, active_id, archived_id = recent.id, active.id, archived.id
+
+    recovered = await study_plan_service.recover_interrupted_plans()
+    assert recovered == 1
+
+    async with session_factory() as session:
+        recent_plan = await session.get(StudyPlan, recent_id)
+        active_plan = await session.get(StudyPlan, active_id)
+        archived_plan = await session.get(StudyPlan, archived_id)
+
+    assert recent_plan.status == "FAILED"
+    generation = recent_plan.ai_trace["generation"]
+    assert generation["error_code"] == "generation_interrupted"
+    assert generation["retryable"] is True
+    # 其它状态不受影响
+    assert active_plan.status == "ACTIVE"
+    assert archived_plan.status == "ARCHIVED"
+
+
 async def test_legacy_task_prompts_rebuild_and_rebuild_yields_points(
     client: AsyncClient, market, user_factory, session_factory
 ):
