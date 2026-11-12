@@ -38,61 +38,57 @@ pip install pandas matplotlib openpyxl jupyterlab
 
 - 不需要先学机器学习；本文不涉及建模。
 
-## 分阶段学习路径
+## 知识点拆解
 
-**阶段 1：读入与体检（8 小时）**
+### 知识点 1：读入与体检
 
-掌握 `read_csv`、`read_excel` 的常用参数：`header`、`names`、`na_values`、`dtype`、`parse_dates`。数据到手先做五件事：
+**概念**：需要能说明并实际使用 `read_csv`、`read_excel` 的常用参数：`header`、`names`、`na_values`、`dtype`、`parse_dates`。
 
-```python
-df.shape          # 行数、列数
-df.dtypes         # 每列类型
-df.head()         # 前几行
-df.isna().sum()   # 每列缺失数量
-df.describe()     # 数值列分布
-```
+**为什么重要**：数据到手先做五件事： ```python df.shape          # 行数、列数 df.dtypes         # 每列类型 df.head()         # 前几行 df.isna().sum()   # 每列缺失数量 df.describe()     # 数值列分布 ``` 再检查主键是否唯一、分类值是否有前后空格、金额列是否被读成字符串。产出：一份数据体检记录。
 
-再检查主键是否唯一、分类值是否有前后空格、金额列是否被读成字符串。产出：一份数据体检记录。
+**易错点**：在切片上直接赋值，触发 `SettingWithCopyWarning`；需要修改时用 `.copy()` 或在原表上操作。
 
-**阶段 2：清洗与类型转换（10 小时）**
+**可执行练习**：下载 `adult.data`，用 `header=None` 读入，按官方变量说明补列名。
 
-练缺失值处理（删除、填充、保留并标记）、字符串清洗（`str.strip`、`str.replace`）、类型转换（`to_numeric`、`to_datetime`、`astype("category")`）、去重、异常值识别。原则是“先记录处理规则，再改数据”，不要静默删行。
+### 知识点 2：清洗与类型转换
 
-**阶段 3：聚合与合并（10 小时）**
+**概念**：练缺失值处理（删除、填充、保留并标记）、字符串清洗（`str.strip`、`str.replace`）、类型转换（`to_numeric`、`to_datetime`、`astype("category")`）、去重、异常值识别。
 
-掌握 `groupby` + `agg`、`pivot_table`、`merge`、`concat`。重点理解 `merge` 的 `how` 与 `validate` 参数，避免多对多连接导致行数膨胀。
+**为什么重要**：原则是“先记录处理规则，再改数据”，不要静默删行。
 
-```python
-summary = (
-    df.groupby("education", as_index=False)
-      .agg(avg_hours=("hours_per_week", "mean"),
-           users=("age", "size"))
-      .sort_values("users", ascending=False)
-)
-```
+**易错点**：用 `merge` 前不检查键的唯一性，导致一对多连接后行数暴涨，汇总指标全部偏大。
 
-**阶段 4：可视化（8 小时）**
+**可执行练习**：把 `?` 识别为缺失值，统计每列缺失比例；不要直接删除超过 30% 缺失的列，先说明原因。
 
-用 matplotlib 画横向条形图、折线图、散点图。中文环境需要设置字体，否则会出现方框：
+### 知识点 3：聚合与合并
 
-```python
-import matplotlib.pyplot as plt
+**概念**：需要能说明并实际使用 `groupby` + `agg`、`pivot_table`、`merge`、`concat`。
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei"]
-plt.rcParams["axes.unicode_minus"] = False
+**为什么重要**：重点理解 `merge` 的 `how` 与 `validate` 参数，避免多对多连接导致行数膨胀。```python summary = ( df.groupby("education", as_index=False) .agg(avg_hours=("hours_per_week", "mean"), users=("age", "size")) .sort_values("users", ascending=False) ) ```
 
-top = summary.head(8).iloc[::-1]
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.barh(top["education"], top["users"])
-ax.set_xlabel("样本人数")
-ax.set_title("不同学历的样本人数")
-fig.tight_layout()
-fig.savefig("education_users.png", dpi=150)
-```
+**易错点**：把缺失值填成 0 却不说明业务含义；收入和工时填 0 会直接改变均值。
 
-**阶段 5：完整分析（8 小时）**
+**可执行练习**：清洗收入标签：去掉首尾空格和末尾句点，确认只剩两个取值。
 
-把前四阶段串成一个脚本：读入 → 清洗 → 聚合 → 画图 → 写出结论。脚本要能从空环境一键运行，不能依赖手动改过的单元格。
+### 知识点 4：可视化
+
+**概念**：用 matplotlib 画横向条形图、折线图、散点图。
+
+**为什么重要**：中文环境需要设置字体，否则会出现方框： ```python import matplotlib.pyplot as plt plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei"] plt.rcParams["axes.unicode_minus"] = False top = summary.head(8).iloc[::-1] fig, ax = plt.subplots(figsize=(8, 4.5)) ax.barh(top["education"], top["users"]) ax.set_xlabel("样本人数") ax.set_title("不同学历的样本人数") fig.tight_layout() fig.savefig("education_users.png", dpi=150) ```
+
+**易错点**：用 `astype(int)` 转换含缺失的浮点列，直接报错；应先决定填充还是保留缺失。
+
+**可执行练习**：计算不同 `education` 人群的高收入比例，按比例降序排列，保留样本量小于 30 的组并标注“样本不足”。
+
+### 知识点 5：完整分析
+
+**概念**：把前四阶段串成一个脚本：读入 → 清洗 → 聚合 → 画图 → 写出结论。
+
+**为什么重要**：脚本要能从空环境一键运行，不能依赖手动改过的单元格。
+
+**易错点**：图表没有标题、单位和样本量，读者无法判断结论是否可信。
+
+**可执行练习**：计算 `sex` 与 `income` 的交叉表，分别给出数量和行百分比，避免只看百分比造成误判。
 
 ## 可执行练习
 
