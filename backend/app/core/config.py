@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Agent-Job-Search API"
-    app_version: str = "0.1.0"
+    app_version: str = "1.0.0"
     # 默认按生产环境校验：忘记设置 APP_ENV 时按最严格策略启动（fail-closed）
     app_env: Literal["local", "test", "staging", "production"] = "production"
     api_v1_prefix: str = "/api/v1"
