@@ -1,6 +1,25 @@
 {
-  "latest_version": "0.3.1",
+  "latest_version": "1.0.0",
   "items": [
+    {
+      "version": "1.0.0",
+      "title": "OfferPilot 1.0 正式发布",
+      "released_at": "2026-11-13",
+      "entries": [
+        { "type": "feature", "text": "三校开放注册：上财、北邮、武汉理工凭学号与邀请码注册，各校按自己的学号规则校验" },
+        { "type": "feature", "text": "新用户注册后 14 天内生成简历不消耗额度，每日签到还能继续领取" },
+        { "type": "feature", "text": "简历生成支持导出 PDF 与 LaTeX 源文件，排版可自行微调" },
+        { "type": "feature", "text": "站内 AI 助手支持多轮问答，会话可以随时接着聊" },
+        { "type": "feature", "text": "学习规划按知识点生成，每个知识点都有总结、要点和配套练习" },
+        { "type": "feature", "text": "60 篇学习资源覆盖计算机、金融财会、英语语法、高数、线代与概率论六大类" },
+        { "type": "feature", "text": "社区支持发帖、评论与点赞，内容经人工审核后展示" },
+        { "type": "feature", "text": "岗位数据仪表盘集中查看招聘趋势与技能需求" },
+        { "type": "feature", "text": "意见反馈可直接提交，也能在站内查看处理进度" },
+        { "type": "feature", "text": "站内更新日志，每次版本变化都能在右上角看到" },
+        { "type": "feature", "text": "账号安全：支持修改密码，连续输错密码会临时锁定并提示剩余等待时间" },
+        { "type": "improvement", "text": "日间暖色与夜间深蓝两套主题，可跟随系统或手动切换" }
+      ]
+    },
     {
       "version": "0.3.1",
       "title": "学习内容排版与生成体验改进",
