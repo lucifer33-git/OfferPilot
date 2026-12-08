@@ -11,7 +11,7 @@
 
 ## 与我的协作方式
 
-- 从AGENT_PROMPT找到自己对应的prompt, 理解并坚定不移的执行
+- 从 `Product_Manager` 找到自己对应的 prompt 或技能/素材包（开发角色提示词见 `Product_Manager/roles/`，前端/后端资源见 `Product_Manager/FrontEnd/`、`Product_Manager/BackEnd/`），理解并坚定不移的执行
 - 每个任务存在任何歧义, 停止一切修改行为, 重新向我确认, 得到批准后开始工作
 - 每次产出必须有日志记录, 每条日志应表明产出内容, 时间戳 , 产出者
 - 每次生成后给出Markdown格式的简单更新说明, 留下

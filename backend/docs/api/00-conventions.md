@@ -16,7 +16,7 @@
 | 媒体类型 | 请求与响应均为 `application/json; charset=utf-8`；除 `204` 外响应体恒为 JSON |
 | 字符集 | UTF-8 |
 | 时间 | RFC 3339 带时区偏移，如 `2026-11-01T17:30:00+08:00`；纯日期 `2026-11-01`；服务端存储 UTC |
-| 标识 | 资源主键为 UUID v7 字符串（36 位），不暴露自增整数（对齐 `AGENT_PROMPT/dbmsAG.md`） |
+| 标识 | 资源主键为 UUID v7 字符串（36 位），不暴露自增整数（对齐 `Product_Manager/roles/dbmsAG.md`） |
 | 字段命名 | `snake_case`；枚举值 `UPPER_SNAKE_CASE`。**例外**：社区接口沿用前端既有 `camelCase`，见 `31-community.md` §1 |
 | 金额 | 整数，单位「元/月」；薪资区间为 `salary_min` / `salary_max` |
 | 布尔 | `true` / `false`，禁止 0/1、`"true"` |

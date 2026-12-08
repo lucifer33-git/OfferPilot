@@ -4,7 +4,7 @@
 |---|---|
 | 项目 | 求职小助手（面向高校毕业生的求职辅助工具） |
 | 阶段 | 快速原型 / 设计稿（仅布局呈现，无交互逻辑，无业务代码） |
-| 产出者 | AI 产品经理（依据 AGENT_PROMPT/designAG.md 美学规范） |
+| 产出者 | AI 产品经理（依据 Product_Manager/FrontEnd/Prompt_v2/SKILL.md 美学规范） |
 | 日期 | 2026-11-01 |
 | 状态 | 待人工审计 |
 
@@ -93,7 +93,7 @@ develop/
 - 卡片：18px 圆角 + 1px 细描边（6% 透明度）+ 个位数透明度阴影
 - 导航栏：毛玻璃 `rgb(255 255 255 / 0.72)` + `saturate(180%) blur(20px)`
 - 按钮：胶囊形 980px，hover scale(1.02)、active scale(0.97)
-- 完整定义见 `assets/style.css`；令牌 → Element Plus 映射见 `AGENT_PROMPT/designAG.md`
+- 完整定义见 `assets/style.css`；令牌 → Element Plus 映射见 `Product_Manager/FrontEnd/Prompt_v2/SKILL.md`
 
 ## 五、已知边界（原型阶段）
 

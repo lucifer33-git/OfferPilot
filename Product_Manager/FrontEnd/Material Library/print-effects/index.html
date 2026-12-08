@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Print FX Preview · riso-screen / pixlated / Rough.js</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0a0e;
+    --text: #eceff7;
+    --muted: rgba(214, 222, 240, .58);
+    --faint: rgba(214, 222, 240, .34);
+    --line: rgba(150, 175, 225, .16);
+    --accent: #9db9ff;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+      "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* ---------------- 顶部标识 ---------------- */
+  .brand { position: fixed; top: 18px; left: 22px; z-index: 40; pointer-events: none; }
+  .brand__title { font-size: 13.5px; font-weight: 600; letter-spacing: .05em; }
+  .brand__sub { margin-top: 2px; font-size: 10.5px; color: var(--faint); }
+
+  /* ---------------- 视图 ---------------- */
+  .view { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s ease; }
+  .view.is-active { opacity: 1; visibility: visible; }
+
+  .stage-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 76px 320px 96px 40px;
+  }
+
+  .stage-wrap canvas,
+  .stage-wrap svg {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+  }
+
+  #riso {
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
+    border-radius: 4px;
+  }
+  #rough-svg { background: #f7f4ec; border-radius: 6px; }
+
+  /* ---------------- 参数面板 ---------------- */
+  .panel {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    z-index: 10;
+    width: 286px;
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+    padding: 15px 16px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(12, 14, 22, .74);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .4);
+  }
+  .panel__title { display: flex; align-items: baseline; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
+  .panel__title span { font-family: var(--mono); font-size: 10px; font-weight: 400; color: var(--faint); }
+  .panel__hint { margin: 4px 0 12px; font-size: 10.5px; line-height: 1.6; color: var(--faint); }
+  .panel__foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 10px; line-height: 1.65; color: var(--faint); }
+  .panel__foot code { font-family: var(--mono); font-size: 9.5px; color: rgba(200, 215, 245, .55); }
+
+  .row {
+    display: grid;
+    grid-template-columns: 84px 1fr 42px;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    font-size: 11.5px;
+  }
+  .row label { color: var(--muted); white-space: nowrap; }
+  .row output { font-family: var(--mono); font-size: 10px; text-align: right; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    margin: 0;
+    border-radius: 2px;
+    background: rgba(150, 175, 225, .22);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border: none;
+    border-radius: 50%;
+    background: #b7ccff;
+    box-shadow: 0 0 8px rgba(140, 180, 255, .55);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px; height: 12px; border: none; border-radius: 50%; background: #b7ccff;
+  }
+
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 11.5px; color: var(--muted); }
+  .switch input { width: 14px; height: 14px; margin: 0; accent-color: #8fb4ff; cursor: pointer; }
+
+  .field { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; padding: 5px 0; font-size: 11.5px; }
+  .field > span { color: var(--muted); }
+  select {
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: rgba(12, 16, 26, .9);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11.5px;
+    outline: none;
+  }
+
+  button.ghost {
+    width: 100%;
+    margin-top: 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .03);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  button.ghost:hover { background: rgba(157, 185, 255, .12); border-color: rgba(157, 185, 255, .35); }
+
+  /* ---------------- pixlated 视图 ---------------- */
+  .pix-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 22px;
+    align-items: center;
+    justify-content: center;
+    padding: 76px 320px 96px 40px;
+  }
+  .pix-item { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .pix-slot, .pix-slot pixlated-image {
+    display: block;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .5);
+  }
+  .pix-slot { width: 520px; max-width: 100%; }
+  .pix-cap { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+
+  .pix-bg {
+    width: 300px;
+    height: 336px;
+    border-radius: 12px;
+    border: 1px solid rgba(150, 175, 225, .18);
+    overflow: hidden;
+  }
+  .pix-bg__inner { padding: 26px 24px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  .pix-bg__inner h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -.01em; }
+  .pix-bg__inner p { margin: 0; font-size: 11.5px; line-height: 1.7; color: rgba(220, 230, 255, .55); }
+  .pix-bg__tag { margin-bottom: auto; font-family: var(--mono); font-size: 9.5px; letter-spacing: .14em; color: rgba(157, 185, 255, .7); }
+
+  /* ---------------- 底部导航 ---------------- */
+  .dock {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    z-index: 50;
+    display: flex;
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(12, 14, 22, .78);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .5);
+    transform: translateX(-50%);
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+  }
+  .dock button {
+    padding: 8px 15px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 11.5px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .dock button:hover { color: var(--text); }
+  .dock button.is-active { background: rgba(157, 185, 255, .16); color: #e6eeff; box-shadow: inset 0 0 0 1px rgba(157, 185, 255, .2); }
+
+  @media (max-width: 1100px) {
+    .stage-wrap, .pix-wrap { padding-right: 40px; padding-bottom: 150px; }
+    .panel { width: 250px; top: 10px; right: 10px; }
+  }
+  @media (max-width: 780px) {
+    .panel { display: none; }
+    .pix-wrap { flex-direction: column; gap: 14px; padding-top: 70px; }
+    .pix-bg { display: none; }
+  }
+</style>
+<script type="module" src="./lib/pixlated.js"></script>
+<script type="module" src="./lib/pixlated-bg.js"></script>
+</head>
+<body>
+
+<header class="brand">
+  <div class="brand__title">Print FX Preview</div>
+  <div class="brand__sub">riso-screen 双色版 · pixlated 颗粒 · Rough.js 手绘</div>
+</header>
+
+<!-- ================= 1. riso-screen：两块无字墨版 ================= -->
+<section class="view is-active" id="view-riso">
+  <div class="stage-wrap"><canvas id="riso"></canvas></div>
+  <aside class="panel">
+    <div class="panel__title">riso-screen <span>single file</span></div>
+    <p class="panel__hint">
+      只保留两块不含文字的墨版：暖橘（太阳）与冷蓝（天空 + 山丘），叠印处自然生成第三色，适合当背景或底图。
+    </p>
+
+    <div class="switch"><span>BOIL 逐帧换版（3Hz）</span><input id="r-boil" type="checkbox" checked /></div>
+    <div class="switch"><span>显示两张分色版</span><input id="r-plates" type="checkbox" /></div>
+
+    <div class="panel__foot">
+      角度：warm 15° / cool 75°，相差 30°，叠印读作玫瑰花纹理。<br />
+      套印偏移在合成时整层 <code>drawImage(layer, OFFSET)</code>，不进 pattern。<br />
+      仓库：github.com/QiuQiuNB666/riso-screen
+    </div>
+  </aside>
+</section>
+
+<!-- ================= 2. pixlated ================= -->
+<section class="view" id="view-pixlated">
+  <div class="pix-wrap">
+    <div class="pix-item">
+      <div class="pix-slot" id="pix-slot"></div>
+      <div class="pix-cap">&lt;pixlated-image&gt; · 图片颗粒</div>
+    </div>
+
+    <pixlated-bg id="pix-bg" class="pix-bg" intensity="0.18" color="#0d1322">
+      <div class="pix-bg__inner">
+        <div class="pix-bg__tag">PIXLATED BG</div>
+        <h3>噪点即质感</h3>
+        <p>Web Component 自带 Canvas 噪点层，内容通过 slot 正常排版。</p>
+      </div>
+    </pixlated-bg>
+  </div>
+
+  <aside class="panel">
+    <div class="panel__title">pixlated <span>2.1.0</span></div>
+    <p class="panel__hint">原生 Web Components，两个标签：<code>&lt;pixlated-image&gt;</code> 与 <code>&lt;pixlated-bg&gt;</code>。</p>
+
+    <div class="row"><label>intensity</label><input id="p-int" type="range" min="0.02" max="0.6" step="0.02" value="0.18" /><output id="p-int-o">0.18</output></div>
+    <div class="switch"><span>animated 颗粒抖动</span><input id="p-anim" type="checkbox" /></div>
+
+    <div class="panel__foot">
+      图片源是运行时生成的 data URL，避免跨域污染 canvas。<br />
+      <code>intensity</code> / <code>animated</code> / <code>color</code> 都是 attribute，改属性即重绘。
+    </div>
+  </aside>
+</section>
+
+<!-- ================= 3. Rough.js ================= -->
+<section class="view" id="view-rough">
+  <div class="stage-wrap"><svg id="rough-svg" width="900" height="560" viewBox="0 0 900 560"></svg></div>
+  <aside class="panel">
+    <div class="panel__title">Rough.js <span>4.6.6</span></div>
+    <p class="panel__hint">手绘风矢量图形，同时支持 SVG 与 Canvas；这里用 SVG 便于叠加文字。</p>
+
+    <div class="row"><label>roughness</label><input id="g-rough" type="range" min="0.2" max="3" step="0.1" value="1.4" /><output id="g-rough-o">1.4</output></div>
+    <div class="row"><label>bowing</label><input id="g-bow" type="range" min="0" max="3" step="0.1" value="1" /><output id="g-bow-o">1.0</output></div>
+    <div class="row"><label>hachureGap</label><input id="g-gap" type="range" min="2" max="12" step="0.5" value="6" /><output id="g-gap-o">6.0</output></div>
+    <div class="field">
+      <span>fillStyle</span>
+      <select id="g-fill">
+        <option value="hachure" selected>hachure</option>
+        <option value="cross-hatch">cross-hatch</option>
+        <option value="zigzag">zigzag</option>
+        <option value="dots">dots</option>
+        <option value="solid">solid</option>
+      </select>
+    </div>
+    <button class="ghost" id="g-again">换一组手抖</button>
+
+    <div class="panel__foot">
+      <code>rough.svg(svg)</code> 后调用 <code>rc.rectangle / rc.line / rc.circle / rc.path</code>；每个图形可单独传 <code>seed</code>。
+    </div>
+  </aside>
+</section>
+
+<!-- ================= 底部导航 ================= -->
+<nav class="dock" id="dock">
+  <button data-view="riso" class="is-active">riso-screen</button>
+  <button data-view="pixlated">pixlated</button>
+  <button data-view="rough">Rough.js</button>
+</nav>
+
+<!-- ============ riso-screen 依赖的宿主底座（必须先于库加载） ============ -->
+<script>
+  var INK = { warm: '#e8552a', cool: '#3b6f9e', dark: '#26252e' };
+  var OFFSET = { warm: [2, 1], cool: [-1, 2], dark: [0, 0] };
+  var L = {};
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+</script>
+<script src="./lib/riso-screen.js"></script>
+<script src="./lib/rough.js"></script>
+<script>
+/* =========================================================
+   公共：程序生成的「照片」，供 pixlated 使用
+   ========================================================= */
+function makePhoto(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const horizon = h * 0.58;
+
+  const sky = g.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, '#1b2a52');
+  sky.addColorStop(0.45, '#8e4b6b');
+  sky.addColorStop(0.75, '#e07a5f');
+  sky.addColorStop(1, '#f2cc8f');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, w, horizon);
+
+  g.fillStyle = '#ffe3a3';
+  g.beginPath();
+  g.arc(w * 0.72, horizon - h * 0.07, Math.min(w, h) * 0.11, 0, 7);
+  g.fill();
+
+  g.fillStyle = 'rgba(255, 220, 190, 0.16)';
+  for (let i = 0; i < 6; i++) {
+    g.beginPath();
+    g.ellipse(w * (0.12 + i * 0.14), horizon * (0.2 + (i % 3) * 0.12), w * 0.09, 12, 0, 0, 7);
+    g.fill();
+  }
+
+  g.fillStyle = '#5d4a72';
+  g.beginPath();
+  g.moveTo(0, horizon);
+  g.lineTo(w * 0.14, horizon - h * 0.20);
+  g.lineTo(w * 0.20, horizon - h * 0.12);
+  g.lineTo(w * 0.30, horizon - h * 0.24);
+  g.lineTo(w * 0.42, horizon - h * 0.10);
+  g.lineTo(w * 0.55, horizon - h * 0.18);
+  g.lineTo(w * 0.70, horizon - h * 0.08);
+  g.lineTo(w * 0.85, horizon - h * 0.20);
+  g.lineTo(w, horizon);
+  g.closePath();
+  g.fill();
+
+  g.fillStyle = '#3b2f4f';
+  g.beginPath();
+  g.moveTo(0, horizon);
+  g.lineTo(w * 0.22, horizon - h * 0.13);
+  g.lineTo(w * 0.38, horizon - h * 0.04);
+  g.lineTo(w * 0.60, horizon - h * 0.14);
+  g.lineTo(w * 0.78, horizon - h * 0.03);
+  g.lineTo(w, horizon - h * 0.10);
+  g.lineTo(w, horizon);
+  g.closePath();
+  g.fill();
+
+  const water = g.createLinearGradient(0, horizon, 0, h);
+  water.addColorStop(0, '#2b3a63');
+  water.addColorStop(1, '#0e1424');
+  g.fillStyle = water;
+  g.fillRect(0, horizon, w, h - horizon);
+
+  g.fillStyle = 'rgba(255, 214, 150, 0.32)';
+  for (let i = 0; i < 12; i++) {
+    const y = horizon + 10 + i * 12;
+    const ww = w * (0.16 - i * 0.01);
+    g.fillRect(w * 0.72 - ww / 2, y, ww, 3);
+  }
+
+  g.fillStyle = '#151827';
+  g.beginPath();
+  g.moveTo(0, h);
+  g.lineTo(0, h * 0.86);
+  g.quadraticCurveTo(w * 0.30, h * 0.78, w * 0.55, h * 0.90);
+  g.lineTo(w, h * 0.84);
+  g.lineTo(w, h);
+  g.closePath();
+  g.fill();
+
+  return c;
+}
+
+/* =========================================================
+   视图切换
+   ========================================================= */
+const dock = document.getElementById('dock');
+const views = document.querySelectorAll('.view');
+let currentView = 'riso';
+
+function switchView(name) {
+  currentView = name;
+  history.replaceState(null, '', '#' + name);
+  dock.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.view === name);
+  });
+  views.forEach((v) => {
+    v.classList.toggle('is-active', v.id === 'view-' + name);
+  });
+  if (name === 'rough') drawRough();
+}
+
+dock.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-view]');
+  if (!btn) return;
+  switchView(btn.dataset.view);
+});
+
+/* =========================================================
+   1. riso-screen：两块无字墨版
+   ========================================================= */
+const RW = 900, RH = 560;
+const rCanvas = document.getElementById('riso');
+rCanvas.width = RW;
+rCanvas.height = RH;
+const rctx = rCanvas.getContext('2d');
+
+['warm', 'cool', 'dark'].forEach((key) => {
+  const layer = document.createElement('canvas');
+  layer.width = RW;
+  layer.height = RH;
+  L[key] = layer.getContext('2d');
+});
+
+const risoReady = typeof initTones === 'function';
+if (risoReady) initTones();
+
+const plateToggle = document.getElementById('r-plates');
+const boilToggle = document.getElementById('r-boil');
+
+function drawRiso() {
+  if (!risoReady) return;
+
+  L.warm.clearRect(0, 0, RW, RH);
+  L.cool.clearRect(0, 0, RW, RH);
+
+  // warm：同心圆，用浓度阶梯做出连续色阶
+  const cx = 610, cy = 200;
+  const rings = [[238, 0.10], [194, 0.18], [150, 0.30], [108, 0.46], [70, 0.63], [34, 0.85]];
+  rings.forEach(([r, t]) => {
+    L.warm.fillStyle = TONE.at('warm', t);
+    L.warm.beginPath();
+    L.warm.arc(cx, cy, r, 0, 7);
+    L.warm.fill();
+  });
+
+  // cool：天空 + 两层山丘
+  L.cool.fillStyle = TONE.at('cool', 0.14);
+  L.cool.fillRect(0, 0, RW, RH * 0.66);
+
+  L.cool.fillStyle = TONE.at('cool', 0.5);
+  L.cool.beginPath();
+  L.cool.ellipse(270, 520, 390, 160, 0, 0, 7);
+  L.cool.fill();
+
+  L.cool.fillStyle = TONE.at('cool', 0.3);
+  L.cool.beginPath();
+  L.cool.ellipse(720, 566, 340, 140, 0, 0, 7);
+  L.cool.fill();
+
+  // 合成：纸 → warm → cool（multiply）
+  rctx.globalCompositeOperation = 'source-over';
+  rctx.fillStyle = '#f4ecd6';
+  rctx.fillRect(0, 0, RW, RH);
+
+  if (plateToggle.checked) {
+    const tint = { warm: '#f7d9cd', cool: '#cfdde8' };
+    ['warm', 'cool'].forEach((k, i) => {
+      const y = 46 + i * 244;
+      rctx.save();
+      rctx.fillStyle = tint[k];
+      rctx.fillRect(56, y, 788, 200);
+      rctx.globalAlpha = 0.92;
+      rctx.drawImage(L[k].canvas, 0, 0, RW, RH, 56, y, 788, 200);
+      rctx.restore();
+    });
+    rctx.fillStyle = '#26252e';
+    rctx.font = '600 15px Arial, sans-serif';
+    rctx.fillText('WARM · 15°', 60, 34);
+    rctx.fillText('COOL · 75°', 60, 278);
+    return;
+  }
+
+  rctx.globalCompositeOperation = 'multiply';
+  rctx.drawImage(L.warm.canvas, OFFSET.warm[0], OFFSET.warm[1]);
+  rctx.drawImage(L.cool.canvas, OFFSET.cool[0], OFFSET.cool[1]);
+  rctx.globalCompositeOperation = 'source-over';
+}
+
+let risoFrame = 0;
+let risoLast = 0;
+function risoLoop(ms) {
+  if (risoReady && currentView === 'riso' && ms - risoLast > 33) {
+    risoLast = ms;
+    BOIL = boilToggle.checked;
+    setBoil(risoFrame);
+    drawRiso();
+    risoFrame++;
+  }
+  requestAnimationFrame(risoLoop);
+}
+requestAnimationFrame(risoLoop);
+
+plateToggle.addEventListener('change', () => {
+  if (currentView === 'riso') drawRiso();
+});
+boilToggle.addEventListener('change', () => {
+  if (!risoReady) return;
+  BOIL = boilToggle.checked;
+  setBoil(risoFrame);
+});
+
+/* =========================================================
+   2. pixlated
+   ========================================================= */
+const pixPhotoUrl = makePhoto(900, 560).toDataURL('image/jpeg', 0.92);
+const pixSlot = document.getElementById('pix-slot');
+let pixImg = null;
+const pixBg = document.getElementById('pix-bg');
+
+const pixIntensity = document.getElementById('p-int');
+const pixIntensityOut = document.getElementById('p-int-o');
+const pixAnim = document.getElementById('p-anim');
+
+customElements.whenDefined('pixlated-image').then(() => {
+  // 先在离屏状态补齐 src 与尺寸，再插入 DOM，避免空元素升级时报错
+  const el = document.createElement('pixlated-image');
+  el.setAttribute('src', pixPhotoUrl);
+  el.setAttribute('width', 520);
+  el.setAttribute('height', 324);
+  el.setAttribute('alt', '暮色湖面');
+  el.setAttribute('intensity', pixIntensity.value);
+  if (pixAnim.checked) el.setAttribute('animated', '');
+  pixSlot.appendChild(el);
+  pixImg = el;
+});
+
+pixIntensity.addEventListener('input', () => {
+  pixIntensityOut.textContent = Number(pixIntensity.value).toFixed(2);
+  if (pixImg) pixImg.setAttribute('intensity', pixIntensity.value);
+  pixBg.setAttribute('intensity', pixIntensity.value);
+});
+
+pixAnim.addEventListener('change', () => {
+  const list = [pixBg];
+  if (pixImg) list.push(pixImg);
+  list.forEach((el) => {
+    if (pixAnim.checked) el.setAttribute('animated', '');
+    else el.removeAttribute('animated');
+  });
+});
+
+/* =========================================================
+   3. Rough.js
+   ========================================================= */
+const roughSvg = document.getElementById('rough-svg');
+const gRough = document.getElementById('g-rough');
+const gBow = document.getElementById('g-bow');
+const gGap = document.getElementById('g-gap');
+const gFill = document.getElementById('g-fill');
+let roughSeed = 7;
+
+function addText(x, y, text, size, weight, fill, anchor) {
+  const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  t.setAttribute('x', x);
+  t.setAttribute('y', y);
+  t.setAttribute('font-family', '-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif');
+  t.setAttribute('font-size', size);
+  t.setAttribute('font-weight', weight || 500);
+  t.setAttribute('fill', fill || '#1b1b22');
+  t.setAttribute('text-anchor', anchor || 'middle');
+  t.textContent = text;
+  roughSvg.appendChild(t);
+}
+
+function drawRough() {
+  roughSvg.innerHTML = '';
+  const rc = rough.svg(roughSvg);
+  const base = {
+    roughness: Number(gRough.value),
+    bowing: Number(gBow.value),
+    hachureGap: Number(gGap.value),
+    fillStyle: gFill.value,
+    stroke: '#1b1b22',
+    strokeWidth: 2,
+    seed: roughSeed,
+  };
+
+  const nodes = [
+    { x: 70, y: 110, w: 210, h: 118, fill: '#8fb7ff', label: '采集' },
+    { x: 345, y: 110, w: 210, h: 118, fill: '#ffd48a', label: '处理' },
+    { x: 620, y: 110, w: 210, h: 118, fill: '#a9e5c3', label: '输出' },
+  ];
+
+  nodes.forEach((n, i) => {
+    roughSvg.appendChild(rc.rectangle(n.x, n.y, n.w, n.h, { ...base, fill: n.fill, seed: roughSeed + i }));
+    addText(n.x + n.w / 2, n.y + n.h / 2 + 8, n.label, 24, 600);
+  });
+
+  [1, 2].forEach((i) => {
+    const x1 = nodes[i - 1].x + nodes[i - 1].w + 8;
+    const x2 = nodes[i].x - 8;
+    roughSvg.appendChild(rc.line(x1, 169, x2, 169, { ...base, seed: roughSeed + 10 + i }));
+    roughSvg.appendChild(rc.line(x2, 169, x2 - 12, 161, { ...base, seed: roughSeed + 20 + i }));
+    roughSvg.appendChild(rc.line(x2, 169, x2 - 12, 177, { ...base, seed: roughSeed + 30 + i }));
+  });
+
+  roughSvg.appendChild(rc.circle(180, 400, 140, { ...base, fill: '#e3b7ff', seed: roughSeed + 40 }));
+  addText(180, 408, '缓存', 20, 600);
+
+  roughSvg.appendChild(
+    rc.path('M 360 440 C 470 330, 560 510, 700 380', {
+      ...base,
+      fill: 'none',
+      strokeWidth: 2.4,
+      seed: roughSeed + 50,
+    })
+  );
+
+  roughSvg.appendChild(
+    rc.ellipse(760, 430, 170, 96, { ...base, fill: '#ffd0d0', seed: roughSeed + 60 })
+  );
+  addText(760, 438, '异步队列', 19, 600);
+
+  roughSvg.appendChild(rc.line(60, 505, 840, 505, { ...base, strokeWidth: 1.6, seed: roughSeed + 70 }));
+  addText(60, 536, 'sketch seed: ' + roughSeed, 13, 400, '#6b6b76', 'start');
+}
+
+[gRough, gBow, gGap, gFill].forEach((el) => {
+  el.addEventListener('input', () => {
+    document.getElementById('g-rough-o').textContent = Number(gRough.value).toFixed(1);
+    document.getElementById('g-bow-o').textContent = Number(gBow.value).toFixed(1);
+    document.getElementById('g-gap-o').textContent = Number(gGap.value).toFixed(1);
+    drawRough();
+  });
+});
+
+document.getElementById('g-again').addEventListener('click', () => {
+  roughSeed = Math.floor(Math.random() * 99999);
+  drawRough();
+});
+
+/* =========================================================
+   启动
+   ========================================================= */
+const initialView = new URLSearchParams(location.search).get('view') || location.hash.slice(1);
+switchView(['riso', 'pixlated', 'rough'].includes(initialView) ? initialView : 'riso');
+
+drawRiso();
+</script>
+</body>
+</html>

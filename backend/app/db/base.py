@@ -15,7 +15,7 @@ class Base(DeclarativeBase):
 
 
 class TimestampMixin:
-    """审计列：所有表都必须带 created_at / updated_at（对齐 dbmsAG 约定）。"""
+    """审计列：所有表都必须带 created_at / updated_at（对齐 Product_Manager/roles/dbmsAG.md 约定）。"""
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

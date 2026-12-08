@@ -1,0 +1,236 @@
+/* ============================================================
+   全局基础样式 BaseCss
+   挂载全局，方便原生 / 分离写法直接引入
+   说明：纯 CSS、无框架依赖；标注“可选”的段落按项目需要开启
+   ============================================================ */
+
+/* ---------- 1. 盒模型 ---------- */
+*,
+*::before,
+*::after {
+  /* 宽高包含 padding 与 border，尺寸计算更直观 */
+  box-sizing: border-box;
+}
+
+/* ---------- 2. 根元素与挂载点 ---------- */
+html,
+body,
+#app {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  /* 百分比高度链：html(视口高) → body(100%)，下方 #app 的 min-height 才有参照 */
+  height: 100%;
+}
+
+body {
+  /* 正文默认字体：苹果设备用系统字体，Windows 落到微软雅黑 */
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #303133;            /* 主文字色（与 Element 体系一致） */
+  background-color: #f5f7fa;
+  /* 超长英文 / 链接自动换行，避免撑破容器 */
+  overflow-wrap: break-word;
+  /* 关闭移动端点击高亮的灰色方块 */
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  /* 单页应用挂载点：内容不足一屏时也撑满 */
+  min-height: 100%;
+  /* 可选：需要“头-内容-尾”整体纵向布局时打开
+  display: flex;
+  flex-direction: column;
+  */
+}
+
+/* ---------- 3. 标题与段落 ---------- */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  /* 可选：统一标题字重与行高，避免各浏览器默认差异
+  font-weight: 600;
+  line-height: 1.3;
+  */
+}
+
+/* ---------- 4. 列表 ---------- */
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+dl,
+dd {
+  /* 描述列表同样去掉默认缩进 */
+  margin: 0;
+}
+
+/* ---------- 5. 链接 ---------- */
+a {
+  color: inherit;            /* 链接颜色跟随父级，需要时再单独上色 */
+  text-decoration: none;
+  background-color: transparent; /* 去掉 IE/旧内核的下划线图片占位 */
+}
+
+/* ---------- 6. 图片与媒体 ---------- */
+img,
+svg,
+video,
+canvas {
+  /* 去掉行内元素底部多余空白 */
+  display: block;
+  max-width: 100%;           /* 防止大图撑破容器 */
+  height: auto;              /* 缩放时保持比例 */
+}
+
+img {
+  border: 0;                 /* 去掉旧版 IE 的链接图片边框 */
+}
+
+iframe {
+  border: 0;
+}
+
+/* ---------- 7. 表单控件 ---------- */
+button,
+input,
+select,
+textarea {
+  margin: 0;
+  font: inherit;             /* 表单控件默认不继承字体，需显式声明 */
+  color: inherit;
+}
+
+button {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  /* 可选：完全接管按钮样式时保持上面三条；
+     若想保留原生按钮外观，删除 padding / border / background 即可 */
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+textarea {
+  resize: vertical;          /* 只允许纵向拖动，避免横向拖破布局 */
+}
+
+input,
+textarea {
+  outline: none;             /* 统一改用下方 :focus-visible 聚焦样式 */
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #a8abb2;            /* 占位文字弱化 */
+}
+
+/* 键盘聚焦时才显示轮廓：兼顾美观与无障碍 */
+:focus-visible {
+  outline: 2px solid #409eff;
+  outline-offset: 2px;
+}
+
+/* ---------- 8. 表格 ---------- */
+table {
+  /* 去掉单元格间隙与双重边框 */
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+th,
+td {
+  padding: 0;
+}
+
+/* ---------- 9. 代码 ---------- */
+code,
+kbd,
+pre,
+samp {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
+    monospace;
+  font-size: 0.9em;
+}
+
+pre {
+  margin: 0;
+  overflow: auto;            /* 长代码横向滚动，不撑破页面 */
+}
+
+/* ---------- 10. 交互与滚动 ---------- */
+/* 文本选中颜色（可选，默认跟随系统） */
+::selection {
+  background: rgb(64 158 255 / 0.25); /* #409eff 25% 透明度 */
+}
+
+/* 自定义滚动条（可选，仅 WebKit 内核生效） */
+/*
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgb(144 147 153 / 0.4);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(144 147 153 / 0.6);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+*/
+
+/* 锚点跳转平滑滚动；尊重用户“减少动效”的系统偏好 */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ---------- 11. 通用工具类 ---------- */
+.hidden,
+[hidden] {
+  display: none !important;
+}
+
+/* 单行文本省略 */
+.text-ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 清除浮动（父容器用 .clearfix） */
+.clearfix::after {
+  content: "";
+  display: block;
+  clear: both;
+}

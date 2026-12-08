@@ -39,7 +39,7 @@ langchain-core==1.7.3
 cryptography==50.0.2
 # 模型调用统一走 OpenAI 兼容 HTTP（httpx 已在上方测试区登记），不装供应商 SDK。
 
-# --- 测试（AGENT_PROMPT/testAG.md：Python 一律 pytest）---------------
+# --- 测试（Product_Manager/roles/testAG.md：Python 一律 pytest）-------
 pytest==9.2.0
 pytest-asyncio==1.4.1
 pytest-cov==7.1.0

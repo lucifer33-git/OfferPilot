@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>星空 / 星座背景 · 单文件演示</title>
+<style>
+  /* ------------------------------------------------------------------
+     演示页只负责「看得见 + 调得动」，与组件本体无关。
+     背景色放在 body 上，canvas 本身透明，方便换成任意底色。
+     ------------------------------------------------------------------ */
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background: #0a1526;
+    color: #d6e6ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+    transition: background-color .25s ease;
+  }
+
+  /* 覆盖层容器：组件在 Vue 里也是绝对定位铺满父级，这里用 fixed 铺满视口 */
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;   /* 不拦截鼠标，事件统一挂在 window 上 */
+    z-index: 0;
+  }
+
+  /* ---------------- 右上角参数面板 ---------------- */
+  .panel {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 2;
+    width: 268px;
+    padding: 14px 16px 12px;
+    border: 1px solid rgba(120, 170, 235, .18);
+    border-radius: 12px;
+    background: rgba(8, 18, 34, .72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
+    font-size: 12px;
+    line-height: 1.5;
+    user-select: none;
+  }
+
+  .panel__title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    color: #eaf3ff;
+  }
+
+  .panel__title span {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: rgba(198, 220, 255, .5);
+  }
+
+  .panel__hint {
+    margin: 0 0 10px;
+    font-size: 10.5px;
+    color: rgba(198, 220, 255, .45);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 76px 1fr 34px;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+  }
+
+  .row label {
+    color: rgba(214, 230, 255, .78);
+    white-space: nowrap;
+  }
+
+  .row output {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: rgba(160, 195, 240, .7);
+  }
+
+  /* 原生 range 轻量美化，避免额外依赖 */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    margin: 0;
+    border-radius: 2px;
+    background: rgba(120, 170, 235, .22);
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border: none;
+    border-radius: 50%;
+    background: #9dc4ff;
+    box-shadow: 0 0 8px rgba(140, 190, 255, .65);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: none;
+    border-radius: 50%;
+    background: #9dc4ff;
+  }
+
+  .swatches {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(120, 170, 235, .13);
+  }
+
+  .swatches em {
+    font-style: normal;
+    color: rgba(214, 230, 255, .6);
+  }
+
+  .swatch {
+    flex: 1;
+    height: 24px;
+    border: 1px solid rgba(120, 170, 235, .22);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 10.5px;
+    color: rgba(214, 230, 255, .7);
+    background: #0a1526;
+    font-family: inherit;
+  }
+
+  .swatch[aria-pressed="true"] {
+    border-color: rgba(160, 200, 255, .7);
+    color: #eaf3ff;
+    box-shadow: inset 0 0 0 1px rgba(160, 200, 255, .25);
+  }
+
+  .swatch--near { background: #060b14; }
+
+  /* ---------------- 左下角来源标注 ---------------- */
+  .credit {
+    position: fixed;
+    left: 16px;
+    bottom: 12px;
+    z-index: 1;
+    font-size: 10.5px;
+    letter-spacing: .01em;
+    color: rgba(198, 220, 255, .42);
+    pointer-events: none;
+  }
+
+  @media (max-width: 720px) {
+    .panel {
+      top: auto;
+      right: 10px;
+      bottom: 10px;
+      left: 10px;
+      width: auto;
+      max-height: 46vh;
+      overflow-y: auto;
+    }
+    .credit { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 背景层：铺满视口的 canvas，零依赖、纯 Canvas 2D -->
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<!-- 参数面板：所有滑块都真实生效，没有装饰性控件 -->
+<aside class="panel">
+  <div class="panel__title">星空背景参数 <span>拖动即时生效</span></div>
+  <p class="panel__hint">参数集中定义在文件顶部 CONFIG 对象中，此处为可视化调节。</p>
+
+  <div class="row">
+    <label for="p-starCount">星点数量</label>
+    <input id="p-starCount" type="range" min="10" max="160" step="1" data-key="starCount" />
+    <output for="p-starCount"></output>
+  </div>
+  <div class="row">
+    <label for="p-linkDist">连线距离</label>
+    <input id="p-linkDist" type="range" min="40" max="260" step="5" data-key="linkDist" />
+    <output for="p-linkDist"></output>
+  </div>
+  <div class="row">
+    <label for="p-repelRadius">影响半径</label>
+    <input id="p-repelRadius" type="range" min="0" max="260" step="4" data-key="repelRadius" />
+    <output for="p-repelRadius"></output>
+  </div>
+  <div class="row">
+    <label for="p-driftSpeed">漂移速度</label>
+    <input id="p-driftSpeed" type="range" min="0" max="1.2" step="0.05" data-key="driftSpeed" />
+    <output for="p-driftSpeed"></output>
+  </div>
+  <div class="row">
+    <label for="p-starSize">最大星径</label>
+    <input id="p-starSize" type="range" min="0.6" max="4" step="0.1" data-key="starSizeMax" />
+    <output for="p-starSize"></output>
+  </div>
+  <div class="row">
+    <label for="p-linkAlpha">连线透明</label>
+    <input id="p-linkAlpha" type="range" min="0" max="0.8" step="0.02" data-key="linkAlpha" />
+    <output for="p-linkAlpha"></output>
+  </div>
+
+  <div class="swatches">
+    <em>底色</em>
+    <button class="swatch" type="button" data-bg="#0a1526" aria-pressed="true">深蓝 #0a1526</button>
+    <button class="swatch swatch--near" type="button" data-bg="#060b14" aria-pressed="false">近黑 #060b14</button>
+  </div>
+</aside>
+
+<footer class="credit">
+  来源：dataclawhub 主站星座背景（ParticleBackground.vue） · OfferPilot 重写为 StarfieldBackground.vue · 自有代码，可自由复用
+</footer>
+
+<script>
+/* ====================================================================
+ * 可调参数（集中在这里，改完刷新即可）
+ * 默认值与 OfferPilot 现役组件 StarfieldBackground.vue 一一对应。
+ * ==================================================================== */
+const CONFIG = {
+  /* 星点数量：0 = 启动时按面积算一次（同组件公式，夹在 autoMin–autoMax 之间） */
+  starCount: 0,
+  autoMin: 24,            // 自动计算时的下限
+  autoMax: 70,            // 自动计算时的上限
+  areaPerStar: 24000,     // 每多少 px² 一颗星
+
+  linkDist: 120,          // 星点之间连线的最大距离（px）
+  mouseLinkDist: 170,     // 鼠标与星点连线的最大距离（px）
+  repelRadius: 96,        // 鼠标排斥影响半径（px），0 = 关闭排斥
+  repelStrength: 1.2,     // 排斥力度（每帧最大位移 px）
+
+  driftSpeed: 0.25,       // 漂移速度基底：实际 vx/vy = (random-0.5) * driftSpeed
+  starSizeMin: 0.5,       // 星点最小半径（px）
+  starSizeMax: 1.9,       // 星点最大半径（px）
+
+  linkAlpha: 0.32,        // 连线基础透明度（越近越亮，最亮即该值）
+  starColor: 'rgba(198, 220, 255, 0.72)',
+  linkRGB: '110, 160, 230',
+  mouseLinkRGB: '130, 180, 255',
+
+  maxDpr: 2,              // devicePixelRatio 上限，防止 4K 屏像素爆炸
+  bgColor: '#0a1526',
+}
+
+/* 面板上的「星点数量」初始值 = 当前面积算出的值，方便对照 */
+const canvas = document.getElementById('stage')
+const ctx = canvas.getContext('2d')
+
+let width = 0
+let height = 0
+let dpr = 1
+let particles = []
+let rafId = null
+
+/* 鼠标状态：坐标相对画布左上角；active 表示指针是否在页面内 */
+const mouse = { x: -9999, y: -9999, active: false }
+
+/* ---------------- 粒子 ---------------- */
+
+/** 按面积计算星点数量并夹在上下限之间（与组件 particleCount() 一致） */
+function autoStarCount() {
+  const count = Math.floor((window.innerWidth * window.innerHeight) / CONFIG.areaPerStar)
+  return Math.min(CONFIG.autoMax, Math.max(CONFIG.autoMin, count))
+}
+
+function rebuildParticles() {
+  particles = Array.from({ length: CONFIG.starCount }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    vx: (Math.random() - 0.5) * CONFIG.driftSpeed,
+    vy: (Math.random() - 0.5) * CONFIG.driftSpeed,
+    radius: Math.random() * (CONFIG.starSizeMax - CONFIG.starSizeMin) + CONFIG.starSizeMin,
+  }))
+}
+
+/* ---------------- 尺寸 ---------------- */
+
+function resize() {
+  width = window.innerWidth
+  height = window.innerHeight
+  dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr)
+
+  canvas.width = Math.round(width * dpr)
+  canvas.height = Math.round(height * dpr)
+  canvas.style.width = width + 'px'
+  canvas.style.height = height + 'px'
+
+  // 每帧按 CSS 像素坐标绘制，DPR 由变换矩阵统一放大
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  rebuildParticles()
+}
+
+/* ---------------- 绘制 ---------------- */
+
+function drawFrame() {
+  ctx.clearRect(0, 0, width, height)
+
+  // 1) 星点漂移 + 鼠标排斥
+  for (const p of particles) {
+    if (mouse.active && CONFIG.repelRadius > 0) {
+      const dx = p.x - mouse.x
+      const dy = p.y - mouse.y
+      const dist = Math.hypot(dx, dy)
+      if (dist < CONFIG.repelRadius && dist > 0) {
+        const force = (1 - dist / CONFIG.repelRadius) * CONFIG.repelStrength
+        p.x += (dx / dist) * force
+        p.y += (dy / dist) * force
+      }
+    }
+
+    p.x += p.vx
+    p.y += p.vy
+
+    // 边界回弹
+    if (p.x < 0 || p.x > width) p.vx *= -1
+    if (p.y < 0 || p.y > height) p.vy *= -1
+
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2)
+    ctx.fillStyle = CONFIG.starColor
+    ctx.fill()
+  }
+
+  // 2) 近邻连线（O(n²)，所以粒子上限必须收紧）
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x
+      const dy = particles[i].y - particles[j].y
+      const dist = Math.hypot(dx, dy)
+      if (dist >= CONFIG.linkDist) continue
+
+      const opacity = 1 - dist / CONFIG.linkDist
+      ctx.beginPath()
+      ctx.moveTo(particles[i].x, particles[i].y)
+      ctx.lineTo(particles[j].x, particles[j].y)
+      ctx.strokeStyle = 'rgba(' + CONFIG.linkRGB + ', ' + CONFIG.linkAlpha + ')'
+      ctx.globalAlpha = opacity
+      ctx.lineWidth = opacity * 1.1
+      ctx.stroke()
+    }
+  }
+  ctx.globalAlpha = 1
+
+  // 3) 鼠标与附近星点的连线
+  if (mouse.active) {
+    for (const p of particles) {
+      const dist = Math.hypot(p.x - mouse.x, p.y - mouse.y)
+      if (dist >= CONFIG.mouseLinkDist) continue
+
+      const opacity = 1 - dist / CONFIG.mouseLinkDist
+      ctx.beginPath()
+      ctx.moveTo(p.x, p.y)
+      ctx.lineTo(mouse.x, mouse.y)
+      ctx.strokeStyle = 'rgba(' + CONFIG.mouseLinkRGB + ', ' +
+        Math.min(0.9, CONFIG.linkAlpha + 0.06) + ')'
+      ctx.globalAlpha = opacity
+      ctx.lineWidth = opacity * 0.9
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  rafId = requestAnimationFrame(drawFrame)
+}
+
+function start() {
+  if (rafId === null) rafId = requestAnimationFrame(drawFrame)
+}
+
+function stop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId)
+    rafId = null
+  }
+}
+
+function sync() {
+  if (document.visibilityState === 'visible') {
+    start()
+  } else {
+    stop()
+  }
+}
+
+/* ---------------- 鼠标 ---------------- */
+
+function onPointerMove(e) {
+  const rect = canvas.getBoundingClientRect()
+  mouse.x = e.clientX - rect.left
+  mouse.y = e.clientY - rect.top
+  mouse.active = true
+}
+
+function onPointerLeave() {
+  mouse.active = false
+  mouse.x = -9999
+  mouse.y = -9999
+}
+
+/* ---------------- 参数面板绑定 ---------------- */
+
+const sliders = document.querySelectorAll('input[type="range"]')
+
+function refreshAllSliders() {
+  sliders.forEach((input) => {
+    const value = CONFIG[input.dataset.key]
+    input.value = value
+    input.nextElementSibling.value = value
+  })
+}
+
+sliders.forEach((input) => {
+  const key = input.dataset.key
+
+  input.addEventListener('input', () => {
+    const value = parseFloat(input.value)
+    CONFIG[key] = value
+    input.nextElementSibling.value = value
+
+    // 这几个参数在创建星点时写死，改动后需要重建
+    if (key === 'starCount' || key === 'driftSpeed' || key === 'starSizeMax') {
+      rebuildParticles()
+    }
+  })
+})
+
+/* 底色切换 */
+document.querySelectorAll('.swatch').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    CONFIG.bgColor = btn.dataset.bg
+    document.body.style.background = CONFIG.bgColor
+    document.querySelectorAll('.swatch').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b === btn))
+    })
+  })
+})
+
+/* ---------------- 启动 ---------------- */
+
+// 首次进入时把「0」换算成面积算法给出的数量，之后滑块就是真实数量
+if (!CONFIG.starCount) CONFIG.starCount = autoStarCount()
+
+document.body.style.background = CONFIG.bgColor
+resize()
+refreshAllSliders()
+
+/* 拖动窗口时去抖重建，避免每一帧 resize 都打散星点 */
+let resizeTimer = null
+function handleResize() {
+  if (resizeTimer) clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    resize()
+    sync()
+  }, 150)
+}
+
+window.addEventListener('resize', handleResize)
+window.addEventListener('mousemove', onPointerMove, { passive: true })
+window.addEventListener('mouseleave', onPointerLeave)
+document.addEventListener('visibilitychange', sync)
+
+start()
+</script>
+</body>
+</html>
