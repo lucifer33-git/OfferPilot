@@ -24,7 +24,7 @@ if settings.database_url.startswith("sqlite"):
     def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
         """SQLite 连接级约束：WAL 提升读写并发，busy_timeout 避免瞬时锁冲突。
 
-        公测单进程部署下，健康检查、后台任务与请求可能同时写库；没有 busy_timeout
+        单进程部署下，健康检查、后台任务与请求可能同时写库；没有 busy_timeout
         时 SQLite 会直接抛 `database is locked`。
         """
         cursor = dbapi_connection.cursor()

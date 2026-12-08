@@ -1,7 +1,6 @@
 """管理端内容审核接口：待审队列、人工处置与留痕查询。
 
-鉴权：`SCHOOL_ADMIN` / `SUPER_ADMIN`（`require_admin`）。
-学校隔离由服务层兜底：SCHOOL_ADMIN 仅本校作者内容，越权统一 `403 / 20008`。
+鉴权：`SCHOOL_ADMIN` / `SUPER_ADMIN`（`require_admin`）；管理员可查看并处置全部内容。
 """
 
 from __future__ import annotations
@@ -37,11 +36,10 @@ def _client_ip(request: Request) -> str:
     )
 
 
-@router.get("/posts", summary="帖子审核队列（按状态、命中原因、学校筛选）")
+@router.get("/posts", summary="帖子审核队列（按状态、命中原因筛选）")
 async def list_posts(
     status: ReviewStatus = Query("PENDING", description="默认待审核"),
     reason_code: str | None = Query(None, max_length=32, description="命中原因码"),
-    school_code: str | None = Query(None, max_length=32, description="仅 SUPER_ADMIN 生效"),
     page: int = Query(1, ge=1, le=100000),
     page_size: int = Query(20, ge=1, le=50),
     actor: User = Depends(require_admin),
@@ -53,18 +51,16 @@ async def list_posts(
             actor=actor,
             status=status,
             reason_code=reason_code,
-            school_code=school_code,
             page=page,
             page_size=page_size,
         )
     )
 
 
-@router.get("/comments", summary="评论审核队列（按状态、命中原因、学校筛选）")
+@router.get("/comments", summary="评论审核队列（按状态、命中原因筛选）")
 async def list_comments(
     status: ReviewStatus = Query("PENDING", description="默认待审核"),
     reason_code: str | None = Query(None, max_length=32, description="命中原因码"),
-    school_code: str | None = Query(None, max_length=32, description="仅 SUPER_ADMIN 生效"),
     page: int = Query(1, ge=1, le=100000),
     page_size: int = Query(20, ge=1, le=50),
     actor: User = Depends(require_admin),
@@ -76,7 +72,6 @@ async def list_comments(
             actor=actor,
             status=status,
             reason_code=reason_code,
-            school_code=school_code,
             page=page,
             page_size=page_size,
         )

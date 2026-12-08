@@ -6,6 +6,6 @@
 export function resolveRedirect(rawRedirect, fallback = '/') {
   if (typeof rawRedirect !== 'string') return fallback
   if (!rawRedirect.startsWith('/') || rawRedirect.startsWith('//')) return fallback
-  if (rawRedirect.startsWith('/login') || rawRedirect.startsWith('/register')) return fallback
+  if (rawRedirect.startsWith('/login')) return fallback
   return rawRedirect
 }

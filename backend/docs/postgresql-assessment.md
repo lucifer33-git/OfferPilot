@@ -8,7 +8,6 @@
 1. **代码层换 PG 不难**：迁移全部可执行，没有必须重写的 SQLite/MySQL 专属写法；真正要改的是驱动依赖、连接池参数、备份脚本。
 2. **不建议为了“体验版赠送”迁 PG**：当前 MySQL 已经跑通并有完整初始化/校验链路，PG 带来的收益（免费额度）小于迁移与运维成本。
 3. **最大的阻塞不在代码，在 CloudBase 数据库的网络可达性**：托管数据库通常只允许同环境内网访问，外部服务器大概率连不上。代码层无法确认，必须在控制台验证。这一项不通过，后面所有工作都不成立。
-4. **数据库不是当前上线的瓶颈**。上线瓶颈是“公测名额/邀请码、备份与回滚、真实用户验证”；数据库已经能工作，换库只是部署选择，不会让产品更早可用。
 
 ## 1. 换到 PostgreSQL 要改哪里
 
@@ -50,20 +49,17 @@ PG 没有 SQLite 的 ALTER 限制，`batch_alter_table` 在 PG 下会走普通 `
 | `0007_study_plans` | 规划/任务表、`server_default`（字符串/整数）、`JSON` | PG 正常；`generated_by` 默认值 `rule-based` 无冲突 | 不用动 |
 | `0008_messaging` | 消息表、`Text body` | 无 | 不用动 |
 | `0009_user_ai_configs` | `Text api_key_cipher`、计数字段 | 无 | 不用动 |
-| `0010_user_student_id` | `batch_alter_table` 改 `phone` 可空 + 唯一索引 | PG 走原生 ALTER，无表重建；唯一索引允许多个 NULL | 不用动 |
 | `0011_job_salary_nullable` | `batch` 改薪资列可空 | 同上 | 不用动 |
 | `0012_session_replaced_by_unique` | 可空列唯一索引 | PG 允许多个 NULL，语义与 SQLite/MySQL 一致 | 不用动 |
 | `0013_market_stats_dimensions` | `batch` 加 `dimension` / `dimension_value`，再建索引 | PG 原生 alter；加带默认值的 NOT NULL 列是元数据操作 | 不用动 |
 | `0014_tech_frontier_repos` | `JSON topics`、`Text description` | 无 | 不用动 |
 | `0015_agent_knowledge_community` | `Text` 正文、`JSON tags/keywords`、计数字段默认值 | 无 | 不用动 |
 | `0016_learning_resources` | 加 `users.role` 默认 USER、资源/审计表、`Text body_markdown`、`JSON` | 无 | 不用动 |
-| `0017_team_applications` | 团队申请表；`extra_notes` 已改为无 `server_default` 的 `Text` | PG 原生支持 Text 默认值，但当前写法更稳；无需再改 | 不用动 |
 | `0018_job_skill_profiles` | 岗位映射表、`JSON aliases/skills/fallback_tags`、唯一 `role_key` | 无 | 不用动 |
 | `0019_learning_resource_requests` | `batch` 加 `note/status`、索引 | PG 原生 alter | 不用动 |
 
 **语义变化（不影响功能，但要知道）**：
 
-- **大小写比较**：MySQL `utf8mb4_unicode_ci` 不区分大小写；PG 默认区分。当前受影响的只有 `slug`、`role_key` 等英文键：PG 下可能出现仅大小写不同的重复值。建议在写入层统一 `lower()`，不需要改迁移。业务主键（学号/手机号）是数字，不受影响。
 - **时间戳**：迁移使用无时区 `DateTime`，PG 会存 `timestamp without time zone`；应用层统一按 UTC 写入，行为与现状一致。若以后要用 PG 时区函数，再评估是否改 `timestamptz`。
 - **JSON**：`JSON` 不是 `JSONB`。当前没有按 JSON 字段查询/建索引，因此**不用改**；只有以后要做标签 GIN 索引才需要 `JSONB`。
 
@@ -89,7 +85,6 @@ PG 没有 SQLite 的 ALTER 限制，`batch_alter_table` 在 PG 下会走普通 `
 - 现在 MySQL 已经完成建库、迁移、初始化、校验、接口冒烟，功能可用；
 - 换 PG 不会新增任何用户可见功能，只改变部署位置；
 - 如果 CloudBase 外网不可达，换 PG 反而会**阻塞上线**，因为要重新解决网络与备份；
-- 真正决定公测能否开始的是：名额/邀请码、备份可恢复、真实用户能否注册并完成“规划 → 推荐 → 简历”闭环。这些在当前 MySQL 形态下已经具备。
 
 **建议**：除非 CloudBase 明确提供可被外部服务器直连的公网/白名单地址，并且愿意接受 2–3 人天的搬迁与备份改造，否则不要为了体验版免费额度迁 PG。继续用当前 MySQL 上线更稳。
 

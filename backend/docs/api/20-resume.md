@@ -165,7 +165,6 @@ POST /api/v1/resumes (202, QUEUED)  →  GET /resumes/{task_id} 轮询
   冷启动会明显变慢，建议预构建镜像并使用独立编译服务/队列。
 - 当前背景任务与**并发闸门**都在 Web 进程内：进程重启会丢失 `QUEUED` 任务，
   多实例部署也不会自动分发/共享并发额度。上线前需替换为队列 + 独立 worker（已标注 TODO）。
-  因此公测必须保持单 worker（`uvicorn` 单进程）。
 - **启动兜底（2026-11-05）**：应用启动时会把残留的 `QUEUED` / `PROCESSING` 统一标记为
   `FAILED`，`error.code="RESUME_TASK_INTERRUPTED"`、`retryable=true`，避免前端无限轮询。
   接入带 lease/ack 的真队列后，可删除 `recover_interrupted_tasks()` 及其启动调用。
@@ -205,7 +204,6 @@ POST /api/v1/resumes (202, QUEUED)  →  GET /resumes/{task_id} 轮询
 - `RESUME_QUEUE_MAX_WAIT_SECONDS` 建议与「单份编译耗时 × 排队深度 / 并发数」匹配：
   默认 120s 可覆盖约 2 个并发 × 10 个排队 × 单份 24s 的极端情况；
   若线上单份编译更慢，可同步调大，但前端应在 `FAILED` 后提供重试入口。
-- 排队/并发状态都在进程内，**多 worker 会各自计数**，因此公测限制单 worker。
 - `50006` / `50007` 在创建阶段拒绝，**不落任务、不扣额度**；`RESUME_QUEUE_TIMEOUT`
   发生在任务已创建之后，沿用「创建即扣减」语义（与编译失败一致），当前不自动退还额度。
 

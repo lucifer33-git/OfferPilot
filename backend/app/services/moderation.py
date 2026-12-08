@@ -96,7 +96,7 @@ def rule_moderate(content: str) -> ModerationVerdict:
     if _PHONE_RE.search(text) or _EMAIL_RE.search(text) or _ID_CARD_RE.search(text):
         return ModerationVerdict("flag", "RULE_PII", "包含手机号、邮箱或身份证号", ("pii",))
     if _STUDENT_ID_RE.search(text):
-        return ModerationVerdict("flag", "RULE_PII", "包含疑似学号的个人信息", ("pii",))
+        return ModerationVerdict("flag", "RULE_PII", "包含疑似证件号/编号的个人信息", ("pii",))
     if len(_URL_RE.findall(text)) > 2:
         return ModerationVerdict("flag", "RULE_LINK", "外链数量过多", ("link",))
 

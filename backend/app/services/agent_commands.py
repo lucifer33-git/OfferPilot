@@ -117,7 +117,7 @@ async def _search(
             db, query, categories=categories, limit=limit
         )
     except Exception:  # noqa: BLE001 检索失败返回空结果，不打断命令
-        # 不记录原始 query：命令参数可能包含学号/手机号等个人信息
+        # 不记录原始 query：命令参数可能包含手机号等个人信息
         logger.warning(
             "知识库检索失败 query_len=%s query_hash=%s",
             len(query),

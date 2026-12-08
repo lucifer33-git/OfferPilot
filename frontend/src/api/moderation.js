@@ -62,7 +62,6 @@ export async function listModerationQueue(contentType, options = {}) {
     params: {
       status: options.status || 'PENDING',
       reason_code: options.reasonCode || undefined,
-      school_code: options.schoolCode || undefined,
       page: options.page || 1,
       page_size: options.pageSize || 10,
     },
@@ -88,10 +87,8 @@ export async function reviewModerationItem(contentType, id, { action, reason = '
 
 function normalizeAuthor(author) {
   return {
-    studentId: author?.student_id || '',
+    phone: author?.phone || '',
     nickname: author?.nickname || '匿名用户',
-    schoolCode: author?.school_code || '',
-    schoolName: author?.school_name || author?.school_code || '',
   }
 }
 
@@ -152,7 +149,6 @@ export function describeModerationError(error) {
   }
   if (code === 80001) return '帖子不存在或已被删除'
   if (code === 80002) return '评论不存在或已被删除'
-  if (code === 20008) return '无权处置其他学校的内容'
   if (code === 20006) return '账号已被禁用，无法继续操作'
   if (code === 20001 || code === 40101) return '登录状态已失效，请重新登录'
   if (code === 10001) return error?.message || '处置理由不符合要求（1–200 字）'

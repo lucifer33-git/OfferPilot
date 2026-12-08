@@ -1,4 +1,4 @@
-"""公测备份：把 SQLite 数据库与 storage 产物打包成带时间戳的 zip。
+"""备份：把 SQLite 数据库与 storage 产物打包成带时间戳的 zip。
 
 用法（在 backend 目录）：
 

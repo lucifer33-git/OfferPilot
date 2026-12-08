@@ -1,4 +1,4 @@
-"""用户学号字段（公测学号直注通道）。
+"""用户数字账号字段（历史版本）。
 
 Revision ID: 0010_user_student_id
 Revises: 0009_user_ai_configs

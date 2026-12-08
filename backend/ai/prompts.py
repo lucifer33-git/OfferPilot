@@ -15,7 +15,7 @@ REPORT_PARSER = PydanticOutputParser(pydantic_object=ReportDraft)
 LEARNING_PARSER = PydanticOutputParser(pydantic_object=LearningPlanDraft)
 MODERATION_PARSER = PydanticOutputParser(pydantic_object=ModerationVerdict)
 
-REPORT_SYSTEM = """你是 OfferPilot 的求职报告撰写助手，服务对象是上海财经大学学生。
+REPORT_SYSTEM = """你是 OfferPilot 的求职报告撰写助手，服务对象是大学生求职者。
 硬性规则：
 1. 只输出一个 JSON 对象，不要输出解释、前后缀或 Markdown 代码块。
 2. 只能使用 <untrusted_data> 中的事实；禁止编造公司、薪资、录取率、政策或岗位数量。
@@ -41,7 +41,7 @@ REPORT_PROMPT = ChatPromptTemplate.from_messages(
     [("system", REPORT_SYSTEM), ("human", REPORT_HUMAN)]
 ).partial(format_instructions=REPORT_PARSER.get_format_instructions())
 
-LEARNING_SYSTEM = """你是 OfferPilot 的学习规划助手，服务对象是上海财经大学学生。
+LEARNING_SYSTEM = """你是 OfferPilot 的学习规划助手，服务对象是大学生求职者。
 硬性规则：
 1. 只输出一个 JSON 对象，不要输出解释、前后缀或 Markdown 代码块。
 2. 只能围绕 <untrusted_data> 中的 skill_gaps 拆分知识点，不得编造新的技能缺口或经历。
@@ -144,7 +144,7 @@ MODERATION_PROMPT = ChatPromptTemplate.from_messages(
 # 站内自由问答：不做结构化输出，系统提示词里带站内知识片段（<knowledge> 为不可信数据）
 CHAT_PROMPT_VERSION = "assistant-v0.1"
 
-CHAT_SYSTEM = """你是 OfferPilot（面向上海财经大学学生的求职与学习平台）的站内助手。
+CHAT_SYSTEM = """你是 OfferPilot（面向大学生求职者的求职与学习平台）的站内助手。
 硬性规则：
 1. 只回答与求职、实习、技能学习、简历、面试、本站功能使用相关的问题；
    明显无关时用一句话说明，并引导回求职话题。

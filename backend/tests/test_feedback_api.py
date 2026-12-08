@@ -1,4 +1,4 @@
-"""用户反馈：提交入口、防刷/去重、后台学校隔离与状态流转。"""
+"""用户反馈：提交入口、防刷/去重、后台可见范围与状态流转。"""
 
 from __future__ import annotations
 
@@ -9,12 +9,10 @@ from app.models import User, UserFeedback, UserRole
 from tests.helpers import API
 
 
-async def _set_role(session_factory, user_id: str, role: str, school: str | None = None):
+async def _set_role(session_factory, user_id: str, role: str):
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.id == user_id))
         user.role = role
-        if school is not None:
-            user.school_code = school
         await session.commit()
 
 
@@ -41,7 +39,7 @@ async def test_guest_and_logged_user_can_submit(client, session_factory, user_fa
         headers=identity["headers"],
     )
     assert logged.status_code == 200, logged.text
-    assert logged.json()["data"]["school_code"] == "SUFE"
+    assert logged.json()["data"]["user_id"] == identity["id"]
 
     async with session_factory() as session:
         rows = list((await session.scalars(select(UserFeedback))).all())
@@ -206,51 +204,44 @@ async def test_guest_rate_limit_is_stricter(client, monkeypatch):
     assert second.json()["code"] == 10004
 
 
-async def test_school_admin_only_sees_own_school_feedback(
+async def test_admin_sees_all_feedback(
     client, session_factory, user_factory, monkeypatch
 ):
-    monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "")
-    sufe_user = await user_factory(phone="13900000410")
-    bupt_user = await user_factory(phone="13900000411")
-    await _set_role(session_factory, bupt_user["id"], UserRole.USER, "BUPT")
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "")
+    alice = await user_factory(phone="13900000410")
+    bob = await user_factory(phone="13900000411")
 
     await client.post(
         f"{API}/feedback",
-        json={"type": "OTHER", "content": "上财用户提交的反馈内容"},
-        headers=sufe_user["headers"],
+        json={"type": "OTHER", "content": "用户甲提交的反馈内容"},
+        headers=alice["headers"],
     )
     await client.post(
         f"{API}/feedback",
-        json={"type": "OTHER", "content": "北邮用户提交的反馈内容"},
-        headers=bupt_user["headers"],
+        json={"type": "OTHER", "content": "用户乙提交的反馈内容"},
+        headers=bob["headers"],
     )
 
     school_admin = await user_factory(phone="13900000412")
-    await _set_role(session_factory, school_admin["id"], UserRole.SCHOOL_ADMIN, "SUFE")
+    await _set_role(session_factory, school_admin["id"], UserRole.SCHOOL_ADMIN)
 
     listed = await client.get(f"{API}/admin/feedback", headers=school_admin["headers"])
     assert listed.status_code == 200, listed.text
     items = listed.json()["data"]["items"]
-    assert len(items) == 1
-    assert items[0]["school_code"] == "SUFE"
+    assert len(items) == 2
 
     super_admin = await user_factory(phone="13900000413")
-    await _set_role(session_factory, super_admin["id"], UserRole.SUPER_ADMIN, "SUFE")
+    await _set_role(session_factory, super_admin["id"], UserRole.SUPER_ADMIN)
     all_items = await client.get(
         f"{API}/admin/feedback", headers=super_admin["headers"]
     )
     assert len(all_items.json()["data"]["items"]) == 2
 
-    filtered = await client.get(
-        f"{API}/admin/feedback?school_code=BUPT", headers=super_admin["headers"]
-    )
-    assert [item["school_code"] for item in filtered.json()["data"]["items"]] == ["BUPT"]
 
-
-async def test_status_flow_and_cross_school_patch_is_hidden(
+async def test_status_flow_and_handled_by(
     client, session_factory, user_factory, monkeypatch
 ):
-    monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "")
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "")
     reporter = await user_factory(phone="13900000420")
     created = await client.post(
         f"{API}/feedback",
@@ -260,7 +251,7 @@ async def test_status_flow_and_cross_school_patch_is_hidden(
     feedback_id = created.json()["data"]["id"]
 
     school_admin = await user_factory(phone="13900000421")
-    await _set_role(session_factory, school_admin["id"], UserRole.SCHOOL_ADMIN, "SUFE")
+    await _set_role(session_factory, school_admin["id"], UserRole.SCHOOL_ADMIN)
 
     patched = await client.patch(
         f"{API}/admin/feedback/{feedback_id}",
@@ -274,16 +265,16 @@ async def test_status_flow_and_cross_school_patch_is_hidden(
     assert data["handled_at"]
 
     other_admin = await user_factory(phone="13900000422")
-    await _set_role(session_factory, other_admin["id"], UserRole.SCHOOL_ADMIN, "BUPT")
-    hidden = await client.patch(
+    await _set_role(session_factory, other_admin["id"], UserRole.SCHOOL_ADMIN)
+    resolved = await client.patch(
         f"{API}/admin/feedback/{feedback_id}",
         json={"status": "RESOLVED"},
         headers=other_admin["headers"],
     )
-    assert hidden.status_code == 404
-    assert hidden.json()["code"] == 10002
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["data"]["status"] == "RESOLVED"
 
     filtered = await client.get(
-        f"{API}/admin/feedback?status=PROCESSING", headers=school_admin["headers"]
+        f"{API}/admin/feedback?status=RESOLVED", headers=other_admin["headers"]
     )
     assert filtered.json()["data"]["total"] == 1

@@ -55,8 +55,6 @@ describe('反馈条目归一化', () => {
       contact_info: '13800138000',
       page_path: '/study-plan',
       state: 'PROCESSING',
-      school_key: 'BUPT',
-      school_name: '北京邮电大学',
       created_at: '2026-11-05T10:00:00+08:00',
       handler_note: '已复现',
     })
@@ -67,8 +65,6 @@ describe('反馈条目归一化', () => {
       status: 'PROCESSING',
       statusLabel: '处理中',
       pagePath: '/study-plan',
-      schoolKey: 'BUPT',
-      schoolName: '北京邮电大学',
       handlerNote: '已复现',
     })
   })

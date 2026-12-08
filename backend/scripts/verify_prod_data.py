@@ -150,10 +150,10 @@ async def collect_counts(
         (await session.scalar(select(func.count()).select_from(TechFrontierRepo))) or 0
     )
 
-    admin_ids = sorted(settings.admin_bootstrap_student_id_set)
+    admin_phones = sorted(settings.admin_bootstrap_phone_set)
     admin_users = (
-        await session.scalars(select(User).where(User.student_id.in_(admin_ids)))
-    ).all() if admin_ids else []
+        await session.scalars(select(User).where(User.phone.in_(admin_phones)))
+    ).all() if admin_phones else []
     demo_total = int(
         (
             await session.scalar(
@@ -232,13 +232,13 @@ async def collect_counts(
             ),
         },
         "admin": {
-            "configured_ids": admin_ids,
-            "registered_ids": sorted(item.student_id for item in admin_users),
-            "missing_ids": sorted(
-                set(admin_ids) - {item.student_id for item in admin_users}
+            "configured_phones": admin_phones,
+            "registered_phones": sorted(item.phone for item in admin_users),
+            "missing_phones": sorted(
+                set(admin_phones) - {item.phone for item in admin_users}
             ),
-            "non_admin_ids": sorted(
-                item.student_id
+            "non_admin_phones": sorted(
+                item.phone
                 for item in admin_users
                 if item.role not in UserRole.ADMIN_ROLES
             ),

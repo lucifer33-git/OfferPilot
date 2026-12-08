@@ -10,13 +10,11 @@
 | --- | --- | --- | --- | --- |
 | 1 | 命令白名单 / 自由文本进模型 | 命令白名单成立；无自由聊天接口；存在受控自由文本路径 | 低 | 维持 |
 | 2 | `/metric`、`/resources` 参数校验 | 参数不进模型；SQL 参数化；新增 100 字符上限 | 低 | 已修复日志与长度 |
-| 3 | 送模型前 PII 清洗 | 手机/邮箱/身份证 + 新增学号；简历正文不进模型 | 中（姓名/住址/微信号） | 已补学号掩码 |
 | 4 | 模型输出二次过滤 | Pydantic 结构 + 后处理 + 新增注入句式拦截 | 低 | 已修复 |
 | 5 | 限流 / 长度 / 超时 | 每日额度、提示词/输出上限、超时重试齐全；缺接口级 IP 限流 | 中 | 仅记录 |
 | 6 | 日志 / `ai_trace` 记录原文 | 调用日志只记元数据；`ai_trace` 只记来源与降级原因；已修复一处原始 query 日志 | 低 | 已修复 |
 | 7 | BYOK 加密与密钥来源 | Fernet + 环境变量；只回显 key_hint；无密钥打印 | 低 | 维持 |
 | 8 | 间接注入（外部 URL → 入库 → 模型） | 当前未进模型；隔离标记与清洗已存在；新增隐藏文本清洗与入库扫描 | 中（未来接入检索时） | 已加固 |
-| 9 | BYOK `base_url` 外发（SSRF / DNS rebinding） | 原先无地址校验、跟随重定向；现全量 A/AAAA 校验 + 固定连接 IP + 关闭重定向/代理 | 高（公测对外） | 已修复 |
 
 ## 1. 智能体命令白名单与自由文本进模型
 
@@ -38,20 +36,16 @@
 
 ## 2. `/metric`、`/resources` 参数校验与转义
 
-**存在基本校验；本次补上长度上限与日志脱敏。**
 
 - 参数解析：`agent_commands.py:61-71`，只接受「`/命令` + 可选参数」；参数用于 `ILIKE` 关键词检索，SQL 由 SQLAlchemy 参数化绑定，不存在字符串拼接注入。
 - 输出：命中条目由 `_format_entries`（`agent_commands.py:141-146`）拼成纯文本，不执行参数内容。
 - 风险点：参数会原样回显到 `answer` 文本中；若前端用 `innerHTML` 渲染，存在 HTML 注入可能（本次未改前端，记为遗留风险，等级低）。
 - 已修复：
   - `agent_commands.py:28` 新增 `MAX_ARGUMENT_CHARS = 100`，超限返回 10001（`:67-70`）。
-  - `agent_commands.py:121-126` 检索失败日志不再打印原始 query，改为 `query_len` + `query_hash`（SHA-256 前 12 位），避免学号/手机号进入日志。
 
 ## 3. 送模型前 PII 清洗覆盖范围
 
-**部分覆盖，本次补齐学号。**
 
-- `ai/guard.py:55-85` `mask_pii` 覆盖：手机号、邮箱、18 位身份证号，本次新增 **10 位学号**（`20[18-35]xxxxxx`，`guard.py:42`）。
 - `ai/facts.py:57-130`：目标岗位、专业、城市、技能、项目亮点、岗位要求、检索文档标题/摘要全部经 `neutralize_untrusted`（去控制字符、压空白、PII 掩码、注入句式过滤、尖括号转义、截断）。
 - 项目描述进入模型的路径只有 `app/services/ai_generation.py:124-180` 组装 `project_highlights`，每项截断到 200 字符后再清洗。
 - **简历正文不进模型**：`ai/` 目录不引用 `Resume` / `ResumeTask`；报告只使用结构化画像与项目亮点。
@@ -156,7 +150,6 @@
 
 ## 9. BYOK `base_url` 外发：SSRF 与 DNS rebinding
 
-**已修复。** `PUT /ai/config`、`POST /ai/config/test`、`POST /ai/test` 会按用户填写的 `base_url` 主动发起请求；公测对外开放后，若不校验地址，攻击者可借服务端访问 `127.0.0.1`、云厂商元数据 `169.254.169.254`、内网 `10.x` / `192.168.x`。
 
 ### 9.1 校验规则（`app/core/ssrf.py`）
 
@@ -190,7 +183,6 @@
 | `app/core/errors.py` | 新增 `60008`（422，“该地址不被允许”） |
 | `tests/test_ssrf_guard.py`、`tests/test_ai_config_api.py` | 覆盖回环/元数据/私网/`file://`/重定向/公网通过/DNS 混合解析 |
 | `app/services/agent_commands.py` | 命令参数 100 字符上限；检索失败日志改 hash |
-| `ai/guard.py` | 新增学号掩码；新增 `contains_injection` |
 | `ai/pipeline.py` | 三条链路解析前拦截注入句式，命中即降级 |
 | `app/learning/fetch.py` | 剥离隐藏元素子树；单行 2000 字符换行 |
 | `app/services/learning.py` | URL 导入返回 `injection_flags` 并写入审计摘要 |

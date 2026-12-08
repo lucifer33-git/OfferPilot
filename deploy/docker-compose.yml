@@ -1,0 +1,81 @@
+# OfferPilot 私有化部署 —— docker-compose 编排
+# 服务：
+#   backend —— FastAPI 后端（单 worker，含 LaTeX），数据持久化到 named volume
+#   nginx   —— 托管前端静态产物 + 反代 /api/v1 到 backend，对外暴露 8080
+#
+# 快速开始：
+#   cp deploy/.env.example deploy/.env   # 按注释修改
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# 数据持久化：所有运行时数据（数据库 / PDF 产物 / 日志）都在 named volume
+#            offerpilot-data → 容器内 /data，删除容器不会丢数据。
+
+services:
+  backend:
+    build:
+      # 构建上下文为项目根：Dockerfile 内需要 COPY backend/ 与 deploy/
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    image: offerpilot-backend:latest
+    container_name: offerpilot-backend
+    restart: unless-stopped
+    # 环境变量从 deploy/.env 读取（与本文件同目录）；务必先 cp .env.example .env
+    env_file:
+      - .env
+    environment:
+      # 显式声明，避免被宿主环境意外注入导致多 worker（后端单 worker 硬约束）
+      WEB_CONCURRENCY: "1"
+      UVICORN_WORKERS: "1"
+      GUNICORN_WORKERS: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      # 单一持久化卷：/data 下含 app.db、storage、logs（见 .env 的路径配置）
+      - offerpilot-data:/data
+    networks:
+      offerpilot-net:
+        # 固定 IP：nginx 反代时后端看到的 peer 地址即此值，
+        # 需与 .env 中 TRUSTED_PROXY_IPS 一致，否则限流按「nginx IP」合并计数
+        ipv4_address: 172.28.0.20
+    expose:
+      - "8000"
+    healthcheck:
+      # 容器内用 python 探测自身健康端点（slim 镜像无 curl）
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5).status==200 else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # 首次启动要跑迁移 + 导入数据，预留足够时间
+      start_period: 120s
+
+  nginx:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    image: offerpilot-frontend:latest
+    container_name: offerpilot-nginx
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # 宿主机端口 : 容器端口；按需修改左边（如 80:80 或 443:443）
+      - "8080:80"
+    networks:
+      offerpilot-net:
+        # 固定 IP：后端 TRUSTED_PROXY_IPS 必须填这个值
+        ipv4_address: 172.28.0.10
+
+networks:
+  offerpilot-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  # 所有持久化数据集中在此卷：数据库文件、生成的 PDF/tex、应用日志
+  offerpilot-data:

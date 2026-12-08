@@ -11,19 +11,12 @@
  */
 
 export const routes = [
-  /* ---------- 独立页面：登录 / 注册 ---------- */
+  /* ---------- 独立页面：登录 ---------- */
   {
     path: '/login',
     name: 'login',
     component: () => import('@/views/login_page/LoginView.vue'),
     meta: { title: '登录', requiresAuth: false },
-  },
-  {
-    // 公测学号注册：独立整屏，不套 AppShell（与登录页同视觉体系）
-    path: '/register',
-    name: 'register',
-    component: () => import('@/views/register_page/RegisterView.vue'),
-    meta: { title: '学号注册', requiresAuth: false },
   },
 
   /* ---------- 主站外壳 ---------- */
@@ -98,21 +91,21 @@ export const routes = [
         meta: { title: '个人中心', requiresAuth: true },
       },
       {
-        // 学校管理员及以上：入口按 role 显示，路由再按同一角色模型 fail-closed 校验
+        // 管理员及以上：入口按 role 显示，路由再按同一角色模型 fail-closed 校验
         path: 'admin/resources',
         name: 'admin-resources',
         component: () => import('@/views/admin_page/ResourceAdminView.vue'),
         meta: { title: '资源管理', requiresAuth: true, requiresRole: 'SCHOOL_ADMIN' },
       },
       {
-        // 反馈管理：SCHOOL_ADMIN 只看本校、SUPER_ADMIN 看全部，范围由后端收敛
+        // 反馈管理：范围由后端统一控制
         path: 'admin/feedback',
         name: 'admin-feedback',
         component: () => import('@/views/admin_page/FeedbackAdminView.vue'),
         meta: { title: '反馈管理', requiresAuth: true, requiresRole: 'SCHOOL_ADMIN' },
       },
       {
-        // 内容审核：SCHOOL_ADMIN 仅本校、SUPER_ADMIN 全部，范围由后端收敛
+        // 内容审核：范围由后端统一控制
         path: 'admin/moderation',
         name: 'admin-moderation',
         component: () => import('@/views/admin_page/ModerationAdminView.vue'),
@@ -126,24 +119,11 @@ export const routes = [
         meta: { title: '管理员管理', requiresAuth: true, requiresRole: 'SUPER_ADMIN' },
       },
       {
-        // 平台算力控制台：仅超级管理员，SCHOOL_ADMIN 直达由路由守卫回首页
-        path: 'admin/platform-ai',
-        name: 'admin-platform-ai',
-        component: () => import('@/views/admin_page/PlatformAiView.vue'),
-        meta: { title: '平台算力', requiresAuth: true, requiresRole: 'SUPER_ADMIN' },
-      },
-      {
         // 用户反馈：游客可提交（仅回执），登录用户额外可查看自己的历史
         path: 'feedback',
         name: 'feedback',
         component: () => import('@/views/feedback_page/FeedbackView.vue'),
         meta: { title: '反馈', requiresAuth: false },
-      },
-      {
-        path: 'join-us',
-        name: 'join-us',
-        component: () => import('@/views/joinus_page/JoinUsView.vue'),
-        meta: { title: '加入我们', requiresAuth: false },
       },
     ],
   },

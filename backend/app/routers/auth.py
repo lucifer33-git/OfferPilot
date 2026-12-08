@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,9 +10,6 @@ from app.core.errors import ApiError, success
 from app.core.rate_limit import (
     login_ip_limiter,
     register_ip_limiter,
-    registration_status_ip_limiter,
-    student_id_attempt_limiter,
-    student_id_ip_limiter,
     verification_ip_limiter,
 )
 from app.db.session import get_db
@@ -61,21 +56,6 @@ def _enforce(limiter, key: str, *, limit: int, window_seconds: int) -> None:
         raise ApiError(10004, headers={"Retry-After": str(retry_after)})
 
 
-@router.get("/registration-status", summary="公测名额状态（公开只读）")
-async def registration_status(request: Request, db: AsyncSession = Depends(get_db)):
-    """无需登录；只返回聚合数字，不含任何用户信息。
-
-    独立限流器只防高频刷，与注册/登录限额互不影响。
-    """
-    _enforce(
-        registration_status_ip_limiter,
-        f"ip:{_client_ip(request)}",
-        limit=settings.registration_status_ip_limit_per_minute,
-        window_seconds=60,
-    )
-    return success(await auth_service.get_registration_status(db))
-
-
 @router.post("/verification-codes", summary="发送注册验证码")
 async def send_verification_code(
     payload: VerificationCodeRequest,
@@ -83,9 +63,7 @@ async def send_verification_code(
     db: AsyncSession = Depends(get_db),
 ):
     if not settings.registration_open:
-        raise ApiError(30010, "公测注册暂未开放，请留意后续通知")
-    if not settings.sms_registration_enabled:
-        raise ApiError(30006)
+        raise ApiError(30010, "注册暂未开放，请稍后再试")
     _enforce(
         verification_ip_limiter,
         f"ip:{_client_ip(request)}",
@@ -110,31 +88,15 @@ async def register(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    # 公测总开关优先于通道开关：关闭时两条通道统一 30010，不因通道关闭而变成 30006
-    await auth_service.enforce_registration_gate(db, payload.invite_code)
+    # 注册总开关优先：关闭时统一返回 30010
+    if not settings.registration_open:
+        raise ApiError(30010, "注册暂未开放，请稍后再试")
     _enforce(
         register_ip_limiter,
         f"ip:{_client_ip(request)}",
         limit=settings.register_ip_limit_per_hour,
         window_seconds=3600,
     )
-    if payload.method == "student_id":
-        if not settings.student_id_registration_enabled:
-            raise ApiError(30006)
-        _enforce(
-            student_id_ip_limiter,
-            f"ip:{_client_ip(request)}",
-            limit=settings.student_id_ip_limit_per_hour,
-            window_seconds=3600,
-        )
-        student_id = payload.student_id or ""
-        digest = hashlib.sha256(student_id.encode("utf-8")).hexdigest()[:16]
-        _enforce(
-            student_id_attempt_limiter,
-            f"sid:{digest}",
-            limit=settings.student_id_attempt_limit_per_hour,
-            window_seconds=3600,
-        )
     user, tokens = await auth_service.register(db, payload, user_agent=_client_agent(request))
     body = {"user": user.model_dump(), "tokens": tokens.model_dump()}
     return success(

@@ -62,23 +62,21 @@ describe('角色归一化', () => {
 })
 
 describe('侧栏可见性', () => {
-  it('SUPER_ADMIN 可见资源管理、反馈管理、内容审核、管理员管理与平台算力', () => {
+  it('SUPER_ADMIN 可见资源管理、反馈管理、内容审核与管理员管理', () => {
     expect(adminRouteNames(ROLE.SUPER_ADMIN)).toEqual([
       'admin-resources',
       'admin-feedback',
       'admin-moderation',
       'admin-users',
-      'admin-platform-ai',
     ])
   })
 
-  it('SCHOOL_ADMIN 可见资源、反馈与内容审核，但看不到管理员管理与平台算力', () => {
+  it('SCHOOL_ADMIN 可见资源、反馈与内容审核，但看不到管理员管理', () => {
     const routes = adminRouteNames(ROLE.SCHOOL_ADMIN)
     expect(routes).toContain('admin-resources')
     expect(routes).toContain('admin-feedback')
     expect(routes).toContain('admin-moderation')
     expect(routes).not.toContain('admin-users')
-    expect(routes).not.toContain('admin-platform-ai')
   })
 
   it('USER 看不到任何管理入口，但反馈页入口始终可见', () => {
@@ -103,7 +101,7 @@ describe('useAdminAccess 判定来源', () => {
     expect(access.canAccess(ROLE.SUPER_ADMIN)).toBe(true)
   })
 
-  it('SCHOOL_ADMIN 只满足学校级要求', async () => {
+  it('SCHOOL_ADMIN 只满足管理员级要求', async () => {
     loginWithToken('token-school', null)
     getMyProfile.mockResolvedValue({ role: 'SCHOOL_ADMIN' })
 

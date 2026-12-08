@@ -35,7 +35,7 @@
 
       <!-- 配置表单：移动端单列 -->
       <section class="surface-card ai__form-card">
-        <SectionHeader title="AI 服务配置" description="接口地址可填写官方域名、校内网关或代理地址。" />
+        <SectionHeader title="AI 服务配置" description="接口地址可填写官方域名、自建网关或代理地址。" />
         <el-form label-position="top">
           <el-form-item label="服务商">
             <el-select v-model="form.provider" class="ai__control" @change="handleProviderChange">
@@ -45,7 +45,7 @@
 
           <el-form-item label="接口地址 base_url">
             <el-input v-model="form.baseUrl" :placeholder="baseUrlPlaceholder" />
-            <p class="ai__hint">不一定是官方域名，校内网关或代理地址同样可用；仅支持 https 公网地址。</p>
+            <p class="ai__hint">不一定是官方域名，自建网关或代理地址同样可用；仅支持 https 公网地址。</p>
           </el-form-item>
 
           <el-form-item label="模型名">

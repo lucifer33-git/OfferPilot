@@ -1,8 +1,8 @@
 """用户反馈服务：提交（防刷/去重/垃圾拦截）、后台列表与状态流转。
 
-学校隔离：
-- SCHOOL_ADMIN 只能看到/处理本校账号提交的反馈（游客反馈无学校，仅 SUPER_ADMIN 可见）；
-- SUPER_ADMIN 可看全部，并可按学校筛选。
+权限口径：
+- 登录用户与游客均可提交；
+- `SCHOOL_ADMIN` / `SUPER_ADMIN` 可查看与处理全部反馈。
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import ApiError
-from app.models import FEEDBACK_STATUSES, User, UserFeedback, UserRole
+from app.models import FEEDBACK_STATUSES, User, UserFeedback
 from app.utils.context import iso_now, utcnow
 from app.utils.spam import looks_like_spam
 
@@ -37,7 +37,6 @@ def _payload(feedback: UserFeedback) -> dict[str, Any]:
     return {
         "id": feedback.id,
         "user_id": feedback.user_id,
-        "school_code": feedback.school_code,
         "type": feedback.type,
         "type_label": TYPE_LABELS.get(feedback.type, feedback.type),
         "content": feedback.content,
@@ -94,7 +93,6 @@ async def create_feedback(
 
     feedback = UserFeedback(
         user_id=user.id if user else None,
-        school_code=user.school_code if user else None,
         type=payload.type,
         content=content,
         contact=contact,
@@ -107,31 +105,15 @@ async def create_feedback(
     return _payload(feedback)
 
 
-def _school_scope(actor: User) -> str | None:
-    """返回强制学校过滤值；SUPER_ADMIN 返回 None 表示不限制。"""
-    if actor.role == UserRole.SUPER_ADMIN:
-        return None
-    school = (actor.school_code or "").strip().upper()
-    if school not in settings.school_code_set:
-        raise ApiError(20008, "账号未绑定学校，无法查看反馈")
-    return school
-
-
 async def list_feedback(
     db: AsyncSession,
     *,
     actor: User,
     status: str | None,
-    school_code: str | None,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
     conditions = []
-    forced_school = _school_scope(actor)
-    if forced_school:
-        conditions.append(UserFeedback.school_code == forced_school)
-    elif school_code:
-        conditions.append(UserFeedback.school_code == school_code.strip().upper())
     if status:
         conditions.append(UserFeedback.status == status)
 
@@ -215,9 +197,7 @@ async def update_feedback_status(
         raise ApiError(10001, "反馈状态非法")
 
     feedback = await db.scalar(select(UserFeedback).where(UserFeedback.id == feedback_id))
-    forced_school = _school_scope(actor)
-    # 越权访问按「不存在」处理，避免暴露其它学校的反馈 ID
-    if feedback is None or (forced_school and feedback.school_code != forced_school):
+    if feedback is None:
         raise ApiError(10002, "反馈不存在")
 
     if feedback.status != status:

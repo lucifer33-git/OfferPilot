@@ -15,34 +15,29 @@ from tests.helpers import PASSWORD, register_user
 API = "/api/v1"
 
 
-def test_apply_bootstrap_admin_promotes_matching_student(monkeypatch):
-    monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "2025111191")
-    user = SimpleNamespace(student_id="2025111191", role=UserRole.USER)
+def test_apply_bootstrap_admin_promotes_matching_phone(monkeypatch):
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "13900000001")
+    user = SimpleNamespace(phone="13900000001", role=UserRole.USER)
     assert apply_bootstrap_admin(user) is True
     assert user.role == UserRole.SUPER_ADMIN
 
 
-def test_apply_bootstrap_admin_supports_role_and_school(monkeypatch):
-    """新写法 `学号:角色:学校` 同时写入角色与学校。"""
-    monkeypatch.setattr(
-        settings, "admin_bootstrap_student_ids", "2026123456:SCHOOL_ADMIN:BUPT"
-    )
-    user = SimpleNamespace(
-        student_id="2026123456", role=UserRole.USER, school_code=None
-    )
+def test_apply_bootstrap_admin_supports_role(monkeypatch):
+    """写法 `手机号:角色` 只提升角色。"""
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "13900000002:SCHOOL_ADMIN")
+    user = SimpleNamespace(phone="13900000002", role=UserRole.USER)
     assert apply_bootstrap_admin(user) is True
     assert user.role == UserRole.SCHOOL_ADMIN
-    assert user.school_code == "BUPT"
 
 
 def test_apply_bootstrap_admin_ignores_other_or_empty(monkeypatch):
-    monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "")
-    user = SimpleNamespace(student_id="2025111191", role=UserRole.USER)
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "")
+    user = SimpleNamespace(phone="13900000001", role=UserRole.USER)
     assert apply_bootstrap_admin(user) is False
     assert user.role == UserRole.USER
 
-    monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "2025111191")
-    other = SimpleNamespace(student_id="2026123456", role=UserRole.USER)
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "13900000001")
+    other = SimpleNamespace(phone="13900000009", role=UserRole.USER)
     assert apply_bootstrap_admin(other) is False
 
 
@@ -59,7 +54,7 @@ async def test_register_defaults_to_user_role(client, session_factory):
 async def test_ensure_admin_bootstrap_without_registered_account_is_noop(
     session_factory, monkeypatch
 ):
-    monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "2025111191")
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "13900000001")
     async with session_factory() as session:
         promoted = await ensure_admin_bootstrap(session)
     assert promoted == 0
@@ -69,11 +64,11 @@ async def test_ensure_admin_bootstrap_without_registered_account_is_noop(
 async def test_ensure_admin_bootstrap_promotes_existing_account(
     session_factory, monkeypatch
 ):
-    monkeypatch.setattr(settings, "admin_bootstrap_student_ids", "2025111191")
+    monkeypatch.setattr(settings, "admin_bootstrap_phones", "13900000001")
     async with session_factory() as session:
         session.add(
             User(
-                student_id="2025111191",
+                phone="13900000001",
                 role=UserRole.USER,
                 status="ACTIVE",
                 password_hash="x",
@@ -85,7 +80,7 @@ async def test_ensure_admin_bootstrap_promotes_existing_account(
         promoted = await ensure_admin_bootstrap(session)
     assert promoted == 1
     async with session_factory() as session:
-        user = await session.scalar(select(User).where(User.student_id == "2025111191"))
+        user = await session.scalar(select(User).where(User.phone == "13900000001"))
     assert user.role == UserRole.SUPER_ADMIN
 
 

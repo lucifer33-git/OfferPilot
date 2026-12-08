@@ -19,11 +19,7 @@
 
         <div class="panel__form-row">
           <el-form-item label="学校">
-            <!-- 学校由注册邀请码决定，只读展示；不用禁用输入框，避免被误解为「以后能开」 -->
-            <div class="panel__readonly">
-              <span class="panel__readonly-value">{{ profile.school || '未识别' }}</span>
-              <span class="panel__readonly-hint">由注册邀请码决定，不可修改</span>
-            </div>
+            <el-input v-model="form.school" placeholder="如：示例大学" :maxlength="64" />
           </el-form-item>
           <el-form-item label="专业">
             <el-input v-model="form.major" placeholder="如：经济统计学" :maxlength="64" />
@@ -82,7 +78,6 @@
 
       <div class="panel__actions">
         <span class="panel__hint">
-          <template v-if="profile.studentId">学号 {{ profile.studentId }} · </template>
           保存成功后会同步到简历生成的画像数据
         </span>
         <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
@@ -170,6 +165,7 @@ const { requireAuth } = useAuthGuard()
 const form = reactive({
   nickname: '',
   realName: '',
+  school: '',
   major: '',
   degree: '',
   graduationYear: '',
@@ -239,6 +235,7 @@ watch(
     if (!profile) return
     form.nickname = profile.nickname ?? profile.name ?? ''
     form.realName = profile.realName ?? ''
+    form.school = profile.school ?? ''
     form.major = profile.major ?? ''
     form.degree = profile.degree ?? ''
     form.graduationYear = profile.graduationYear ? String(profile.graduationYear) : ''

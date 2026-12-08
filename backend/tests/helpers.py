@@ -20,7 +20,6 @@ from app.models import (
 from app.utils.context import utcnow
 
 PASSWORD = "passw0rd123"
-INVITE_CODE = "test-invite-2026"
 API = "/api/v1"
 
 
@@ -44,7 +43,6 @@ async def register_user(
             "code": code,
             "password": PASSWORD,
             "nickname": nickname,
-            "invite_code": INVITE_CODE,
             "agree_terms": True,
         },
     )

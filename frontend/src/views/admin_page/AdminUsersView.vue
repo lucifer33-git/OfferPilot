@@ -3,19 +3,19 @@
     <PageTitle
       eyebrow="Admin · 管理员管理"
       title="管理员管理"
-      description="按完整学号授予或变更角色、指定学校、撤销管理权限。仅超级管理员可见，权限最终由后端校验。"
+      description="按完整手机号授予或变更角色、撤销管理权限。仅超级管理员可见，权限最终由后端校验。"
     />
 
     <section class="surface-card admin-users__panel">
       <h2 class="text-title-2 admin-users__heading">角色说明</h2>
       <ul class="admin-users__roles">
         <li>
-          <span class="admin-users__role-name">学校管理员</span>
-          <span class="admin-users__role-desc">仅管理本校的资源与反馈，不能越权查看其他学校。</span>
+          <span class="admin-users__role-name">管理员</span>
+          <span class="admin-users__role-desc">可管理资源、反馈与内容审核，不能授予或撤销管理员。</span>
         </li>
         <li>
           <span class="admin-users__role-name">超级管理员</span>
-          <span class="admin-users__role-desc">可管理全部学校，并可授予或撤销管理员身份。</span>
+          <span class="admin-users__role-desc">可管理全部后台功能，并可授予或撤销管理员身份。</span>
         </li>
       </ul>
     </section>
@@ -30,12 +30,12 @@
         class="admin-users__form"
         @submit.prevent="handleAssign"
       >
-        <el-form-item label="学号" prop="studentId">
+        <el-form-item label="手机号" prop="phone">
           <el-input
-            v-model="assignForm.studentId"
-            placeholder="10 位学号"
+            v-model="assignForm.phone"
+            placeholder="11 位手机号"
             inputmode="numeric"
-            :maxlength="10"
+            :maxlength="11"
             autocomplete="off"
           />
         </el-form-item>
@@ -49,16 +49,6 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="assignForm.role === ROLE.SCHOOL_ADMIN" label="所属学校" prop="schoolKey">
-          <el-select v-model="assignForm.schoolKey" placeholder="请选择学校" class="admin-users__select">
-            <el-option
-              v-for="item in SCHOOL_OPTIONS"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </el-form-item>
         <div class="admin-users__form-actions">
           <el-button type="primary" round :loading="assigning" native-type="submit">
             确认变更
@@ -66,7 +56,7 @@
         </div>
       </el-form>
       <p class="admin-users__hint">
-        后端只接受授予 / 变更为学校管理员或超级管理员；学校管理员必须指定学校。撤销请使用下方独立操作。
+        后端只接受授予 / 变更为管理员或超级管理员；撤销请使用下方独立操作。
       </p>
     </section>
 
@@ -74,10 +64,10 @@
       <h2 class="text-title-2 admin-users__heading">撤销管理员</h2>
       <div class="admin-users__revoke">
         <el-input
-          v-model="revokeStudentId"
-          placeholder="输入完整学号"
+          v-model="revokePhone"
+          placeholder="输入完整手机号"
           inputmode="numeric"
-          :maxlength="10"
+          :maxlength="11"
           autocomplete="off"
           class="admin-users__search"
         />
@@ -93,20 +83,6 @@
     <section class="surface-card admin-users__panel">
       <div class="admin-users__toolbar">
         <div class="admin-users__filters">
-          <el-select
-            v-model="schoolFilter"
-            placeholder="全部学校"
-            clearable
-            class="admin-users__select"
-            @change="load(1)"
-          >
-            <el-option
-              v-for="item in SCHOOL_OPTIONS"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
           <el-button text :loading="loading" @click="load(1)">刷新</el-button>
         </div>
       </div>
@@ -115,22 +91,21 @@
 
       <div v-else-if="!items.length && !loading" class="admin-users__empty">
         <p class="admin-users__empty-title">暂无管理员账号</p>
-        <p class="admin-users__empty-desc">清空学校筛选，或用上方表单按学号授予。</p>
+        <p class="admin-users__empty-desc">用上方表单按手机号授予。</p>
       </div>
 
       <ul v-else class="admin-users__items">
         <li v-for="item in items" :key="item.id" class="admin-users__item">
           <div class="admin-users__row-main">
-            <span class="admin-users__student-id tabular-nums">{{ item.studentId || item.id }}</span>
+            <span class="admin-users__phone tabular-nums">{{ item.phone || item.id }}</span>
             <span class="admin-users__nickname">{{ item.nickname }}</span>
             <span class="admin-users__role" :class="`admin-users__role--${item.role.toLowerCase()}`">
               {{ item.roleLabel }}
             </span>
-            <span v-if="item.schoolName" class="admin-users__school">{{ item.schoolName }}</span>
           </div>
           <div class="admin-users__row-actions">
             <span class="admin-users__user-mark">
-              列表学号已脱敏，撤销请按完整学号操作
+              列表手机号已脱敏，撤销请按完整手机号操作
             </span>
           </div>
         </li>
@@ -148,7 +123,7 @@
  * 管理员管理（/admin/users，仅 SUPER_ADMIN）
  * -------------------------------------------------
  * - 只有超级管理员可访问（路由守卫 + 侧栏显隐同一套角色模型）；
- * - 后端接口为 /admin/admins，列表只返回管理员账号且学号脱敏；
+ * - 后端接口为 /admin/admins，列表只返回管理员账号且手机号脱敏；
  * - 授予 / 变更 / 撤销都做二次确认，降级与撤销明确提示后果；
  * - 不能降级最后一个超管等约束以后端为准。
  */
@@ -162,7 +137,6 @@ import {
 } from '@/api/adminUsers'
 import { useAdminAccess } from '@/composables/useAdminAccess'
 import { ROLE, ROLE_LABELS, ROLE_OPTIONS } from '@/constants/roles'
-import { SCHOOL_OPTIONS } from '@/constants/schools'
 
 const { checkAdminAccess } = useAdminAccess()
 
@@ -174,23 +148,22 @@ const ASSIGNABLE_ROLE_OPTIONS = ROLE_OPTIONS.filter((item) => item.value !== ROL
 const assignFormRef = ref(null)
 const assigning = ref(false)
 const assignForm = reactive({
-  studentId: '',
+  phone: '',
   role: ROLE.SCHOOL_ADMIN,
-  schoolKey: '',
 })
 
 const ASSIGN_CONSEQUENCES = {
-  [ROLE.SCHOOL_ADMIN]: '将设为学校管理员，只能管理指定学校的资源与反馈。',
-  [ROLE.SUPER_ADMIN]: '将设为超级管理员，可管理全部学校及授予/撤销管理员身份。',
+  [ROLE.SCHOOL_ADMIN]: '将设为管理员，可管理资源、反馈与内容审核。',
+  [ROLE.SUPER_ADMIN]: '将设为超级管理员，可管理全部后台功能及授予/撤销管理员身份。',
 }
 
 const assignRules = {
-  studentId: [
-    { required: true, message: '请输入学号', trigger: 'blur' },
+  phone: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
     {
       validator: (_rule, value, callback) => {
-        if (!/^\d{10}$/.test(String(value || '').trim())) {
-          callback(new Error('学号应为 10 位数字'))
+        if (!/^1[3-9]\d{9}$/.test(String(value || '').trim())) {
+          callback(new Error('请输入正确的 11 位手机号'))
           return
         }
         callback()
@@ -199,18 +172,6 @@ const assignRules = {
     },
   ],
   role: [{ required: true, message: '请选择目标角色', trigger: 'change' }],
-  schoolKey: [
-    {
-      validator: (_rule, value, callback) => {
-        if (assignForm.role === ROLE.SCHOOL_ADMIN && !value) {
-          callback(new Error('学校管理员必须指定学校'))
-          return
-        }
-        callback()
-      },
-      trigger: 'change',
-    },
-  ],
 }
 
 async function handleAssign() {
@@ -222,7 +183,7 @@ async function handleAssign() {
   const consequence = ASSIGN_CONSEQUENCES[assignForm.role]
   try {
     await ElMessageBox.confirm(
-      `确认将学号 ${assignForm.studentId.trim()} 设为「${roleLabel}」？\n${consequence}`,
+      `确认将手机号 ${assignForm.phone.trim()} 设为「${roleLabel}」？\n${consequence}`,
       '确认变更角色',
       {
         confirmButtonText: '确认变更',
@@ -238,9 +199,8 @@ async function handleAssign() {
   errorMessage.value = ''
   try {
     await setAdminRole({
-      studentId: assignForm.studentId.trim(),
+      phone: assignForm.phone.trim(),
       role: assignForm.role,
-      schoolCode: assignForm.role === ROLE.SCHOOL_ADMIN ? assignForm.schoolKey : '',
     })
     ElMessage.success('角色已更新')
     load(1)
@@ -253,20 +213,20 @@ async function handleAssign() {
 
 /* ---------- 撤销 ---------- */
 
-const revokeStudentId = ref('')
+const revokePhone = ref('')
 const revoking = ref(false)
 
 async function handleRevoke() {
   if (revoking.value) return
-  const studentId = revokeStudentId.value.trim()
-  if (!/^\d{10}$/.test(studentId)) {
-    errorMessage.value = '请输入 10 位完整学号'
+  const phone = revokePhone.value.trim()
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    errorMessage.value = '请输入正确的 11 位手机号'
     return
   }
 
   try {
     await ElMessageBox.confirm(
-      `确认撤销学号 ${studentId} 的管理员身份？\n撤销后立即失去所有管理入口与接口权限，需要重新授予才能恢复。`,
+      `确认撤销手机号 ${phone} 的管理员身份？\n撤销后立即失去所有管理入口与接口权限，需要重新授予才能恢复。`,
       '确认撤销管理员',
       {
         confirmButtonText: '确认撤销',
@@ -281,9 +241,9 @@ async function handleRevoke() {
   revoking.value = true
   errorMessage.value = ''
   try {
-    await revokeAdminRole(studentId)
+    await revokeAdminRole(phone)
     ElMessage.success('已撤销管理员身份')
-    revokeStudentId.value = ''
+    revokePhone.value = ''
     load(1)
   } catch (error) {
     errorMessage.value = describeAdminUserError(error)
@@ -300,18 +260,13 @@ const page = ref(1)
 const pageSize = 10
 const loading = ref(false)
 const errorMessage = ref('')
-const schoolFilter = ref('')
 
 async function load(targetPage = 1) {
   if (loading.value) return
   loading.value = true
   errorMessage.value = ''
   try {
-    const result = await listAdminUsers({
-      schoolCode: schoolFilter.value,
-      page: targetPage,
-      pageSize,
-    })
+    const result = await listAdminUsers({ page: targetPage, pageSize })
     items.value = targetPage === 1 ? result.items : [...items.value, ...result.items]
     total.value = result.total
     page.value = result.page
@@ -382,7 +337,6 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: flex-end;
-  /* 独占一整行，右对齐到字段右边缘；不再作为第 4 个网格项落到下一行左侧 */
   grid-column: 1 / -1;
 }
 
@@ -475,14 +429,13 @@ onMounted(async () => {
   gap: var(--space-2);
 }
 
-.admin-users__student-id {
+.admin-users__phone {
   font-size: 14px;
   font-weight: 600;
   color: var(--color-label);
 }
 
-.admin-users__nickname,
-.admin-users__school {
+.admin-users__nickname {
   font-size: 13px;
   color: var(--color-label-secondary);
 }

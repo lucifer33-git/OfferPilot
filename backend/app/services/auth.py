@@ -7,13 +7,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 from datetime import datetime, timedelta
-from pathlib import Path
-from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +32,7 @@ from app.services import admin as admin_service
 from app.services import verification as verification_service
 from app.services.quota import quota_mode, resume_free_payload
 from app.utils.context import iso_now, utcnow
-from app.utils.masking import mask_phone, mask_student_id
+from app.utils.masking import mask_phone
 
 WEAK_PASSWORDS = {
     "12345678",
@@ -63,80 +60,14 @@ def _default_nickname(account: str) -> str:
     return f"同学_{account[-4:]}"
 
 
-def _load_student_id_whitelist() -> set[str]:
-    path = Path(settings.student_id_whitelist_file)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        # 配置了白名单但读取失败：fail-closed，绝不放宽为「全部允许」
-        raise ApiError(30009) from exc
-    return {
-        line.strip()
-        for line in text.splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    }
-
-
-def resolve_invite_school(invite_code: str | None) -> str:
-    """邀请码定校：前缀命中优先，历史无前缀邀请码归属默认学校。
-
-    错误码区分「无效」（30012）与「已停用」（30013），便于前端提示。
-    """
-    candidate = (invite_code or "").strip().casefold()
-    if not candidate:
-        raise ApiError(30012)
-
-    configured = {
-        token.strip().casefold()
-        for token in settings.beta_invite_codes.split(",")
-        if token.strip()
-    }
-    disabled = {
-        token.strip().casefold()
-        for token in settings.beta_invite_codes_disabled.split(",")
-        if token.strip()
-    }
-    if candidate not in configured:
-        raise ApiError(30012)
-    if candidate in disabled:
-        raise ApiError(30013, "邀请码已停用，请使用学校最新发放的邀请码")
-
-    prefixes = sorted(
-        settings.school_invite_prefix_map.items(),
-        key=lambda item: len(item[1]),
-        reverse=True,
-    )
-    for code, prefix in prefixes:
-        if prefix and candidate.startswith(prefix):
-            return code
-    # 历史通用邀请码：归入配置的默认学校（与存量账号一致）
-    return settings.default_school
-
-
-def normalise_student_id(raw: str, school_code: str) -> str:
-    """按学校配置的规则校验学号，规则不写死在代码里。"""
-    student_id = (raw or "").strip()
-    pattern = settings.school_student_id_pattern_map.get(school_code)
-    if not pattern or not re.fullmatch(pattern, student_id):
-        raise ApiError(30007)
-    if settings.student_id_whitelist_file:
-        allowed = _load_student_id_whitelist()
-        if student_id not in allowed:
-            # 与「已注册」使用同一错误码与文案，避免枚举白名单
-            raise ApiError(30008)
-    return student_id
-
-
 def to_auth_user(user: User) -> AuthUser:
     return AuthUser(
         id=user.id,
         phone=mask_phone(user.phone),
-        student_id=mask_student_id(user.student_id),
         nickname=user.nickname,
         avatar_url=user.avatar_url,
         status=user.status,
         role=user.role,
-        school_code=user.school_code,
         entitlement_type=user.entitlement_type,
         quota_remaining=user.quota_remaining,
         # 免费窗口期简历额度展示口径；前端按 resume_quota_mode 决定是否显示“已消耗 N 次”
@@ -172,99 +103,14 @@ async def _open_session(db: AsyncSession, *, user_id: str, user_agent: str | Non
     return _tokens_for_session(session, user_id)
 
 
-async def enforce_registration_gate(
-    db: AsyncSession, invite_code: str | None = None
-) -> str:
-    """公测闸门：总开关 + 邀请码定校 + 总量/分校名额；返回邀请码归属学校。
-
-    错误码互相独立：注册关闭 30010、邀请码无效 30012、邀请码停用 30013、
-    总量满额 30011、本校满额 30014，不会混入账号或密码错误（30001/30004）。
-    """
-    if not settings.registration_open:
-        raise ApiError(30010, "公测注册暂未开放，请留意后续通知")
-    school = resolve_invite_school(invite_code)
-    if settings.beta_seat_limit > 0:
-        total = (await db.scalar(select(func.count()).select_from(User))) or 0
-        if total >= settings.beta_seat_limit:
-            raise ApiError(
-                30011,
-                f"公测名额已满（上限 {settings.beta_seat_limit} 人），请留意后续开放通知",
-            )
-    school_limit = settings.school_seat_limit_map.get(school, 0)
-    if school_limit > 0:
-        registered = (
-            await db.scalar(
-                select(func.count()).select_from(User).where(User.school_code == school)
-            )
-        ) or 0
-        if registered >= school_limit:
-            raise ApiError(
-                30014,
-                f"{school} 本校公测名额已满（上限 {school_limit} 人），"
-                "其它学校名额不受影响",
-            )
-    return school
-
-
-async def get_registration_status(db: AsyncSession) -> dict[str, Any]:
-    """公开名额状态：只给聚合数字，不含任何用户信息。
-
-    `seat_limit<=0` 表示不限量，此时 `seats_remaining` 为 null；
-    名额已超发时（上限被调低）剩余量按 0 返回，不出现负数。
-    """
-    total = (await db.scalar(select(func.count()).select_from(User))) or 0
-    limit = settings.beta_seat_limit
-    remaining: int | None = max(limit - total, 0) if limit > 0 else None
-
-    schools: list[dict[str, int | str | None]] = []
-    for code in settings.school_code_list:
-        school_limit = settings.school_seat_limit_map.get(code, 0)
-        registered = (
-            await db.scalar(
-                select(func.count()).select_from(User).where(User.school_code == code)
-            )
-        ) or 0
-        school_remaining: int | None = (
-            max(school_limit - registered, 0) if school_limit > 0 else None
-        )
-        schools.append(
-            {
-                "school_code": code,
-                "school_name": settings.school_name_map.get(code, code),
-                "seat_limit": school_limit,
-                "registered_users": int(registered),
-                "seats_remaining": school_remaining,
-                "invite_code_prefix": settings.school_invite_prefix_map.get(code, ""),
-            }
-        )
-
-    return {
-        "registration_open": settings.registration_open,
-        "seat_limit": limit,
-        "registered_users": total,
-        "seats_remaining": remaining,
-        "invite_code_required": True,
-        # 默认学校用于历史无前缀邀请码，前端可用它解释「本校」归属
-        "default_school_code": settings.default_school,
-        "schools": schools,
-    }
-
-
 async def register(
     db: AsyncSession, payload: RegisterRequest, *, user_agent: str | None
 ) -> tuple[AuthUser, TokenPair]:
-    school_code = await enforce_registration_gate(db, payload.invite_code)
-    if payload.method == "student_id":
-        return await _register_by_student_id(
-            db, payload, user_agent=user_agent, school_code=school_code
-        )
-    if not settings.sms_registration_enabled:
-        raise ApiError(30006)
+    if not settings.registration_open:
+        raise ApiError(30010, "注册暂未开放，请稍后再试")
 
     phone = payload.phone
     code = payload.code
-    if not phone or not code:
-        raise ApiError(30006)
 
     # 先做无副作用的校验，避免密码不合规 / 手机号已注册时把验证码提前烧掉
     existing = await db.scalar(select(User.id).where(User.phone == phone))
@@ -288,8 +134,6 @@ async def register(
         nickname=payload.nickname or _default_nickname(phone),
         status=UserStatus.ACTIVE,
         role=UserRole.USER,
-        school_code=school_code,
-        # MVP 额度：新用户给固定次数；上财用户由运营改 SUFE_FREE（TODO：接入学校认证）
         entitlement_type=settings.default_entitlement_type,
         quota_remaining=settings.default_quota_remaining,
     )
@@ -299,51 +143,6 @@ async def register(
     except IntegrityError as exc:  # 并发注册同一手机号
         await db.rollback()
         raise ApiError(30001) from exc
-
-    admin_service.apply_bootstrap_admin(user)
-    tokens = await _open_session(db, user_id=user.id, user_agent=user_agent)
-    await db.commit()
-    await db.refresh(user)
-    return to_auth_user(user), tokens
-
-
-async def _register_by_student_id(
-    db: AsyncSession,
-    payload: RegisterRequest,
-    *,
-    user_agent: str | None,
-    school_code: str,
-) -> tuple[AuthUser, TokenPair]:
-    """公测学号直注：绕过短信服务商；开关关闭时 fail-closed。"""
-    if not settings.student_id_registration_enabled:
-        raise ApiError(30006)
-
-    student_id = normalise_student_id(payload.student_id or "", school_code)
-    existing = await db.scalar(select(User.id).where(User.student_id == student_id))
-    if existing is not None:
-        # 与白名单未命中同码同文案：不暴露该学号是否存在
-        raise ApiError(30008)
-
-    validate_password_policy(payload.password, student_id)
-
-    user = User(
-        phone=None,
-        student_id=student_id,
-        password_hash=hash_password(payload.password),
-        nickname=payload.nickname or _default_nickname(student_id),
-        status=UserStatus.ACTIVE,
-        role=UserRole.USER,
-        school_code=school_code,
-        # 上财学生第一批用户享有免费额度（MVP 简单计数，不做流水）
-        entitlement_type=settings.student_id_entitlement_type,
-        quota_remaining=settings.student_id_default_quota_remaining,
-    )
-    db.add(user)
-    try:
-        await db.flush()
-    except IntegrityError as exc:  # 并发注册同一学号
-        await db.rollback()
-        raise ApiError(30008) from exc
 
     admin_service.apply_bootstrap_admin(user)
     tokens = await _open_session(db, user_id=user.id, user_agent=user_agent)
@@ -368,10 +167,6 @@ def _login_key(payload: LoginRequest, client_ip: str | None) -> str:
     锁定只作用于「同一来源对该账号的连续失败」，与登录错误不可区分的目标一致。
     """
     source = client_ip or "unknown"
-    if payload.student_id:
-        # 学号是 PII：锁定键只保留哈希，避免内存/日志出现完整学号
-        digest = hashlib.sha256(payload.student_id.encode("utf-8")).hexdigest()[:16]
-        return f"student:{digest}|ip:{source}"
     return f"phone:{payload.phone}|ip:{source}"
 
 
@@ -387,10 +182,7 @@ async def login(
     if locked_for is not None:
         raise ApiError(20010, headers={"Retry-After": str(locked_for)})
 
-    if payload.student_id:
-        user = await db.scalar(select(User).where(User.student_id == payload.student_id))
-    else:
-        user = await db.scalar(select(User).where(User.phone == payload.phone))
+    user = await db.scalar(select(User).where(User.phone == payload.phone))
     if user is None:
         burn_dummy_verification(payload.password)
         _record_login_failure(key)
@@ -650,7 +442,7 @@ async def change_password(
     login_failures.reset(failure_key)
     if new_password == old_password:
         raise ApiError(30018)
-    validate_password_policy(new_password, user.student_id or user.phone or "")
+    validate_password_policy(new_password, user.phone or "")
 
     user.password_hash = hash_password(new_password)
     revoked = await _revoke_all_sessions(db, user.id)

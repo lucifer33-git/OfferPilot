@@ -1,10 +1,10 @@
 """管理员角色：配置引导、管理员增删改与审计。
 
 口径：
-- 角色三档 `USER / SCHOOL_ADMIN / SUPER_ADMIN`，不再有 `ADMIN`；
-- 引导配置支持 `学号[:角色[:学校]]`，只写学号时按 `SUPER_ADMIN` 处理（历史兼容）；
+- 角色三档 `USER / SCHOOL_ADMIN / SUPER_ADMIN`（`SCHOOL_ADMIN` 保留为通用管理员角色名）；
+- 引导配置支持 `手机号[:角色]`，只写手机号时按 `SUPER_ADMIN` 处理；
 - 管理员管理接口仅 SUPER_ADMIN 可用，且禁止降级/撤销最后一个 SUPER_ADMIN；
-- 每次实际变更都写一条审计（操作人、目标、前后角色、学校、来源 IP、时间）。
+- 每次实际变更都写一条审计（操作人、目标、前后角色、来源 IP、时间）。
 """
 
 from __future__ import annotations
@@ -18,12 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.models import AdminRoleAudit, User, UserRole
+from app.utils.masking import mask_phone
 
 logger = logging.getLogger("app.admin")
 
 _ROLE_RANK = {
     UserRole.USER: 0,
-    # 历史残留值：仅用于引导提升时不被挡住，不参与权限判断
     "ADMIN": 1,
     UserRole.SCHOOL_ADMIN: 1,
     UserRole.SUPER_ADMIN: 2,
@@ -31,29 +31,22 @@ _ROLE_RANK = {
 _ASSIGNABLE_ROLES = (UserRole.SCHOOL_ADMIN, UserRole.SUPER_ADMIN)
 
 
-def _bootstrap_entry(user: User) -> tuple[str, str | None] | None:
+def _bootstrap_entry(user: User) -> str | None:
     entries = settings.admin_bootstrap_entries
-    if not entries or not user.student_id:
+    if not entries or not user.phone:
         return None
-    return entries.get(user.student_id)
+    return entries.get(user.phone)
 
 
 def apply_bootstrap_admin(user: User) -> bool:
-    """注册/登录后调用：学号命中配置则按配置角色提升并绑定学校。"""
-    entry = _bootstrap_entry(user)
-    if entry is None:
+    """注册/登录后调用：手机号命中配置则按配置角色提升。"""
+    role = _bootstrap_entry(user)
+    if role is None:
         return False
-    role, school = entry
-    current_rank = _ROLE_RANK.get(user.role, 0)
-    target_rank = _ROLE_RANK.get(role, 0)
-    changed = False
-    if target_rank > current_rank:
+    if _ROLE_RANK.get(role, 0) > _ROLE_RANK.get(user.role, 0):
         user.role = role
-        changed = True
-    if school and user.school_code != school:
-        user.school_code = school
-        changed = True
-    return changed
+        return True
+    return False
 
 
 async def ensure_admin_bootstrap(db: AsyncSession) -> int:
@@ -62,40 +55,34 @@ async def ensure_admin_bootstrap(db: AsyncSession) -> int:
     if not entries:
         return 0
     promoted = 0
-    for student_id, (role, school) in sorted(entries.items()):
-        values: dict[str, Any] = {"role": role}
-        if school:
-            values["school_code"] = school
+    for phone, role in sorted(entries.items()):
         result = await db.execute(
-            update(User).where(User.student_id == student_id).values(**values)
+            update(User).where(User.phone == phone).values(role=role)
         )
         promoted += result.rowcount or 0
     await db.commit()
     if promoted:
-        logger.info("已按配置更新 %s 个账号的管理员角色/学校", promoted)
+        logger.info("已按配置更新 %s 个账号的管理员角色", promoted)
     else:
         logger.info(
-            "ADMIN_BOOTSTRAP_STUDENT_IDS 已配置，但匹配账号尚未注册或角色未变化；"
-            "注册后会自动生效"
+            "ADMIN_BOOTSTRAP_PHONES 已配置，但匹配账号尚未注册；注册后会自动生效"
         )
     return promoted
 
 
 def bootstrap_ids() -> frozenset[str]:
-    return settings.admin_bootstrap_student_id_set
+    return settings.admin_bootstrap_phone_set
 
 
 def admin_payload(user: User) -> dict[str, Any]:
-    """管理端用户摘要：学号脱敏，不返回密码哈希等敏感字段。"""
+    """管理端用户摘要：手机号脱敏，不返回密码哈希等敏感字段。"""
     from app.utils.context import iso_now
-    from app.utils.masking import mask_student_id
 
     return {
         "id": user.id,
-        "student_id": mask_student_id(user.student_id),
+        "phone": mask_phone(user.phone),
         "nickname": user.nickname,
         "role": user.role,
-        "school_code": user.school_code,
         "status": user.status,
         "created_at": iso_now(user.created_at),
     }
@@ -124,25 +111,14 @@ async def _guard_last_super_admin(db: AsyncSession, target: User) -> None:
         )
 
 
-async def _target_user(db: AsyncSession, student_id: str) -> User:
-    cleaned = (student_id or "").strip()
+async def _target_user(db: AsyncSession, phone: str) -> User:
+    cleaned = (phone or "").strip()
     if not cleaned:
-        raise ApiError(10001, "学号不能为空")
-    user = await db.scalar(select(User).where(User.student_id == cleaned))
+        raise ApiError(10001, "手机号不能为空")
+    user = await db.scalar(select(User).where(User.phone == cleaned))
     if user is None:
-        raise ApiError(30002, "该学号尚未注册，请确认学号后重试")
+        raise ApiError(30002, "该手机号尚未注册，请确认后重试")
     return user
-
-
-def _validated_school(role: str, school_code: str | None) -> str | None:
-    school = (school_code or "").strip().upper() or None
-    if school and school not in settings.school_code_set:
-        raise ApiError(
-            10001, f"学校代码非法，仅允许：{', '.join(settings.school_code_list)}"
-        )
-    if role == UserRole.SCHOOL_ADMIN and not school:
-        raise ApiError(10001, "授予 SCHOOL_ADMIN 必须指定学校")
-    return school
 
 
 def _audit(
@@ -153,7 +129,6 @@ def _audit(
     action: str,
     old_role: str | None,
     new_role: str | None,
-    school_code: str | None,
     source_ip: str | None,
 ) -> None:
     db.add(
@@ -163,7 +138,6 @@ def _audit(
             action=action,
             old_role=old_role,
             new_role=new_role,
-            school_code=school_code,
             source_ip=source_ip,
         )
     )
@@ -172,14 +146,10 @@ def _audit(
 async def list_admins(
     db: AsyncSession,
     *,
-    school_code: str | None,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
     conditions = [User.role.in_(UserRole.ADMIN_ROLES)]
-    school = (school_code or "").strip().upper()
-    if school:
-        conditions.append(User.school_code == school)
 
     total = int(
         (
@@ -213,9 +183,8 @@ async def set_admin_role(
     db: AsyncSession,
     *,
     actor: User,
-    student_id: str,
+    phone: str,
     role: str,
-    school_code: str | None,
     source_ip: str | None,
 ) -> dict[str, Any]:
     if role not in _ASSIGNABLE_ROLES:
@@ -223,18 +192,15 @@ async def set_admin_role(
             10001,
             f"目标角色非法，仅允许：{', '.join(_ASSIGNABLE_ROLES)}",
         )
-    target = await _target_user(db, student_id)
+    target = await _target_user(db, phone)
 
     old_role = target.role
-    old_school = target.school_code
-    school = _validated_school(role, school_code) or old_school
-    if old_role == role and school == old_school:
+    if old_role == role:
         return admin_payload(target)
 
     await _guard_last_super_admin(db, target)
 
     target.role = role
-    target.school_code = school
     action = "CHANGE" if old_role in UserRole.ADMIN_ROLES else "GRANT"
     _audit(
         db,
@@ -243,7 +209,6 @@ async def set_admin_role(
         action=action,
         old_role=old_role,
         new_role=role,
-        school_code=school,
         source_ip=source_ip,
     )
     await db.commit()
@@ -255,10 +220,10 @@ async def revoke_admin(
     db: AsyncSession,
     *,
     actor: User,
-    student_id: str,
+    phone: str,
     source_ip: str | None,
 ) -> dict[str, Any]:
-    target = await _target_user(db, student_id)
+    target = await _target_user(db, phone)
     if target.role == UserRole.USER:
         return admin_payload(target)
 
@@ -273,7 +238,6 @@ async def revoke_admin(
         action="REVOKE",
         old_role=old_role,
         new_role=UserRole.USER,
-        school_code=target.school_code,
         source_ip=source_ip,
     )
     await db.commit()

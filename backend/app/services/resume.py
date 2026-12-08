@@ -56,7 +56,7 @@ logger = logging.getLogger("app.resume")
 # 任务仍占用「活动」名额的状态：同一用户同一时间只允许 1 个排队/执行中的任务
 ACTIVE_TASK_STATUSES = ("QUEUED", "PROCESSING")
 
-# 全局编译并发闸门：单进程内有效（公测强制单 worker）；换共享队列后由队列服务控并发。
+# 全局编译并发闸门：单进程内有效（强制单 worker）；换共享队列后由队列服务控并发。
 # 按事件循环懒加载，兼容测试每个用例新建 event loop。
 _COMPILE_SEMAPHORE: asyncio.Semaphore | None = None
 _COMPILE_SEMAPHORE_LOOP: asyncio.AbstractEventLoop | None = None

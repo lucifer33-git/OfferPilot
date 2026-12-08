@@ -1,22 +1,13 @@
 /**
  * 用户画像接口（`GET/PATCH /api/v1/users/me`）
  * -------------------------------------------------
- * - 字段以后端 `ProfileUpdate` 为准：nickname / real_name / major /
+ * - 字段以后端 `ProfileUpdate` 为准：nickname / real_name / school / major /
  *   degree / graduation_year / city / target_industries / target_job_titles；
- * - 学校由注册邀请码决定，是只读属性：后端返回映射后的中文名，
- *   PATCH 不接受 `school`（传了会返回 422/10001），因此不进入提交载荷；
+ * - 学校为用户可填写的自由文本；
  * - 后端 `StrictModel` 禁止未知字段，因此 PATCH 只提交发生变化的字段；
  * - 后端用户模型没有 email，前端不提交该字段（TODO 待契约确认）。
  */
-import { schoolDisplayName } from '@/constants/schools'
-
 import { request } from './client'
-
-/** 额度类型展示名：避免把内部枚举（如 SUFE_FREE）直接展示给三校用户 */
-const ENTITLEMENT_LABELS = {
-  SUFE_FREE: '公测免费额度',
-  STANDARD: '标准额度',
-}
 
 /** 读取当前用户画像：失败时抛出可读 ApiError，由页面展示错误态 */
 export async function getMyProfile() {
@@ -86,10 +77,11 @@ export function describeProfileError(error) {
   return error?.message || '操作失败，请稍后重试'
 }
 
-/** 文本字段映射：表单键 → 接口字段（学校只读，不在此列） */
+/** 文本字段映射：表单键 → 接口字段 */
 const TEXT_FIELDS = [
   ['nickname', 'nickname'],
   ['realName', 'real_name'],
+  ['school', 'school'],
   ['major', 'major'],
   ['city', 'city'],
 ]
@@ -145,9 +137,8 @@ export function toCenterModel(user) {
       name: user.nickname || '未命名用户',
       nickname: user.nickname || '',
       realName: user.real_name || '',
-      // 学校名统一走 constants/schools.js 映射；school_code 缺失时才用后端回退值
-      school: schoolDisplayName(user.school_code, user.school || ''),
-      schoolCode: user.school_code || '',
+      // 学校为用户填写的自由文本
+      school: user.school || '',
       major: user.major || '',
       degree: user.degree || '',
       graduationYear: user.graduation_year ?? null,
@@ -156,7 +147,6 @@ export function toCenterModel(user) {
       targetJobTitles: titles.join('、'),
       email: user.email || '',
       avatarText: (user.nickname || '同').slice(0, 1),
-      studentId: user.student_id || '',
       phone: user.phone || '',
       completeness: user.profile_completeness ?? null,
       /** 技能随 `GET /users/me` 返回，供「简历资料」技能编辑初始化 */
@@ -169,7 +159,7 @@ export function toCenterModel(user) {
       unit: '次',
       // 今日签到状态来自 GET /users/me，刷新后按钮据此显示「今日已签到」
       checkedInToday: user.checked_in_today === true,
-      note: ENTITLEMENT_LABELS[user.entitlement_type] ? `额度类型：${ENTITLEMENT_LABELS[user.entitlement_type]}` : '',
+      note: '',
     },
     stats: [],
     notifications: [],

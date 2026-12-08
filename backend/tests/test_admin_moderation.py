@@ -1,11 +1,11 @@
 """管理端人工审核：队列、处置、权限、作者可见性与留痕。
 
 覆盖口径：
-- 帖子/评论待审队列返回命中原因、脱敏摘要、作者学号（脱敏）与学校；
-- SCHOOL_ADMIN 仅本校、SUPER_ADMIN 全部，跨校与普通用户统一 403/20008；
+- 帖子/评论待审队列返回命中原因、脱敏摘要与作者手机号（脱敏）；
+- 管理员可查看并处置全部内容，普通用户统一 403/20008；
 - APPROVE/REJECT/HIDE 状态流转、幂等、理由必填；
 - 作者本人能看到自己 PENDING/REMOVED 内容与处置理由，其他人看不到；
-- 审核原始记录与处置留痕可按学校隔离查询。
+- 审核原始记录与处置留痕可按内容筛选查询。
 """
 
 from __future__ import annotations
@@ -33,17 +33,11 @@ async def _set_account(
     user_id: str,
     *,
     role: str | None = None,
-    school: str | None = None,
-    student_id: str | None = None,
 ) -> None:
     async with session_factory() as session:
         user = await session.scalar(select(User).where(User.id == user_id))
         if role is not None:
             user.role = role
-        if school is not None:
-            user.school_code = school
-        if student_id is not None:
-            user.student_id = student_id
         await session.commit()
 
 
@@ -97,20 +91,20 @@ async def _flag_comment(client, headers, post_id: str) -> dict:
 async def test_super_admin_queue_returns_reason_and_masked_author(
     client, user_factory, session_factory
 ):
-    author = await _register(client, user_factory, "13900000401", "上财作者")
+    author = await _register(client, user_factory, "13900000401", "示例高校作者")
     await _set_account(
-        session_factory, author["id"], school="SUFE", student_id="2025111191"
+        session_factory, author["id"]
     )
     post = await _flag_post(client, author["headers"])
 
     # 评论挂在一条正常帖子上，避免受帖子状态影响
     other = await _register(client, user_factory, "13900000402", "评论作者")
-    await _set_account(session_factory, other["id"], school="BUPT", student_id="2026111911")
+    await _set_account(session_factory, other["id"])
     published = await _published_post(client, other["headers"])
     comment = await _flag_comment(client, other["headers"], published["id"])
 
     super_admin = await _register(client, user_factory, "13900000403", "超管")
-    await _set_account(session_factory, super_admin["id"], role=UserRole.SUPER_ADMIN, school="SUFE")
+    await _set_account(session_factory, super_admin["id"], role=UserRole.SUPER_ADMIN)
 
     posts = await client.get(ADMIN_POSTS, headers=super_admin["headers"])
     assert posts.status_code == 200, posts.text
@@ -121,10 +115,8 @@ async def test_super_admin_queue_returns_reason_and_masked_author(
     assert item["content_type"] == "POST"
     assert item["status"] == "PENDING"
     assert item["moderation"]["reason_code"] == "RULE_PII"
-    assert item["author"]["school_code"] == "SUFE"
-    assert item["author"]["school_name"]
-    assert "2025111191" not in item["author"]["student_id"]
-    assert "*" in item["author"]["student_id"]
+    assert item["author"]["phone"]
+    assert "*" in item["author"]["phone"]
     assert "13812345678" not in item["excerpt"]
     assert item["review"] is None
 
@@ -140,7 +132,7 @@ async def test_super_admin_queue_returns_reason_and_masked_author(
     assert c_item["moderation"]["reason_code"] == "RULE_PII"
     assert "13812345678" not in c_item["excerpt"]
 
-    # 原因码过滤与学校过滤（SUPER_ADMIN 生效）
+    # 原因码过滤
     assert (
         await client.get(
             ADMIN_POSTS, params={"reason_code": "RULE_PII"}, headers=super_admin["headers"]
@@ -151,56 +143,31 @@ async def test_super_admin_queue_returns_reason_and_masked_author(
             ADMIN_POSTS, params={"reason_code": "AD"}, headers=super_admin["headers"]
         )
     ).json()["data"]["total"] == 0
-    assert (
-        await client.get(
-            ADMIN_POSTS, params={"school_code": "BUPT"}, headers=super_admin["headers"]
-        )
-    ).json()["data"]["total"] == 0
 
 
-async def test_school_admin_scope_and_cross_school_forbidden(
+async def test_admin_can_review_all_content_and_normal_user_forbidden(
     client, user_factory, session_factory
 ):
-    sufe_author = await _register(client, user_factory, "13900000410", "上财作者")
-    await _set_account(session_factory, sufe_author["id"], school="SUFE", student_id="2025111190")
-    sufe_post = await _flag_post(client, sufe_author["headers"], "上财待审")
+    author = await _register(client, user_factory, "13900000410", "待审作者")
+    post = await _flag_post(client, author["headers"], "待审帖子")
 
-    bupt_author = await _register(client, user_factory, "13900000411", "北邮作者")
-    await _set_account(session_factory, bupt_author["id"], school="BUPT", student_id="2026111920")
-    await _flag_post(client, bupt_author["headers"], "北邮待审")
-
-    sufe_admin = await _register(client, user_factory, "13900000412", "上财管理员")
+    admin = await _register(client, user_factory, "13900000412", "管理员")
     await _set_account(
-        session_factory, sufe_admin["id"], role=UserRole.SCHOOL_ADMIN, school="SUFE"
+        session_factory, admin["id"], role=UserRole.SCHOOL_ADMIN
     )
 
-    listing = await client.get(ADMIN_POSTS, headers=sufe_admin["headers"])
+    listing = await client.get(ADMIN_POSTS, headers=admin["headers"])
     assert listing.status_code == 200, listing.text
     body = listing.json()["data"]
     assert body["total"] == 1
-    assert body["items"][0]["id"] == sufe_post["id"]
+    assert body["items"][0]["id"] == post["id"]
 
-    # 跨校处置统一权限错误，不泄漏内容是否存在
-    bupt_admin = await _register(client, user_factory, "13900000413", "北邮管理员")
-    await _set_account(
-        session_factory, bupt_admin["id"], role=UserRole.SCHOOL_ADMIN, school="BUPT"
-    )
-    cross = await client.patch(
-        f"{ADMIN_POSTS}/{sufe_post['id']}",
+    approved = await client.patch(
+        f"{ADMIN_POSTS}/{post['id']}",
         json={"action": "APPROVE"},
-        headers=bupt_admin["headers"],
+        headers=admin["headers"],
     )
-    assert cross.status_code == 403, cross.text
-    assert cross.json()["code"] == 20008
-
-    # 未绑定学校的管理员同样拒绝
-    unbound = await _register(client, user_factory, "13900000414", "未绑定管理员")
-    await _set_account(
-        session_factory, unbound["id"], role=UserRole.SCHOOL_ADMIN, school=""
-    )
-    denied = await client.get(ADMIN_POSTS, headers=unbound["headers"])
-    assert denied.status_code == 403
-    assert denied.json()["code"] == 20008
+    assert approved.status_code == 200, approved.text
 
     # 普通用户全部拒绝
     normal = await _register(client, user_factory, "13900000415", "普通用户")
@@ -209,7 +176,7 @@ async def test_school_admin_scope_and_cross_school_forbidden(
         assert response.status_code == 403, response.text
         assert response.json()["code"] == 20008
     patch_response = await client.patch(
-        f"{ADMIN_POSTS}/{sufe_post['id']}",
+        f"{ADMIN_POSTS}/{post['id']}",
         json={"action": "APPROVE"},
         headers=normal["headers"],
     )
@@ -220,11 +187,11 @@ async def test_approve_is_idempotent_and_publishes_for_everyone(
     client, user_factory, session_factory
 ):
     author = await _register(client, user_factory, "13900000420", "待审作者")
-    await _set_account(session_factory, author["id"], school="SUFE", student_id="2025111192")
+    await _set_account(session_factory, author["id"])
     post = await _flag_post(client, author["headers"])
 
     admin = await _register(client, user_factory, "13900000421", "审核员")
-    await _set_account(session_factory, admin["id"], role=UserRole.SUPER_ADMIN, school="SUFE")
+    await _set_account(session_factory, admin["id"], role=UserRole.SUPER_ADMIN)
 
     approved = await client.patch(
         f"{ADMIN_POSTS}/{post['id']}", json={"action": "APPROVE"}, headers=admin["headers"]
@@ -267,11 +234,11 @@ async def test_reject_and_hide_keep_author_feedback(
     client, user_factory, session_factory
 ):
     author = await _register(client, user_factory, "13900000430", "被驳回作者")
-    await _set_account(session_factory, author["id"], school="SUFE", student_id="2025111193")
+    await _set_account(session_factory, author["id"])
 
     pending = await _flag_post(client, author["headers"], "待驳回帖子")
     admin = await _register(client, user_factory, "13900000431", "审核员")
-    await _set_account(session_factory, admin["id"], role=UserRole.SUPER_ADMIN, school="SUFE")
+    await _set_account(session_factory, admin["id"], role=UserRole.SUPER_ADMIN)
 
     # 驳回必须填写理由
     missing_reason = await client.patch(
@@ -337,12 +304,12 @@ async def test_reject_and_hide_keep_author_feedback(
 
 async def test_comment_visibility_and_reply_count(client, user_factory, session_factory):
     author = await _register(client, user_factory, "13900000440", "评论作者")
-    await _set_account(session_factory, author["id"], school="SUFE", student_id="2025111194")
+    await _set_account(session_factory, author["id"])
     post = await _published_post(client, author["headers"])
     comment = await _flag_comment(client, author["headers"], post["id"])
 
     admin = await _register(client, user_factory, "13900000441", "审核员")
-    await _set_account(session_factory, admin["id"], role=UserRole.SUPER_ADMIN, school="SUFE")
+    await _set_account(session_factory, admin["id"], role=UserRole.SUPER_ADMIN)
 
     # 作者本人能看到待审评论，游客看不到
     own_detail = await client.get(f"{POSTS}/{post['id']}", headers=author["headers"])
@@ -388,43 +355,39 @@ async def test_comment_visibility_and_reply_count(client, user_factory, session_
         assert stored.status == "REMOVED"
 
 
-async def test_records_and_actions_are_school_scoped(client, user_factory, session_factory):
-    sufe = await _register(client, user_factory, "13900000450", "上财作者")
-    await _set_account(session_factory, sufe["id"], school="SUFE", student_id="2025111195")
-    sufe_post = await _flag_post(client, sufe["headers"], "上财记录")
+async def test_records_and_actions_are_visible_to_admin(client, user_factory, session_factory):
+    first_author = await _register(client, user_factory, "13900000450", "作者甲")
+    first_post = await _flag_post(client, first_author["headers"], "记录一")
 
-    bupt = await _register(client, user_factory, "13900000451", "北邮作者")
-    await _set_account(session_factory, bupt["id"], school="BUPT", student_id="2026111922")
-    await _flag_post(client, bupt["headers"], "北邮记录")
+    second_author = await _register(client, user_factory, "13900000451", "作者乙")
+    await _flag_post(client, second_author["headers"], "记录二")
 
-    sufe_admin = await _register(client, user_factory, "13900000452", "上财管理员")
+    admin = await _register(client, user_factory, "13900000452", "管理员")
     await _set_account(
-        session_factory, sufe_admin["id"], role=UserRole.SCHOOL_ADMIN, school="SUFE"
+        session_factory, admin["id"], role=UserRole.SCHOOL_ADMIN
     )
     await client.patch(
-        f"{ADMIN_POSTS}/{sufe_post['id']}",
+        f"{ADMIN_POSTS}/{first_post['id']}",
         json={"action": "APPROVE"},
-        headers=sufe_admin["headers"],
+        headers=admin["headers"],
     )
 
-    records = await client.get(ADMIN_RECORDS, headers=sufe_admin["headers"])
+    records = await client.get(ADMIN_RECORDS, headers=admin["headers"])
     assert records.status_code == 200, records.text
     body = records.json()["data"]
-    assert body["total"] == 1
-    assert body["items"][0]["author"]["school_code"] == "SUFE"
+    assert body["total"] == 2
     assert body["items"][0]["reason_code"] == "RULE_PII"
-    assert "*" in body["items"][0]["author"]["student_id"]
+    assert "*" in body["items"][0]["author"]["phone"]
 
-    actions = await client.get(ADMIN_ACTIONS, headers=sufe_admin["headers"])
+    actions = await client.get(ADMIN_ACTIONS, headers=admin["headers"])
     assert actions.status_code == 200, actions.text
     action_body = actions.json()["data"]
     assert action_body["total"] == 1
     assert action_body["items"][0]["action"] == "APPROVE"
-    assert action_body["items"][0]["actor"]["nickname"] == "上财管理员"
-    assert action_body["items"][0]["author"]["school_code"] == "SUFE"
+    assert action_body["items"][0]["actor"]["nickname"] == "管理员"
 
     super_admin = await _register(client, user_factory, "13900000453", "超管")
-    await _set_account(session_factory, super_admin["id"], role=UserRole.SUPER_ADMIN, school="SUFE")
+    await _set_account(session_factory, super_admin["id"], role=UserRole.SUPER_ADMIN)
     assert (
         await client.get(ADMIN_RECORDS, headers=super_admin["headers"])
     ).json()["data"]["total"] == 2

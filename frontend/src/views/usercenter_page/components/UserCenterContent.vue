@@ -36,7 +36,7 @@
           <p class="uc__meta">
             {{
               currentUser
-                ? `${currentUser.phone || currentUser.student_id || '账号已登录'} · 已登录`
+                ? `${currentUser.phone || '账号已登录'} · 已登录`
                 : `${center.profile.school} · ${center.profile.major}`
             }}
           </p>
@@ -44,7 +44,7 @@
         <el-button @click="handleEditProfile">编辑资料</el-button>
       </section>
 
-      <!-- 上财专属免费额度：真实模式由 /users/me 的剩余额度组装，缺失时显示「未知」 -->
+      <!-- 示例高校专属免费额度：真实模式由 /users/me 的剩余额度组装，缺失时显示「未知」 -->
       <QuotaCard :quota="center.quota" @checked-in="handleQuotaCheckedIn" />
 
       <!-- 统计指标 -->

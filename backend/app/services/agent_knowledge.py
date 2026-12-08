@@ -123,19 +123,6 @@ SEED_ENTRIES: list[dict] = [
         "keywords": ["私信", "消息", "聊天", "会话"],
     },
     {
-        "slug": "product-student-register",
-        "category": "PRODUCT",
-        "title": "学号注册",
-        "content": (
-            "学号直注是公测可选通道，学号格式为 10 位："
-            "20 开头的年份 + 6 位编号（例如 2025111191），一个学号只能注册一次。"
-            "是否开放取决于部署配置；未开放时请使用短信注册 / 登录。"
-            "学号属于个人信息，服务端脱敏存储且不在日志中输出。"
-        ),
-        "tags": ["注册", "学号"],
-        "keywords": ["学号", "注册", "2025111191", "公测", "短信注册"],
-    },
-    {
         "slug": "data-job-sample",
         "category": "DATA_METRIC",
         "title": "岗位样本量口径",

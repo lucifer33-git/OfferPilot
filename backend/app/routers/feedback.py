@@ -93,10 +93,9 @@ async def list_my_feedback(
     )
 
 
-@admin_router.get("", summary="反馈列表（按学校隔离，状态筛选 + 分页）")
+@admin_router.get("", summary="反馈列表（状态筛选 + 分页）")
 async def list_feedback(
     status: FeedbackStatus | None = Query(None),
-    school_code: str | None = Query(None, max_length=32, description="仅 SUPER_ADMIN 生效"),
     page: int = Query(1, ge=1, le=100000),
     page_size: int = Query(20, ge=1, le=50),
     actor: User = Depends(require_admin),
@@ -107,7 +106,6 @@ async def list_feedback(
             db,
             actor=actor,
             status=status,
-            school_code=school_code,
             page=page,
             page_size=page_size,
         )

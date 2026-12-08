@@ -1,9 +1,8 @@
 """管理端内容审核：待审队列、人工处置、原始审核记录与处置留痕查询。
 
 权限口径：
-- `SCHOOL_ADMIN` 只能查看/处置作者本校内容；账号未绑定合法学校时直接拒绝；
-- `SUPER_ADMIN` 可查看全部，并可按 `school_code` 筛选；
-- 跨校访问统一返回 `403 / 20008`，不暴露其它学校的内容是否存在。
+- `SCHOOL_ADMIN` / `SUPER_ADMIN` 均可查看与处置全部内容；
+- 处置留痕记录操作人与作者，便于审计追溯。
 
 状态流转：
 - `APPROVE`：`PENDING -> PUBLISHED`；
@@ -19,7 +18,6 @@ from typing import Any
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.errors import ApiError
 from app.models import (
     CommunityComment,
@@ -27,7 +25,6 @@ from app.models import (
     ModerationAction,
     ModerationRecord,
     User,
-    UserRole,
 )
 from app.services.community import (
     STATUS_PENDING,
@@ -36,7 +33,7 @@ from app.services.community import (
 )
 from app.services.moderation import latest_reviews, review_payload
 from app.utils.context import iso_now
-from app.utils.masking import mask_student_id
+from app.utils.masking import mask_phone
 
 CONTENT_POST = "POST"
 CONTENT_COMMENT = "COMMENT"
@@ -55,29 +52,11 @@ _ALLOWED_FROM = {
 }
 
 
-def _school_scope(actor: User) -> str | None:
-    """返回强制学校过滤值；SUPER_ADMIN 返回 None 表示不限制。"""
-    if actor.role == UserRole.SUPER_ADMIN:
-        return None
-    school = (actor.school_code or "").strip().upper()
-    if school not in settings.school_code_set:
-        raise ApiError(20008, "账号未绑定学校，无法查看审核内容")
-    return school
-
-
-def _school_name(code: str | None) -> str:
-    if not code:
-        return ""
-    return settings.school_name_map.get(code.upper(), code.upper())
-
-
 def _author_payload(user: User) -> dict[str, Any]:
-    """管理端作者摘要：学号必须脱敏，学校同时返回代码与可读名称。"""
+    """管理端作者摘要：手机号脱敏。"""
     return {
-        "student_id": mask_student_id(user.student_id),
+        "phone": mask_phone(user.phone),
         "nickname": user.nickname or "",
-        "school_code": user.school_code or "",
-        "school_name": _school_name(user.school_code),
     }
 
 
@@ -210,16 +189,10 @@ async def list_posts_for_review(
     actor: User,
     status: str,
     reason_code: str | None,
-    school_code: str | None,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    forced_school = _school_scope(actor)
     conditions = [CommunityPost.status == status]
-    if forced_school:
-        conditions.append(User.school_code == forced_school)
-    elif school_code:
-        conditions.append(User.school_code == school_code.strip().upper())
 
     join_condition = CommunityPost.user_id == User.id
     statement: Select = select(CommunityPost, User).join(User, join_condition)
@@ -254,16 +227,10 @@ async def list_comments_for_review(
     actor: User,
     status: str,
     reason_code: str | None,
-    school_code: str | None,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    forced_school = _school_scope(actor)
     conditions = [CommunityComment.status == status]
-    if forced_school:
-        conditions.append(User.school_code == forced_school)
-    elif school_code:
-        conditions.append(User.school_code == school_code.strip().upper())
 
     join_user = CommunityComment.user_id == User.id
     join_post = CommunityPost.id == CommunityComment.post_id
@@ -332,13 +299,6 @@ async def _load_content(
     return row[0], row[1], row[2]
 
 
-def _check_school(actor: User, author: User) -> None:
-    forced_school = _school_scope(actor)
-    if forced_school and (author.school_code or "").strip().upper() != forced_school:
-        # 跨校越权统一按权限不足处理，不泄漏内容是否存在
-        raise ApiError(20008, "无权处置其他学校的内容")
-
-
 async def review_content(
     db: AsyncSession,
     *,
@@ -353,7 +313,6 @@ async def review_content(
         raise ApiError(10001, "内容类型非法")
 
     content, author, post_title = await _load_content(db, content_type, content_id)
-    _check_school(actor, author)
 
     allowed_from = _ALLOWED_FROM[action]
     target_status = _TARGET_STATUS[action]
@@ -389,7 +348,6 @@ async def review_content(
         content_id=content_id,
         actor_id=actor.id,
         author_id=author.id,
-        school_code=author.school_code,
         action=action,
         old_status=old_status,
         new_status=target_status,
@@ -416,7 +374,6 @@ async def list_records(
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    forced_school = _school_scope(actor)
     conditions = []
     if content_type:
         conditions.append(ModerationRecord.content_type == content_type)
@@ -424,8 +381,6 @@ async def list_records(
         conditions.append(ModerationRecord.content_id == content_id)
     if decision:
         conditions.append(ModerationRecord.decision == decision)
-    if forced_school:
-        conditions.append(User.school_code == forced_school)
 
     statement: Select = (
         select(ModerationRecord, User)
@@ -474,7 +429,6 @@ async def list_actions(
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    forced_school = _school_scope(actor)
     conditions = []
     if content_type:
         conditions.append(ModerationAction.content_type == content_type)
@@ -482,8 +436,6 @@ async def list_actions(
         conditions.append(ModerationAction.content_id == content_id)
     if action:
         conditions.append(ModerationAction.action == action)
-    if forced_school:
-        conditions.append(ModerationAction.school_code == forced_school)
 
     statement: Select = select(ModerationAction).where(*conditions).order_by(
         ModerationAction.created_at.desc(), ModerationAction.id
@@ -514,7 +466,6 @@ async def list_actions(
                 "old_status": item.old_status,
                 "new_status": item.new_status,
                 "reason": item.reason,
-                "school_code": item.school_code,
                 "actor": _author_payload(actor_user) if actor_user else None,
                 "author": _author_payload(author_user) if author_user else None,
                 "created_at": iso_now(item.created_at),

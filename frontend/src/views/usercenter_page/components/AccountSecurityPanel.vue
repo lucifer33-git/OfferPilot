@@ -81,7 +81,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   isValidPassword,
-} from '@/constants/register'
+} from '@/constants/password'
 
 const router = useRouter()
 const { requireAuth } = useAuthGuard()

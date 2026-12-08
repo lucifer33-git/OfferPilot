@@ -3,16 +3,11 @@
     <PageTitle
       eyebrow="Admin · 内容审核"
       title="内容审核"
-      description="复核社区帖子与评论。学校管理员仅限本校，超级管理员可查看全部并筛选学校。"
+      description="复核社区帖子与评论。管理员可查看并处置全部内容。"
     />
 
     <section class="surface-card moderation-admin__panel">
       <div class="moderation-admin__toolbar">
-        <div class="moderation-admin__scope">
-          <span class="moderation-admin__scope-label">数据范围</span>
-          <span class="moderation-admin__scope-value">{{ scopeText }}</span>
-        </div>
-
         <div class="moderation-admin__filters">
           <el-segmented
             v-model="contentType"
@@ -33,21 +28,6 @@
               :value="item.value"
             />
           </el-select>
-          <el-select
-            v-if="isSuperAdmin"
-            v-model="schoolFilter"
-            class="moderation-admin__select"
-            placeholder="全部学校"
-            clearable
-            @change="load(1)"
-          >
-            <el-option
-              v-for="item in SCHOOL_OPTIONS"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
           <el-button text :loading="loading" @click="load(1)">刷新</el-button>
         </div>
       </div>
@@ -59,7 +39,7 @@
 
       <div v-else-if="!items.length" class="moderation-admin__empty">
         <p class="moderation-admin__empty-title">当前筛选下没有内容</p>
-        <p class="moderation-admin__empty-desc">切换状态、学校筛选或稍后再试。</p>
+        <p class="moderation-admin__empty-desc">切换状态或稍后再试。</p>
       </div>
 
       <ul v-else class="moderation-admin__items">
@@ -68,9 +48,6 @@
             <span class="moderation-admin__type">{{ item.contentType === 'POST' ? '帖子' : '评论' }}</span>
             <span class="moderation-admin__status" :class="statusClass(item)">
               {{ describeStatusLabel(item) }}
-            </span>
-            <span v-if="item.author.schoolName" class="moderation-admin__school">
-              {{ item.author.schoolName }}
             </span>
             <span class="moderation-admin__time">{{ formatTime(item.createdAt) }}</span>
           </div>
@@ -81,9 +58,8 @@
           <div class="moderation-admin__meta">
             <span>
               作者：{{ item.author.nickname }}
-              <template v-if="item.author.studentId">（{{ item.author.studentId }}）</template>
+              <template v-if="item.author.phone">（{{ item.author.phone }}）</template>
             </span>
-            <span v-if="item.author.schoolName">{{ item.author.schoolName }}</span>
             <span>提交时间：{{ formatTime(item.createdAt) }}</span>
           </div>
 
@@ -194,11 +170,11 @@
  * -------------------------------------------------
  * - 队列接口只接受 PENDING / PUBLISHED / REMOVED；「已驳回 / 已隐藏」属于
  *   REMOVED 的细分，前端按 `review.action` 过滤；
- * - SCHOOL_ADMIN 不展示学校筛选，范围由后端按角色收敛；
+ * - 管理员可查看并处置全部内容，范围由后端按角色收敛；
  * - 驳回 / 隐藏必须填理由：前端校验 1–200 字，后端 422 兜底；
  * - 80008 单独提示「已被其他管理员处理」，并自动刷新队列。
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 
 import {
   MODERATION_STATUS_FILTERS,
@@ -209,7 +185,6 @@ import {
   reviewModerationItem,
 } from '@/api/moderation'
 import { useAdminAccess } from '@/composables/useAdminAccess'
-import { SCHOOL_OPTIONS } from '@/constants/schools'
 
 const CONTENT_TYPE_OPTIONS = [
   { label: '帖子', value: 'POST' },
@@ -219,15 +194,10 @@ const CONTENT_TYPE_OPTIONS = [
 const ACTION_LABELS = { APPROVE: '通过', REJECT: '驳回', HIDE: '隐藏' }
 const SOURCE_LABELS = { rule: '规则审核', llm: '模型审核', hybrid: '混合审核' }
 
-const { isSuperAdmin, checkAdminAccess } = useAdminAccess()
-
-const scopeText = computed(() =>
-  isSuperAdmin.value ? '全部学校（超级管理员）' : '仅本校（学校管理员）',
-)
+const { checkAdminAccess } = useAdminAccess()
 
 const contentType = ref('POST')
 const statusFilter = ref('PENDING')
-const schoolFilter = ref('')
 const items = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -290,7 +260,6 @@ async function fetchRemovedSubset(action, targetPage) {
   while (hasNext && nextPage <= 8) {
     const result = await listModerationQueue(contentType.value, {
       status: 'REMOVED',
-      schoolCode: schoolFilter.value,
       page: nextPage,
       pageSize: 50,
     })
@@ -318,7 +287,6 @@ async function fetchQueue(targetPage) {
   }
   return listModerationQueue(contentType.value, {
     status: filterDef.status,
-    schoolCode: schoolFilter.value,
     page: targetPage,
     pageSize,
   })

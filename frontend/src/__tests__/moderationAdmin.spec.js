@@ -18,19 +18,16 @@ describe('管理端内容审核 mock 与错误文案', () => {
     expect(message).toContain('刷新')
   })
 
-  it('默认返回待审帖子，且作者学号已脱敏', () => {
+  it('默认返回待审帖子', () => {
     const result = request('/api/v1/admin/moderation/posts')
     expect(result.code).toBe(0)
     expect(result.data.items.length).toBeGreaterThan(0)
     expect(result.data.items.every((item) => item.status === 'PENDING')).toBe(true)
-    expect(result.data.items[0].author.student_id).toContain('*')
   })
 
-  it('学校管理员场景只看本校内容', () => {
-    sessionStorage.setItem('offerpilot_mock_scenario', 'school-admin')
+  it('作者手机号已脱敏', () => {
     const result = request('/api/v1/admin/moderation/posts')
-    expect(result.code).toBe(0)
-    expect(result.data.items.every((item) => item.author.school_code === 'SUFE')).toBe(true)
+    expect(result.data.items[0].author.phone).toContain('*')
   })
 
   it('对待审内容直接隐藏返回 409 / 80008', () => {

@@ -16,7 +16,7 @@ export const ROLE = Object.freeze({
 
 export const ROLE_LABELS = Object.freeze({
   [ROLE.USER]: '普通用户',
-  [ROLE.SCHOOL_ADMIN]: '学校管理员',
+  [ROLE.SCHOOL_ADMIN]: '管理员',
   [ROLE.SUPER_ADMIN]: '超级管理员',
 })
 
@@ -70,7 +70,7 @@ export function canAccessRole(required, role) {
   return roleRank(role) >= need
 }
 
-/** 任意管理员（学校管理员或超级管理员） */
+/** 任意管理员（管理员或超级管理员） */
 export function isAdminUser(user) {
   return roleRank(getUserRole(user)) >= ROLE_RANK[ROLE.SCHOOL_ADMIN]
 }

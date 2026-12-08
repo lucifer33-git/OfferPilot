@@ -3,7 +3,6 @@
 设计口径：
 - 审核结论由 `moderation_records` 记录，处置动作单独落本表，两者可按
   `content_type + content_id` 串联查询；
-- 学校快照直接冗余在表上，SCHOOL_ADMIN 只能看本校留痕，无需再回表关联；
 - 操作人与作者都允许置空（账号删除后留痕必须保留），便于审计追溯。
 """
 
@@ -25,7 +24,6 @@ class ModerationAction(TimestampMixin, Base):
     __table_args__ = (
         Index("ix_moderation_actions_content", "content_type", "content_id", "created_at"),
         Index("ix_moderation_actions_actor_created", "actor_id", "created_at"),
-        Index("ix_moderation_actions_school_created", "school_code", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(
@@ -38,11 +36,10 @@ class ModerationAction(TimestampMixin, Base):
     actor_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    # 内容作者；用于学校维度审计与申诉定位
+    # 内容作者；用于审计与申诉定位
     author_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    school_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     action: Mapped[str] = mapped_column(String(16), nullable=False)
     old_status: Mapped[str] = mapped_column(String(16), nullable=False)
     new_status: Mapped[str] = mapped_column(String(16), nullable=False)

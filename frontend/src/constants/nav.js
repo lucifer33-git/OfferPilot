@@ -8,10 +8,8 @@ import {
   BookOpen,
   Briefcase,
   ClipboardList,
-  Cpu,
   FileText,
   GraduationCap,
-  HeartHandshake,
   House,
   LayoutDashboard,
   Library,
@@ -48,7 +46,6 @@ export const NAV_GROUPS = [
     title: '账户',
     items: [
       { routeName: 'user-center', label: '个人中心', icon: User },
-      { routeName: 'join-us', label: '加入我们', icon: HeartHandshake },
       { routeName: 'feedback', label: '反馈', icon: MessageSquareText },
     ],
   },
@@ -56,7 +53,7 @@ export const NAV_GROUPS = [
     key: 'admin',
     title: '管理',
     items: [
-      // 学校管理员及以上可见；数据范围由后端按学校收敛
+      // 管理员及以上可见；数据范围由后端统一控制
       {
         routeName: 'admin-resources',
         label: '资源管理',
@@ -80,13 +77,6 @@ export const NAV_GROUPS = [
         routeName: 'admin-users',
         label: '管理员管理',
         icon: ShieldCheck,
-        requiresRole: ROLE.SUPER_ADMIN,
-      },
-      {
-        // 平台算力控制台：仅超级管理员
-        routeName: 'admin-platform-ai',
-        label: '平台算力',
-        icon: Cpu,
         requiresRole: ROLE.SUPER_ADMIN,
       },
     ],

@@ -1,8 +1,8 @@
 # 用户反馈（v0.7，2026-11-08）
 
 > 登录用户与游客都可提交；游客限额更严格。
-> 后台读取按学校隔离：`SCHOOL_ADMIN` 仅本校提交者，`SUPER_ADMIN` 全部。
-> 垃圾内容判定与团队招募共用 `app/utils/spam.py`，不重复实现。
+> 后台读取：管理员可查看并处理全部反馈。
+> 垃圾内容判定使用 `app/utils/spam.py`。
 
 ## 1 提交反馈
 
@@ -29,7 +29,6 @@ POST /api/v1/feedback
   "data": {
     "id": "0193...",
     "user_id": "0193...",
-    "school_code": "SUFE",
     "type": "PROBLEM_REPORT",
     "type_label": "问题反馈",
     "content": "……",
@@ -47,7 +46,7 @@ POST /api/v1/feedback
 }
 ```
 
-游客提交时 `user_id` 与 `school_code` 为 `null`；登录用户提交时 `school_code` 从账号冗余落库。
+游客提交时 `user_id` 为 `null`；登录用户提交时落当前账号 ID。
 
 - **防刷**
 
@@ -77,8 +76,8 @@ GET /api/v1/feedback/mine?status=NEW&page=1&page_size=20
 ```
 
 - **鉴权**：Bearer；未登录 `401 / 20001`。
-- **数据范围**：只返回 `user_id == 当前登录用户` 的记录，服务端不接受 `user_id` / `school_code` 参数，
-  无法借参数查看他人或其它学校数据；游客提交的记录（`user_id=null`）不会出现在任何人的列表中。
+- **数据范围**：只返回 `user_id == 当前登录用户` 的记录，服务端不接受 `user_id` 参数，
+  无法借参数查看他人数据；游客提交的记录（`user_id=null`）不会出现在任何人的列表中。
 - **查询参数**
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -100,7 +99,6 @@ GET /api/v1/feedback/mine?status=NEW&page=1&page_size=20
       {
         "id": "0193...",
         "user_id": "0193...",
-        "school_code": "SUFE",
         "type": "PROBLEM_REPORT",
         "type_label": "问题反馈",
         "content": "……",
@@ -127,18 +125,12 @@ GET /api/v1/feedback/mine?status=NEW&page=1&page_size=20
 ## 3 反馈列表（管理端）
 
 ```
-GET /api/v1/admin/feedback?status=NEW&school_code=SUFE&page=1&page_size=20
+GET /api/v1/admin/feedback?status=NEW&page=1&page_size=20
 ```
 
-- **鉴权**：Bearer；`SCHOOL_ADMIN` 与 `SUPER_ADMIN` 均可（`USER` → `403 / 20008`）
-- **学校隔离**
-  - `SCHOOL_ADMIN`：强制只看 `school_code == 本人学校`；游客反馈（`school_code=null`）不可见。
-  - `SUPER_ADMIN`：默认全部；`school_code` 参数可按学校筛选。
-  - `SCHOOL_ADMIN` 的 `school_code` 参数被忽略。
+- **数据范围**：管理员可查看全部反馈；不提供按组织筛选参数。
 - **查询参数**：`status`（`NEW` / `PROCESSING` / `RESOLVED` / `CLOSED`）、`page`、`page_size`（上限 50）
 - **成功 `200`**：`items`（结构同提交响应）+ `page` / `page_size` / `total` / `has_next`，按创建时间倒序。
-- **学校字段**：接口只返回 `school_code`，**不返回 `school_name`**；学校名称由前端用本地映射展示，
-  新增学校只需前后端同步配置，不依赖后端字典。
 
 ## 4 状态流转
 
@@ -146,10 +138,9 @@ GET /api/v1/admin/feedback?status=NEW&school_code=SUFE&page=1&page_size=20
 PATCH /api/v1/admin/feedback/{feedback_id}
 ```
 
-- **鉴权**：Bearer；`SCHOOL_ADMIN` / `SUPER_ADMIN`
 - **请求体**：`{"status": "PROCESSING" | "RESOLVED" | "CLOSED" | "NEW"}`
 - **成功 `200`**：更新后的反馈对象；`handled_by` 为当前操作人，`handled_at` 为处理时间。
-- **越权**：`SCHOOL_ADMIN` 处理其它学校反馈按「不存在」返回 `404 / 10002`，避免 ID 枚举。
+- **越权**：非管理员调用后台接口统一 `403 / 20008`；反馈不存在返回 `404 / 10002`，避免 ID 枚举。
 - 状态可回退（如 `RESOLVED → PROCESSING`），每次都记录最新处理人和时间。
 
 ## 5 配置
@@ -164,5 +155,5 @@ PATCH /api/v1/admin/feedback/{feedback_id}
 
 ## 6 数据表
 
-`user_feedback`（迁移 `0020`）：`id`、`user_id`、`school_code`、`type`、`content`、`contact`、`page_path`、`status`、`handled_by`、`handled_at`、`created_at`、`updated_at`。
-索引覆盖状态/学校/联系方式/提交人 + 创建时间，满足后台筛选与去重查询。
+`user_feedback`：`id`、`user_id`、`type`、`content`、`contact`、`page_path`、`status`、`handled_by`、`handled_at`、`created_at`、`updated_at`。
+索引覆盖状态/联系方式/提交人 + 创建时间，满足后台筛选与去重查询。
