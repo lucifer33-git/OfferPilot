@@ -67,3 +67,9 @@ backend/data/learning/.fetch_cache/
 *.7z
 *.zip
 deploy-pack/
+
+# --- Product_Manager 内的第三方开源项目内容（仅本地保留，不入库） ---
+# cosmic-backgrounds 内含 my-constellation-bg / starfield.js / @diabolic/borealis 的构建产物
+Product_Manager/FrontEnd/Material Library/cosmic-backgrounds/
+# print-effects 内含 riso-screen / pixlated / Rough.js 的源码与构建产物
+Product_Manager/FrontEnd/Material Library/print-effects/
