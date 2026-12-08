@@ -268,37 +268,39 @@ async def apply(args: argparse.Namespace) -> dict[str, Any]:
             )
 
         promoted = await admin_service.ensure_admin_bootstrap(session)
-        admin_ids = sorted(settings.admin_bootstrap_student_id_set)
+        admin_phones = sorted(settings.admin_bootstrap_phone_set)
         admins = (
             list(
                 (
                     await session.scalars(
-                        select(User).where(User.student_id.in_(admin_ids))
+                        select(User).where(User.phone.in_(admin_phones))
                     )
                 ).all()
             )
-            if admin_ids
+            if admin_phones
             else []
         )
         summary["steps"]["admin"] = {
-            "configured_ids": admin_ids,
+            "configured_phones": admin_phones,
             "promoted": promoted,
-            "registered_ids": sorted(item.student_id for item in admins),
-            "missing_ids": sorted(set(admin_ids) - {item.student_id for item in admins}),
-            "non_admin_ids": sorted(
-                item.student_id
+            "registered_phones": sorted(item.phone for item in admins),
+            "missing_phones": sorted(
+                set(admin_phones) - {item.phone for item in admins}
+            ),
+            "non_admin_phones": sorted(
+                item.phone
                 for item in admins
                 if item.role not in UserRole.ADMIN_ROLES
             ),
         }
-        if not admin_ids:
+        if not admin_phones:
             summary["skipped_reasons"].append(
-                "ADMIN_BOOTSTRAP_STUDENT_IDS 未配置，未绑定管理员"
+                "ADMIN_BOOTSTRAP_PHONES 未配置，未绑定管理员"
             )
-        elif summary["steps"]["admin"]["missing_ids"]:
+        elif summary["steps"]["admin"]["missing_phones"]:
             summary["skipped_reasons"].append(
                 "管理员账号尚未注册："
-                + ",".join(summary["steps"]["admin"]["missing_ids"])
+                + ",".join(summary["steps"]["admin"]["missing_phones"])
             )
 
         summary["counts"] = await count_tables(session)

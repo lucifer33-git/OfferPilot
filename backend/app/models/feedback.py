@@ -1,8 +1,7 @@
 """用户反馈：功能建议 / 问题反馈 / 内容纠错 / 其他。
 
 口径：
-- 登录用户与游客都可提交；游客不落 `user_id`，因此也无法按学校归属；
-- `school_code` 在提交时从用户冗余落库，后台按学校隔离时无需再关联 users；
+- 登录用户与游客都可提交；游客不落 `user_id`；
 - 状态机 `NEW → PROCESSING → RESOLVED / CLOSED`。
 """
 
@@ -29,7 +28,6 @@ class UserFeedback(TimestampMixin, Base):
     __tablename__ = "user_feedback"
     __table_args__ = (
         Index("ix_user_feedback_status_created", "status", "created_at"),
-        Index("ix_user_feedback_school_created", "school_code", "created_at"),
         Index("ix_user_feedback_contact_created", "contact", "created_at"),
         Index("ix_user_feedback_user_created", "user_id", "created_at"),
     )
@@ -40,7 +38,6 @@ class UserFeedback(TimestampMixin, Base):
     user_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    school_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # FEATURE_SUGGESTION / PROBLEM_REPORT / CONTENT_CORRECTION / OTHER
     type: Mapped[str] = mapped_column(String(24), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)

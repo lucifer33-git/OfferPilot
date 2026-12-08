@@ -30,7 +30,6 @@ function makeRouter() {
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/community', name: 'community', component: { template: '<div />' } },
       { path: '/login', name: 'login', component: { template: '<div />' } },
-      { path: '/join-us', name: 'join-us', component: { template: '<div />' } },
       { path: '/user-center', name: 'user-center', component: { template: '<div />' } },
     ],
   })

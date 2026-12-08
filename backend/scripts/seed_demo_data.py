@@ -74,7 +74,7 @@ SEED_USERS = [
         "password": TEST_PASSWORD,
         "avatar_url": None,
         "created_days_ago": 21,
-        "entitlement_type": "SUFE_FREE",
+        "entitlement_type": "FREE",
         "quota_remaining": 20,
     },
     {
@@ -285,8 +285,7 @@ SEED_PROFILES = [
         "phone": DEMO_PHONE,
         "real_name": "陈澈",
         "gender": "MALE",
-        "school": "上海财经大学",
-        "school_code": "SUFE",
+        "school": "示例大学",
         "major": "计算机科学与技术",
         "degree": "BACHELOR",
         "graduation_year": 2027,
@@ -298,8 +297,7 @@ SEED_PROFILES = [
         "phone": "13900000001",
         "real_name": "林小满",
         "gender": "FEMALE",
-        "school": "上海财经大学",
-        "school_code": "SUFE",
+        "school": "示例大学",
         "major": "金融学",
         "degree": "BACHELOR",
         "graduation_year": 2027,
@@ -312,7 +310,7 @@ SEED_EDUCATIONS = [
     (
         "demo-1",
         DEMO_PHONE,
-        "上海财经大学",
+        "示例大学",
         "计算机科学与技术",
         "BACHELOR",
         -3,
@@ -324,7 +322,7 @@ SEED_EDUCATIONS = [
     (
         "lin-1",
         "13900000001",
-        "上海财经大学",
+        "示例大学",
         "金融学",
         "BACHELOR",
         -3,
@@ -623,10 +621,10 @@ def seed_profiles(conn: sqlite3.Connection, user_ids: dict[str, str], now: datet
         conn.execute(
             """
             INSERT INTO student_profiles
-                (id, user_id, real_name, gender, school, school_code, major, degree,
+                (id, user_id, real_name, gender, school, major, degree,
                  graduation_year, city, target_industries, target_job_titles,
                  profile_completeness, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 seed_id("profile", profile["phone"]),
@@ -634,7 +632,6 @@ def seed_profiles(conn: sqlite3.Connection, user_ids: dict[str, str], now: datet
                 profile["real_name"],
                 profile["gender"],
                 profile["school"],
-                profile["school_code"],
                 profile["major"],
                 profile["degree"],
                 profile["graduation_year"],

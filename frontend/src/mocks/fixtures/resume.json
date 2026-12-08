@@ -1,7 +1,7 @@
 {
   "id": "resume-001",
   "name": "陈思远",
-  "school": "上海财经大学",
+  "school": "示例大学",
   "major": "经济统计学",
   "degree": "本科 · 2027 届",
   "gpa": "3.78 / 4.0",
@@ -15,7 +15,7 @@
     "city": "上海"
   },
   "sections": [
-    { "key": "education", "title": "教育背景", "completeness": 100, "summary": "上海财经大学 经济统计学 · GPA 3.78" },
+    { "key": "education", "title": "教育背景", "completeness": 100, "summary": "示例大学 经济统计学 · GPA 3.78" },
     { "key": "internship", "title": "实习经历", "completeness": 90, "summary": "城商行数据岗 3 个月；券商行研 2 个月" },
     { "key": "project", "title": "项目经历", "completeness": 75, "summary": "电商订单清洗与城市透视；行业营收底稿" },
     { "key": "skills", "title": "技能证书", "completeness": 85, "summary": "SQL、Python、Wind、Excel；CFA 一级备考" },
@@ -23,7 +23,7 @@
   ],
   "education": [
     {
-      "school": "上海财经大学",
+      "school": "示例大学",
       "major": "经济统计学",
       "period": "2023.09 – 2027.06",
       "detail": "GPA 3.78 / 4.0，专业排名前 15%；主修计量经济学、抽样调查、回归分析。"
@@ -62,7 +62,7 @@
     }
   ],
   "skills": ["SQL（窗口函数、留存计算）", "Python（pandas、matplotlib）", "Wind / Choice", "Excel 财务建模", "CFA 一级备考"],
-  "honors": ["上海财经大学校级优秀学生", "券商行研大赛二等奖", "统计建模大赛上海市三等奖"],
+  "honors": ["示例大学校级优秀学生", "券商行研大赛二等奖", "统计建模大赛上海市三等奖"],
   "checks": [
     { "label": "量化成果完整", "status": "通过" },
     { "label": "求职方向一致", "status": "通过" },

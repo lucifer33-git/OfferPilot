@@ -3,15 +3,11 @@
     <PageTitle
       eyebrow="Admin · 反馈管理"
       title="反馈管理"
-      description="处理状态并跟进用户反馈。学校管理员只能看到本校反馈，范围由后端按角色校验。"
+      description="处理状态并跟进用户反馈。管理员可查看并处理全部反馈。"
     />
 
     <section class="surface-card feedback-admin__panel">
       <div class="feedback-admin__toolbar">
-        <div class="feedback-admin__scope">
-          <span class="feedback-admin__scope-label">数据范围</span>
-          <span class="feedback-admin__scope-value">{{ scopeText }}</span>
-        </div>
         <div class="feedback-admin__filters">
           <el-select v-model="statusFilter" placeholder="全部状态" clearable class="feedback-admin__select" @change="load(1)">
             <el-option
@@ -39,7 +35,6 @@
             <span class="feedback-admin__status" :class="`feedback-admin__status--${item.status.toLowerCase()}`">
               {{ item.statusLabel }}
             </span>
-            <span v-if="item.schoolName" class="feedback-admin__school">{{ item.schoolName }}</span>
             <span v-if="item.createdAt" class="feedback-admin__time">{{ formatTime(item.createdAt) }}</span>
           </div>
 
@@ -90,10 +85,10 @@
 /**
  * 反馈管理（/admin/feedback，SCHOOL_ADMIN 及以上）
  * -------------------------------------------------
- * - 只做状态筛选与处理；学校范围由后端按角色收敛，前端不传 school 参数、不自行扩大；
+ * - 只做状态筛选与处理；数据范围由后端统一控制；
  * - 角色判断统一走 useAdminAccess（三档模型）。
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 
 import {
   FEEDBACK_STATUS_OPTIONS,
@@ -103,11 +98,7 @@ import {
 } from '@/api/feedback'
 import { useAdminAccess } from '@/composables/useAdminAccess'
 
-const { isSuperAdmin, checkAdminAccess } = useAdminAccess()
-
-const scopeText = computed(() =>
-  isSuperAdmin.value ? '全部学校（超级管理员）' : '仅本校（学校管理员）',
-)
+const { checkAdminAccess } = useAdminAccess()
 
 const statusFilter = ref('')
 const items = ref([])

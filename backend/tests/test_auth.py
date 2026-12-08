@@ -36,7 +36,6 @@ async def register(
         "phone": phone,
         "code": code,
         "password": password,
-        "invite_code": "test-invite-2026",
         "agree_terms": True,
     }
     if nickname is not None:

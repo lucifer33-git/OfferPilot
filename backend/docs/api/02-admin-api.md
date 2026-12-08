@@ -5,8 +5,6 @@
 > 前缀：`/api/v1/admin/**` · 鉴权：`Authorization: Bearer <access_token>`（**用户身份令牌**）+ 角色校验。
 >
 > **实现状态**：第 7 章「平台内容审核」已落地并通过测试；其余章节仍为规划稿，路径与字段以对应实现章节为准。
-> 角色模型以实现为准：`USER` / `SCHOOL_ADMIN` / `SUPER_ADMIN`。本文历史章节中的 `OPERATOR` / `AUDITOR`
-> 为早期规划概念，尚未实现。内容审核接口统一使用 `require_admin`，即 `SCHOOL_ADMIN` 或 `SUPER_ADMIN`。
 
 **接口总览**
 
@@ -562,9 +560,6 @@ GET /api/v1/admin/jobs/imports/{import_id}
   不阻断发帖，也不参与放行决策。
 - 规则命中 `flag` 的内容以 `PENDING` 入库，只能由管理员通过本章接口放行或驳回/下架；
   规则命中 `block` 的内容不落库（留痕仍写入 `moderation_records`），无需人工处理。
-- **权限**：`require_admin`，即 `SCHOOL_ADMIN` 或 `SUPER_ADMIN`。
-  - `SCHOOL_ADMIN` 仅能查看/处置**作者本校**的帖子与评论；账号未绑定合法学校一律拒绝；
-  - `SUPER_ADMIN` 可查看全部，并可按 `school_code` 筛选；
   - 跨校访问统一返回 `403 / 20008`，不暴露他人内容是否存在。
 - **作者可见性**：作者的 `PENDING` / `REMOVED` 内容在社区接口中仍然返回本人，
   并附带 `review`（最近一次处置动作、理由、时间），不会静默消失；其他用户不可见。
@@ -578,7 +573,6 @@ GET /api/v1/admin/jobs/imports/{import_id}
 | `title` | string | 帖子标题（评论无此字段） |
 | `excerpt` | string | 命中时的**脱敏**内容摘要（来自 `moderation_records`） |
 | `status` | string | `PENDING` / `PUBLISHED` / `REMOVED` |
-| `author` | object | `{student_id(脱敏), nickname, school_code, school_name}` |
 | `moderation` | object \| null | `{decision, reason_code, reason_text, source, model, error_kind, created_at}` |
 | `created_at` | string | ISO 时间 |
 | `review` | object \| null | `{action, reason, reviewed_at}`，未处置为 `null` |
@@ -590,14 +584,12 @@ GET /api/v1/admin/jobs/imports/{import_id}
 GET /api/v1/admin/moderation/posts
 ```
 
-- **鉴权**：Bearer · `SCHOOL_ADMIN` / `SUPER_ADMIN`
 - **Query 参数**
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `status` | string | 否 | 默认 `PENDING`；可选 `PUBLISHED` / `REMOVED` |
 | `reason_code` | string | 否 | 按命中原因过滤，如 `RULE_PII` / `RULE_LINK` |
-| `school_code` | string | 否 | 仅 `SUPER_ADMIN` 生效 |
 | `page` / `page_size` | int | 否 | 默认 1 / 20，`page_size` 上限 50 |
 
 - **成功 `200`**：`data = {items: ModerationItem[], page, page_size, total, has_next}`，按提交时间升序（先到先审）
@@ -658,9 +650,7 @@ GET /api/v1/admin/moderation/actions
   error_kind / latency_ms / excerpt / content_hash / author / created_at`。
 - **actions**：人工处置留痕（`moderation_actions`），Query：`content_type`、`content_id`、
   `action`（`APPROVE`/`REJECT`/`HIDE`）、`page`、`page_size`；
-  返回 `id / content_type / content_id / action / old_status / new_status / reason / school_code /
   actor / author / created_at`。
-- 两接口均按学校隔离：`SCHOOL_ADMIN` 只能查到本校作者/本校留痕。
 - **错误**：`403/20008`
 
 ---

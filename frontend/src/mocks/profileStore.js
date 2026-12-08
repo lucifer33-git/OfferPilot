@@ -13,7 +13,7 @@ const nextId = (prefix) => `${prefix}-${Date.now().toString(36)}-${++seq}`
 let educations = [
   {
     id: 'mock-edu-1',
-    school: '上海财经大学',
+    school: '示例大学',
     major: '经济统计学',
     degree: 'BACHELOR',
     start_date: '2023-09-01',

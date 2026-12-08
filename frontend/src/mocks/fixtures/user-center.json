@@ -3,7 +3,7 @@
     "name": "陈思远",
     "nickname": "陈思远",
     "realName": "陈思远",
-    "school": "上海财经大学",
+    "school": "示例大学",
     "major": "经济统计学 · 2027 届",
     "gpa": "3.78 / 4.0",
     "degree": "BACHELOR",
@@ -12,8 +12,7 @@
     "targetRole": "券商研究所 · 数据分析实习生",
     "targetJobTitles": "券商研究所、数据分析实习生",
     "email": "chensiyuan@example.com",
-    "avatarText": "陈",
-    "studentId": "20******56"
+    "avatarText": "陈"
   },
   "stats": [
     { "key": "plans", "label": "学习计划", "value": 10 },
@@ -22,16 +21,16 @@
     { "key": "friends", "label": "好友", "value": 10 }
   ],
   "quota": {
-    "label": "上财专属免费额度",
+    "label": "可用额度",
     "remaining": 12,
     "total": 20,
     "unit": "次",
-    "note": "上海财经大学学生专享；MVP 仅做标识与简单计数，不涉及积分流水与充值。"
+    "note": "仅做简单计数，不涉及积分流水与充值。"
   },
   "notifications": [
     { "id": "notice-001", "title": "匹配报告已生成", "content": "「国泰君安证券 · 数据分析实习生」报告已完成，匹配度 86%。", "type": "报告", "time": "2026-11-02 10:24", "read": false },
     { "id": "notice-002", "title": "学习计划有更新", "content": "「券商行研实习冲刺（8 周）」新增 2 个待办任务。", "type": "计划", "time": "2026-11-01 20:12", "read": false },
-    { "id": "notice-003", "title": "社区回复", "content": "林雨桐回复了你的帖子「上财经济统计大三，暑期券商行研实习怎么准备」。", "type": "社区", "time": "2026-11-01 09:30", "read": true },
+    { "id": "notice-003", "title": "社区回复", "content": "林雨桐回复了你的帖子「示例高校经济统计大三，暑期券商行研实习怎么准备」。", "type": "社区", "time": "2026-11-01 09:30", "read": true },
     { "id": "notice-004", "title": "简历检查完成", "content": "简历完整度 82%，有 2 项建议待优化。", "type": "简历", "time": "2026-10-31 18:05", "read": true },
     { "id": "notice-005", "title": "新岗位匹配", "content": "为你找到 4 个新的数据分析岗位，最高匹配度 91%。", "type": "岗位", "time": "2026-10-30 12:20", "read": true },
     { "id": "notice-006", "title": "好友申请", "content": "沈嘉怡申请添加你为好友。", "type": "好友", "time": "2026-10-29 16:40", "read": true },
@@ -41,16 +40,16 @@
     { "id": "notice-010", "title": "周报已生成", "content": "上周完成 5 个学习任务，复习时长 6.5 小时。", "type": "计划", "time": "2026-10-25 09:00", "read": true }
   ],
   "friends": [
-    { "id": "friend-001", "name": "林雨桐", "school": "上海财经大学 2026 届", "targetRole": "券商行研", "avatarText": "林" },
-    { "id": "friend-002", "name": "王浩宇", "school": "上海财经大学 2027 届", "targetRole": "互联网数据分析", "avatarText": "王" },
-    { "id": "friend-003", "name": "李欣怡", "school": "上海财经大学 2027 届", "targetRole": "财务分析", "avatarText": "李" },
-    { "id": "friend-004", "name": "赵嘉明", "school": "上海财经大学 2027 届", "targetRole": "量化研究", "avatarText": "赵" },
-    { "id": "friend-005", "name": "孙语嫣", "school": "上海财经大学 2026 届", "targetRole": "金融科技产品", "avatarText": "孙" },
-    { "id": "friend-006", "name": "吴承泽", "school": "上海财经大学 2027 届", "targetRole": "数据开发", "avatarText": "吴" },
-    { "id": "friend-007", "name": "郑亦凡", "school": "上海财经大学 2027 届", "targetRole": "风控策略", "avatarText": "郑" },
-    { "id": "friend-008", "name": "何若曦", "school": "上海财经大学 2026 届", "targetRole": "商业分析", "avatarText": "何" },
-    { "id": "friend-009", "name": "许明轩", "school": "上海财经大学 2027 届", "targetRole": "固收研究", "avatarText": "许" },
-    { "id": "friend-010", "name": "沈嘉怡", "school": "上海财经大学 2027 届", "targetRole": "咨询分析", "avatarText": "沈" }
+    { "id": "friend-001", "name": "林雨桐", "school": "示例大学 2026 届", "targetRole": "券商行研", "avatarText": "林" },
+    { "id": "friend-002", "name": "王浩宇", "school": "示例大学 2027 届", "targetRole": "互联网数据分析", "avatarText": "王" },
+    { "id": "friend-003", "name": "李欣怡", "school": "示例大学 2027 届", "targetRole": "财务分析", "avatarText": "李" },
+    { "id": "friend-004", "name": "赵嘉明", "school": "示例大学 2027 届", "targetRole": "量化研究", "avatarText": "赵" },
+    { "id": "friend-005", "name": "孙语嫣", "school": "示例大学 2026 届", "targetRole": "金融科技产品", "avatarText": "孙" },
+    { "id": "friend-006", "name": "吴承泽", "school": "示例大学 2027 届", "targetRole": "数据开发", "avatarText": "吴" },
+    { "id": "friend-007", "name": "郑亦凡", "school": "示例大学 2027 届", "targetRole": "风控策略", "avatarText": "郑" },
+    { "id": "friend-008", "name": "何若曦", "school": "示例大学 2026 届", "targetRole": "商业分析", "avatarText": "何" },
+    { "id": "friend-009", "name": "许明轩", "school": "示例大学 2027 届", "targetRole": "固收研究", "avatarText": "许" },
+    { "id": "friend-010", "name": "沈嘉怡", "school": "示例大学 2027 届", "targetRole": "咨询分析", "avatarText": "沈" }
   ],
   "entitlement": {
     "unlimited": true,

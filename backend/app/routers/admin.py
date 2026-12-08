@@ -1,8 +1,7 @@
 """管理员管理接口：仅 SUPER_ADMIN 可调用。
 
-- 列表支持按学校筛选；
-- 授予/变更使用 `PUT /admin/admins/{student_id}`（幂等）；
-- 撤销使用 `DELETE /admin/admins/{student_id}`，账号本身保留；
+- 授予/变更使用 `PUT /admin/admins/{phone}`（幂等）；
+- 撤销使用 `DELETE /admin/admins/{phone}`，账号本身保留；
 - 最后一个 SUPER_ADMIN 不可降级或撤销（服务端硬约束）。
 """
 
@@ -32,24 +31,19 @@ def _client_ip(request: Request) -> str:
     )
 
 
-@router.get("/admins", summary="管理员列表（仅超级管理员，可按学校筛选）")
+@router.get("/admins", summary="管理员列表（仅超级管理员）")
 async def list_admins(
-    school_code: str | None = Query(None, max_length=32, description="SUFE / BUPT / WHUT"),
     page: int = Query(1, ge=1, le=100000),
     page_size: int = Query(20, ge=1, le=50),
     _: User = Depends(require_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    return success(
-        await admin_service.list_admins(
-            db, school_code=school_code, page=page, page_size=page_size
-        )
-    )
+    return success(await admin_service.list_admins(db, page=page, page_size=page_size))
 
 
-@router.put("/admins/{student_id}", summary="授予 / 变更管理员（仅超级管理员）")
+@router.put("/admins/{phone}", summary="授予 / 变更管理员（仅超级管理员）")
 async def set_admin_role(
-    student_id: str,
+    phone: str,
     payload: AdminRoleUpdate,
     request: Request,
     actor: User = Depends(require_super_admin),
@@ -59,17 +53,16 @@ async def set_admin_role(
         await admin_service.set_admin_role(
             db,
             actor=actor,
-            student_id=student_id,
+            phone=phone,
             role=payload.role,
-            school_code=payload.school_code,
             source_ip=_client_ip(request),
         )
     )
 
 
-@router.delete("/admins/{student_id}", summary="撤销管理员（仅超级管理员）")
+@router.delete("/admins/{phone}", summary="撤销管理员（仅超级管理员）")
 async def revoke_admin(
-    student_id: str,
+    phone: str,
     request: Request,
     actor: User = Depends(require_super_admin),
     db: AsyncSession = Depends(get_db),
@@ -78,7 +71,7 @@ async def revoke_admin(
         await admin_service.revoke_admin(
             db,
             actor=actor,
-            student_id=student_id,
+            phone=phone,
             source_ip=_client_ip(request),
         ),
         message="revoked",

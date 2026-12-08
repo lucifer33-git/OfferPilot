@@ -19,8 +19,9 @@ async def test_update_and_read_profile(client: AsyncClient, user_factory):
     assert response.status_code == 200
     assert response.json()["data"]["user"]["phone"] == "139****0001"
 
-    # 学校由注册邀请码决定，不属于可写字段：这里只提交普通资料字段
+    # 学校是画像里的自由文本，可随资料一起更新
     payload = {
+        "school": "示例大学",
         "major": "信息管理与信息系统",
         "degree": "BACHELOR",
         "graduation_year": 2026,
@@ -31,8 +32,7 @@ async def test_update_and_read_profile(client: AsyncClient, user_factory):
     updated = await client.patch(API, json=payload, headers=me["headers"])
     assert updated.status_code == 200, updated.text
     user = updated.json()["data"]["user"]
-    assert user["school"] == "上海财经大学"
-    assert user["school_code"] == "SUFE"
+    assert user["school"] == "示例大学"
     assert user["target_job_titles"] == ["后端开发工程师"]
     assert user["profile_completeness"] > 0
 
@@ -49,7 +49,7 @@ async def test_update_profile_invalid_degree(client: AsyncClient, user_factory):
 async def test_education_and_project_crud(client: AsyncClient, user_factory):
     me = await user_factory(phone="13900000002")
     education = {
-        "school": "上海财经大学",
+        "school": "示例大学",
         "major": "计算机科学与技术",
         "degree": "BACHELOR",
         "start_date": "2022-09-01",
@@ -103,7 +103,7 @@ async def test_education_invalid_dates(client: AsyncClient, user_factory):
     response = await client.post(
         f"{API}/educations",
         json={
-            "school": "上海财经大学",
+            "school": "示例大学",
             "major": "金融学",
             "degree": "MASTER",
             "start_date": "2024-09-01",
@@ -122,7 +122,7 @@ async def test_cannot_modify_other_users_education(client: AsyncClient, user_fac
     created = await client.post(
         f"{API}/educations",
         json={
-            "school": "上海财经大学",
+            "school": "示例大学",
             "major": "统计学",
             "degree": "BACHELOR",
             "start_date": "2022-09-01",

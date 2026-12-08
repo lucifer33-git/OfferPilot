@@ -3,7 +3,7 @@
 
 背景：
 - 简历模板正文只读取 `educations` / `project_experiences` / `user_skills` 三类数据，
-  学号注册的新账号这三类为空，生成出的 PDF 只有抬头一行。
+  新注册的账号这三类为空，生成出的 PDF 只有抬头一行。
 - 接口本身已存在（GET/POST/PATCH/DELETE /users/me/educations、
   GET/POST/PATCH/DELETE /users/me/projects、PUT /users/me/skills），
   但前端暂无录入入口，演示前用本脚本补齐。
@@ -13,8 +13,7 @@
 
 用法（后端已启动）：
     python scripts/seed_demo_resume.py
-    python scripts/seed_demo_resume.py --base-url http://127.0.0.1:8000 --student-id 2026123456
-    python scripts/seed_demo_resume.py --phone 13800000000 --password Demo@123456
+    python scripts/seed_demo_resume.py --base-url http://127.0.0.1:8000 --phone 13800000000 --password Demo@123456
 """
 
 from __future__ import annotations
@@ -26,14 +25,13 @@ import urllib.error
 import urllib.request
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
-DEFAULT_STUDENT_ID = "2026123456"
-DEFAULT_PASSWORD = "Passw0rd2026"
+DEFAULT_PHONE = "13800000000"
+DEFAULT_PASSWORD = "Demo@123456"
 
 PROFILE = {
     "real_name": "陆一鸣",
     "gender": "MALE",
-    "school": "上海财经大学",
-    "school_code": "SUFE",
+    "school": "示例大学",
     "major": "信息管理与信息系统",
     "degree": "BACHELOR",
     "graduation_year": 2027,
@@ -44,7 +42,7 @@ PROFILE = {
 
 EDUCATIONS = [
     {
-        "school": "上海财经大学",
+        "school": "示例大学",
         "major": "信息管理与信息系统",
         "degree": "BACHELOR",
         "start_date": "2023-09-01",
@@ -57,7 +55,7 @@ EDUCATIONS = [
         ),
     },
     {
-        "school": "上海财经大学",
+        "school": "示例大学",
         "major": "金融学（辅修）",
         "degree": "BACHELOR",
         "start_date": "2024-09-01",
@@ -162,31 +160,15 @@ def fail(message: str, result: HttpResult | None = None) -> None:
 
 
 def login(args: argparse.Namespace) -> str:
-    account = {"student_id": args.student_id} if args.student_id else {"phone": args.phone}
     result = request(
-        args.base_url, "POST", "/api/v1/auth/login", {**account, "password": args.password}
+        args.base_url,
+        "POST",
+        "/api/v1/auth/login",
+        {"phone": args.phone, "password": args.password},
     )
     if result.status == 200:
-        print(f"登录成功：{args.student_id or args.phone}")
+        print(f"登录成功：{args.phone}")
         return result.data["tokens"]["access_token"]
-
-    if args.student_id:
-        register = request(
-            args.base_url,
-            "POST",
-            "/api/v1/auth/register",
-            {
-                "method": "student_id",
-                "student_id": args.student_id,
-                "password": args.password,
-                "agree_terms": True,
-            },
-        )
-        if register.status == 201:
-            print(f"账号不存在，已注册：{args.student_id}")
-            return register.data["tokens"]["access_token"]
-        if register.status != 409:
-            fail("注册失败", register)
 
     fail("登录失败（账号不存在或密码不一致）", result)
     raise AssertionError("unreachable")
@@ -211,7 +193,7 @@ def seed(base_url: str, token: str) -> None:
     profile = request(base_url, "PATCH", "/api/v1/users/me", PROFILE, token)
     if profile.status != 200:
         fail("更新画像失败", profile)
-    print("画像已更新：上海财经大学 / 信息管理与信息系统 / 2027 届")
+    print("画像已更新：示例大学 / 信息管理与信息系统 / 2027 届")
 
     removed = clear_list(base_url, token, "educations")
     for item in EDUCATIONS:
@@ -250,9 +232,7 @@ def seed(base_url: str, token: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="通过真实接口补齐演示账号简历正文")
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="后端地址")
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--student-id", default=DEFAULT_STUDENT_ID, help="演示学号")
-    group.add_argument("--phone", help="改用手机号演示账号")
+    parser.add_argument("--phone", default=DEFAULT_PHONE, help="演示账号手机号")
     parser.add_argument("--password", default=DEFAULT_PASSWORD, help="账号密码")
     args = parser.parse_args()
 

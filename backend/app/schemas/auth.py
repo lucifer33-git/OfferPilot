@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PHONE_PATTERN = r"^1[3-9]\d{9}$"
 CODE_PATTERN = r"^\d{6}$"
-STUDENT_ID_MIN_LENGTH = 4
-STUDENT_ID_MAX_LENGTH = 32
 
 
 class StrictModel(BaseModel):
@@ -29,22 +25,12 @@ class VerificationCodeRequest(StrictModel):
 
 
 class RegisterRequest(StrictModel):
-    """注册请求：`method` 区分短信通道（默认）与公测学号直注通道。
+    """注册请求：手机号 + 短信验证码 + 密码。"""
 
-    - method=sms：必须 phone + code（沿用原行为）
-    - method=student_id：必须 student_id（公测开关关闭时该通道不可用）
-    """
-
-    method: Literal["sms", "student_id"] = "sms"
-    phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
-    code: str | None = Field(default=None, pattern=CODE_PATTERN)
-    student_id: str | None = Field(
-        default=None, min_length=STUDENT_ID_MIN_LENGTH, max_length=STUDENT_ID_MAX_LENGTH
-    )
+    phone: str = Field(pattern=PHONE_PATTERN)
+    code: str = Field(pattern=CODE_PATTERN)
     password: str = Field(min_length=8, max_length=64)
     nickname: str | None = Field(default=None, min_length=2, max_length=20)
-    # 邀请码业务上必填：这里保持可选，交给业务层返回独立错误码 30012
-    invite_code: str | None = Field(default=None, max_length=64)
     agree_terms: bool
 
     @field_validator("agree_terms")
@@ -54,36 +40,12 @@ class RegisterRequest(StrictModel):
             raise ValueError("必须同意用户协议与隐私政策")
         return value
 
-    @model_validator(mode="after")
-    def _check_required_by_method(self) -> RegisterRequest:
-        if self.method == "student_id":
-            if not self.student_id:
-                raise ValueError("学号注册必须提供学号")
-            if self.phone or self.code:
-                raise ValueError("学号注册不接受手机号与验证码字段")
-        else:
-            if not self.phone or not self.code:
-                raise ValueError("短信注册必须提供手机号与验证码")
-            if self.student_id:
-                raise ValueError("短信注册不接受学号字段")
-        return self
-
 
 class LoginRequest(StrictModel):
-    """登录：`phone` 与 `student_id` 二选一（学号注册用户没有手机号）。"""
+    """登录：手机号 + 密码。"""
 
-    phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
-    student_id: str | None = Field(
-        default=None, min_length=STUDENT_ID_MIN_LENGTH, max_length=STUDENT_ID_MAX_LENGTH
-    )
+    phone: str = Field(pattern=PHONE_PATTERN)
     password: str = Field(min_length=8, max_length=64)
-
-    @model_validator(mode="after")
-    def _exactly_one_identity(self) -> LoginRequest:
-        provided = [value for value in (self.phone, self.student_id) if value]
-        if len(provided) != 1:
-            raise ValueError("手机号与学号必须且只能提供一个")
-        return self
 
 
 class RefreshRequest(StrictModel):
@@ -103,18 +65,15 @@ class LogoutRequest(StrictModel):
 
 
 class AuthUser(BaseModel):
-    """对外的用户对象：手机号与学号一律脱敏（学号保留前后各 2 位）。"""
+    """对外的用户对象：手机号一律脱敏。"""
 
     id: str
     phone: str | None = None
-    student_id: str | None = None
     nickname: str
     avatar_url: str | None = None
     status: str
     # 权限角色：USER / SCHOOL_ADMIN / SUPER_ADMIN
     role: str
-    # 学校标识：SUFE / BUPT / WHUT；由注册邀请码决定，前端按它展示「本校」
-    school_code: str | None = None
     entitlement_type: str
     quota_remaining: int | None = None
     # 简历生成额度展示口径：UNLIMITED / FREE_WINDOW / QUOTA

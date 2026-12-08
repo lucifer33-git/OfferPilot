@@ -3,7 +3,7 @@
  * -------------------------------------------------
  * 覆盖 `GET /admin/moderation/posts|comments` 与 `PATCH .../{id}`：
  * - status 只接受 PENDING / PUBLISHED / REMOVED，驳回与隐藏都落到 REMOVED；
- * - school-admin 场景只看本校 SUFE，admin 场景看全部；
+ * - 管理员可查看并处置全部内容；
  * - 非法状态流转返回 `409 / 80008`，理由缺失返回 `422 / 10001`。
  */
 import { getScenario } from './scenario'
@@ -28,10 +28,8 @@ const queue = [
     excerpt: '最近在准备秋招，项目经历写了两段，但面试官总说讲得没有重点……',
     status: 'PENDING',
     author: {
-      student_id: '20******56',
+      phone: '138****8000',
       nickname: '陈思远',
-      school_code: 'SUFE',
-      school_name: '上海财经大学',
     },
     moderation: moderation('RULE_LINK', '外链数量超过 2 个，已转人工复核'),
     created_at: '2026-11-06 17:30',
@@ -44,10 +42,8 @@ const queue = [
     excerpt: '帮朋友转一条内推，感兴趣的同学可以加我……',
     status: 'PENDING',
     author: {
-      student_id: '20******88',
+      phone: '139****9000',
       nickname: '李思睿',
-      school_code: 'BUPT',
-      school_name: '北京邮电大学',
     },
     moderation: moderation('AD', '疑似广告或引流（加微信、扫码、付费内推等）'),
     created_at: '2026-11-07 09:12',
@@ -60,10 +56,8 @@ const queue = [
     excerpt: '整理了自己踩过的窗口函数坑位，包括 partition by 和 order by 的组合。',
     status: 'PUBLISHED',
     author: {
-      student_id: '10******56',
+      phone: '137****7000',
       nickname: '周予安',
-      school_code: 'WHUT',
-      school_name: '武汉理工大学',
     },
     moderation: { ...moderation('OK', '符合社区规范'), decision: 'allow' },
     created_at: '2026-11-05 20:40',
@@ -76,10 +70,8 @@ const queue = [
     excerpt: '想和大家聊聊日常实习的薪资范围，以及怎么和 HR 谈……',
     status: 'REMOVED',
     author: {
-      student_id: '20******56',
+      phone: '138****8000',
       nickname: '陈思远',
-      school_code: 'SUFE',
-      school_name: '上海财经大学',
     },
     moderation: moderation('AD', '正文末尾附带付费咨询入口'),
     created_at: '2026-11-04 14:20',
@@ -96,10 +88,8 @@ const queue = [
     excerpt: '整理了一部分课程资料，网盘链接放在正文里……',
     status: 'REMOVED',
     author: {
-      student_id: '20******88',
+      phone: '139****9000',
       nickname: '李思睿',
-      school_code: 'BUPT',
-      school_name: '北京邮电大学',
     },
     moderation: moderation('RULE_LINK', '外链数量超过 2 个'),
     created_at: '2026-11-03 11:02',
@@ -117,10 +107,8 @@ const queue = [
     excerpt: '我的微信号是 138****8000，有需要可以私聊……',
     status: 'PENDING',
     author: {
-      student_id: '20******56',
+      phone: '138****8000',
       nickname: '陈思远',
-      school_code: 'SUFE',
-      school_name: '上海财经大学',
     },
     moderation: moderation('RULE_PII', '包含手机号、邮箱、身份证或疑似学号'),
     created_at: '2026-11-07 10:15',
@@ -134,10 +122,8 @@ const queue = [
     excerpt: '这种面经也能叫干货？楼主怕不是来凑数的吧……',
     status: 'PENDING',
     author: {
-      student_id: '20******88',
+      phone: '139****9000',
       nickname: '李思睿',
-      school_code: 'BUPT',
-      school_name: '北京邮电大学',
     },
     moderation: moderation('ABUSE', '存在辱骂或人身攻击倾向'),
     created_at: '2026-11-07 11:42',
@@ -151,10 +137,8 @@ const queue = [
     excerpt: 'partition by 那段很有帮助，感谢分享。',
     status: 'PUBLISHED',
     author: {
-      student_id: '10******56',
+      phone: '137****7000',
       nickname: '周予安',
-      school_code: 'WHUT',
-      school_name: '武汉理工大学',
     },
     moderation: { ...moderation('OK', '符合社区规范'), decision: 'allow' },
     created_at: '2026-11-06 09:03',
@@ -168,10 +152,8 @@ const queue = [
     excerpt: '想了解更多可以看我主页的付费咨询说明。',
     status: 'REMOVED',
     author: {
-      student_id: '20******56',
+      phone: '138****8000',
       nickname: '陈思远',
-      school_code: 'SUFE',
-      school_name: '上海财经大学',
     },
     moderation: moderation('AD', '疑似广告或引流'),
     created_at: '2026-11-04 15:12',
@@ -189,10 +171,8 @@ const queue = [
     excerpt: '链接失效了，楼主能补一下吗？',
     status: 'REMOVED',
     author: {
-      student_id: '20******88',
+      phone: '139****9000',
       nickname: '李思睿',
-      school_code: 'BUPT',
-      school_name: '北京邮电大学',
     },
     moderation: moderation('RULE_LINK', '外链数量超过 2 个'),
     created_at: '2026-11-03 12:40',
@@ -217,23 +197,15 @@ function pagePayload(list, url) {
   }
 }
 
-function isSchoolAdminScenario() {
-  return getScenario() === 'school-admin'
-}
-
 function handleQueue(contentType, url, empty) {
   if (empty) return { code: 0, message: 'ok', data: pagePayload([], url) }
   const status = url.searchParams.get('status') || 'PENDING'
   if (!['PENDING', 'PUBLISHED', 'REMOVED'].includes(status)) {
     return { code: 10001, message: '状态参数非法', data: null, status: 422 }
   }
-  const schoolCode = url.searchParams.get('school_code')
-  let list = queue.filter((item) => item.content_type === contentType && item.status === status)
-  if (isSchoolAdminScenario()) {
-    list = list.filter((item) => item.author.school_code === 'SUFE')
-  } else if (schoolCode) {
-    list = list.filter((item) => item.author.school_code === schoolCode)
-  }
+  const list = queue.filter(
+    (item) => item.content_type === contentType && item.status === status,
+  )
   return { code: 0, message: 'ok', data: pagePayload(list, url) }
 }
 

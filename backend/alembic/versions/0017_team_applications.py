@@ -1,4 +1,4 @@
-"""团队招募申请表。
+"""历史版本：团队申请表（当前版本不再提供该功能）。
 
 Revision ID: 0017_team_applications
 Revises: 0016_learning_resources

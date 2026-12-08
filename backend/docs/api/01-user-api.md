@@ -35,8 +35,6 @@
 | `avatar_url` | string \| null | 带签名 URL，24 h 有效 |
 | `real_name` | string \| null | 本人可见明文 |
 | `gender` | string | `MALE` / `FEMALE` / `UNDISCLOSED` |
-| `school` | string \| null | 学校名，**由注册邀请码决定、只读**：取 `users.school_code` 映射的三校中文名；`school_code` 为空时才回退历史 `student_profiles.school`（该列仅作兜底） |
-| `school_code` | string \| null | `SUFE` / `BUPT` / `WHUT`，注册时由邀请码写入，客户端不可修改 |
 | `major` | string \| null | 专业名称 |
 | `degree` | string \| null | `ASSOCIATE` / `BACHELOR` / `MASTER` / `DOCTOR` |
 | `graduation_year` | int \| null | 2000–2035 |
@@ -389,10 +387,6 @@ GET /api/v1/users/me
 - **错误**：`401/20003`
 
 > **实现状态（2026-11-03）**：已实现，代码 `app/routers/users.py` + `app/dependencies/auth.py`。
-> 返回 `{id, phone(脱敏), nickname, avatar_url, status, role, school_code, created_at, skills, checked_in_today, ...}`；未补齐的资料字段为默认值。
-> `role` 取值为 `USER` / `SCHOOL_ADMIN` / `SUPER_ADMIN`（v0.7，2026-11-08），与登录 / 注册响应的 `data.user.role` 同源（`users.role`）；
-> 前端按 `role === 'SUPER_ADMIN'` 显示超管入口，按 `role === 'SCHOOL_ADMIN'` 显示本校管理入口。
-> `school_code` 取值为 `SUFE` / `BUPT` / `WHUT`，由注册邀请码决定，前端据此展示学校相关数据。
 > 实际错误码：缺令牌 `401/20001`、令牌无效或会话已撤销 `401/20002`、令牌过期 `401/20003`、账号禁用 `403/20006`。
 
 ### 3.2 更新个人资料
@@ -418,7 +412,6 @@ PATCH /api/v1/users/me
 | `target_job_titles` | string[] | 否 | ≤ 3，每个 ≤ 32 |
 | `email` | string | 否 | 需走邮箱验证流程，直接传值 → 422 |
 
-> **学校为邀请码决定的只读属性**：`school` / `school_code` 不在可写字段内，
 > 客户端传入会命中严格模式，返回 `422/10001`（字段级 `extra_forbidden`），
 > 不会静默忽略。`student_profiles.school` 列保留，仅作历史数据兜底。
 

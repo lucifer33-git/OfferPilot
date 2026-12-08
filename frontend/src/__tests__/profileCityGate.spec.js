@@ -33,7 +33,7 @@ const CENTER = {
   profile: {
     nickname: '张三',
     city: '全国',
-    school: '上海财经大学',
+    school: '示例大学',
     major: '经济统计学',
   },
   notifications: [],
@@ -60,7 +60,7 @@ async function mountPanel() {
 }
 
 /** 模板里的可输入项顺序：昵称、真实姓名、专业、学历、毕业年份、城市、目标岗位 */
-const CITY_INPUT_INDEX = 5
+const CITY_INPUT_INDEX = 6
 
 async function clickSave(wrapper) {
   const button = wrapper.findAll('button').find((node) => node.text().includes('保存'))

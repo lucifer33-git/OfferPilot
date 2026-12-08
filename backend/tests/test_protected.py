@@ -28,7 +28,6 @@ async def register(client: AsyncClient, phone: str = PHONE) -> dict:
             "phone": phone,
             "code": code,
             "password": PASSWORD,
-            "invite_code": "test-invite-2026",
             "agree_terms": True,
         },
     )

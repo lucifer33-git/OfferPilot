@@ -38,8 +38,8 @@ _INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _ID_CARD_RE = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
-# 学号：与 app.core.config.student_id_pattern 同口径（2018–2035 年入学）
-_STUDENT_ID_RE = re.compile(r"(?<!\d)20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}(?!\d)")
+# 10 位数字编号（2018–2035 年份前缀 + 6 位编号）按 PII 处理
+_NUMERIC_ID_RE = re.compile(r"(?<!\d)20(?:1[8-9]|2[0-9]|3[0-5])[0-9]{6}(?!\d)")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
@@ -73,7 +73,7 @@ def mask_pii(text: str) -> tuple[str, bool]:
         hit = True
         return "******************"
 
-    def _mask_student_id(match: re.Match[str]) -> str:
+    def _mask_numeric_id(match: re.Match[str]) -> str:
         nonlocal hit
         hit = True
         return "**********"
@@ -81,7 +81,7 @@ def mask_pii(text: str) -> tuple[str, bool]:
     text = _PHONE_RE.sub(_mask_phone, text)
     text = _EMAIL_RE.sub(_mask_email, text)
     text = _ID_CARD_RE.sub(_mask_id, text)
-    text = _STUDENT_ID_RE.sub(_mask_student_id, text)
+    text = _NUMERIC_ID_RE.sub(_mask_numeric_id, text)
     return text, hit
 
 

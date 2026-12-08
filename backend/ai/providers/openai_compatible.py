@@ -31,12 +31,11 @@ from .base import ProviderError, classify_status
 
 
 def _allowed_http_hosts() -> set[str]:
-    hosts = {
+    return {
         item.strip().lower()
         for item in settings.ai_http_allowed_hosts.split(",")
         if item.strip()
     }
-    return hosts | {item.lower() for item in settings.platform_ai_allowed_host_set}
 
 
 def _allowed_private_hosts(provider_name: str) -> set[str]:

@@ -5,7 +5,7 @@ Revises: 0019_learning_resource_requests
 Create Date: 2026-11-08
 
 说明：
-- `users.school_code` 新增并回填历史账号为 SUFE（老数据不丢）；
+- `users.school_code` 新增并回填历史账号为默认分组（老数据不丢）；
 - 历史 `role=ADMIN` 统一转为 `SUPER_ADMIN`，可重复执行（幂等）；
 - 新增 `admin_role_audits`（角色变更审计）与 `user_feedback`（用户反馈）；
 - 列长度与索引均在 utf8mb4 限制内，SQLite / MySQL 均可执行。
@@ -28,9 +28,9 @@ def upgrade() -> None:
         batch.add_column(sa.Column("school_code", sa.String(length=32), nullable=True))
         batch.create_index("ix_users_school_code", ["school_code"])
 
-    # 历史账号归 SUFE；已有 school_code 的账号不覆盖
+    # 历史账号归默认分组；已有 school_code 的账号不覆盖
     op.execute(
-        sa.text("UPDATE users SET school_code = 'SUFE' WHERE school_code IS NULL")
+        sa.text("UPDATE users SET school_code = 'DEMO' WHERE school_code IS NULL")
     )
     # 线上已存在的 ADMIN 统一收敛到三档枚举；重复执行无副作用
     op.execute(

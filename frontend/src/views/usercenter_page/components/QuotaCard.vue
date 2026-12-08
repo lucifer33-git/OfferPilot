@@ -2,8 +2,8 @@
   <section class="surface-card quota">
     <div class="quota__main">
       <p class="quota__title">
-        <span class="quota__badge">公测福利</span>
-        {{ quota?.label || '公测免费额度' }}
+        <span class="quota__badge">额度</span>
+        {{ quota?.label || '可用额度' }}
       </p>
       <p class="quota__note">{{ quota?.note || '额度信息暂不可用，请稍后刷新。' }}</p>
     </div>
@@ -46,7 +46,7 @@
 
 <script setup>
 /**
- * 公测免费额度卡 + 每日签到
+ * 额度卡 + 每日签到
  * -------------------------------------------------
  * 数据来自个人中心接口的 quota 字段；缺省时展示「额度未知」。
  * 「今日已签到」初值取接口 `quota.checkedInToday`（GET /users/me 的 checked_in_today），

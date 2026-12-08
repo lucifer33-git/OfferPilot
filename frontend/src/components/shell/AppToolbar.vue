@@ -83,9 +83,6 @@
               </el-dropdown-item>
             </template>
             <el-dropdown-item v-else @click="handleLogin">登录</el-dropdown-item>
-            <el-dropdown-item @click="router.push({ name: 'join-us' })">
-              加入我们
-            </el-dropdown-item>
             <el-dropdown-item v-if="currentUser" divided @click="handleLogout">
               退出登录
             </el-dropdown-item>

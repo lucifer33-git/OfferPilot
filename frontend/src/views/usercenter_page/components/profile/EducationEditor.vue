@@ -49,7 +49,7 @@
       <el-form label-position="top" @submit.prevent>
         <div class="ra-row">
           <el-form-item label="学校" required>
-            <el-input v-model="form.school" placeholder="如：上海财经大学" :maxlength="64" />
+            <el-input v-model="form.school" placeholder="如：示例大学" :maxlength="64" />
           </el-form-item>
           <el-form-item label="专业" required>
             <el-input v-model="form.major" placeholder="如：经济统计学" :maxlength="64" />

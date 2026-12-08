@@ -49,8 +49,6 @@ class StudentProfile(TimestampMixin, Base):
     real_name: Mapped[str | None] = mapped_column(String(20), nullable=True)
     gender: Mapped[str | None] = mapped_column(String(16), nullable=True)
     school: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # 稳定学校标识（如 SUFE），用于额度与运营口径；不做学校校验
-    school_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     major: Mapped[str | None] = mapped_column(String(64), nullable=True)
     degree: Mapped[str | None] = mapped_column(String(16), nullable=True)
     graduation_year: Mapped[int | None] = mapped_column(Integer, nullable=True)

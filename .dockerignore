@@ -1,0 +1,59 @@
+# Docker 构建上下文排除清单：避免把运行时产物、依赖、密钥传进镜像
+# 作用范围：build context 为项目根目录时（deploy/docker-compose.yml 的 context: .）
+
+# --- Python 运行时 ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# --- 虚拟环境与本地构建产物 ---
+.venv/
+venv/
+node_modules/
+frontend/dist/
+
+# --- 本地环境与密钥（严禁进镜像） ---
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+*.db-shm
+*.db-wal
+*.pem
+*.key
+
+# --- 本地运行时目录 ---
+backend/logs/
+backend/storage/
+backend/backups/
+backend/app.db
+backend/app.db-*
+
+# --- Git 与编辑器 ---
+.git/
+.gitignore
+.idea/
+.vscode/
+.DS_Store
+
+# --- 设计截图与本地过程产物 ---
+docs/design/
+.workbuddy/
+.screenshots/
+.trae/
+
+# --- 运行时缓存（构建不需要） ---
+backend/data/learning/.fetch_cache/
+backend/data/tech_frontier/cache/
+backend/data/tech_frontier/snapshots/
+
+# --- 已有云上部署文档（镜像不需要，保留在仓库即可） ---
+docs/deploy/
+
+# --- 测试产物 ---
+htmlcov/
+.coverage
+.coverage.*

@@ -51,7 +51,7 @@ def _author_payload(user: User | None, profile: StudentProfile | None) -> dict:
     name = (user.nickname if user else "") or "匿名用户"
     return {
         "name": name,
-        # 学校只认注册邀请码写入的 users.school_code 映射值，历史画像文本仅兜底
+        # 学校取用户画像中填写的自由文本
         "school": resolve_school_name(user, profile),
         "avatarText": name[:1],
     }

@@ -4,7 +4,7 @@
  * 对齐 `backend/docs/api/31-community.md`：camelCase 字段、`list/page/pageSize/total` 分页、
  * 发帖/评论返回 `moderation` 三态。列表按后端新逻辑：已发布内容 + 当前登录用户自己的
  * 待审核帖子；不会把别人的待审内容放进列表。
- * 便于演示审核分支：正文含 `#flag` → flag；含 `#block` → block；含手机号/邮箱/学号 → flag。
+ * 便于演示审核分支：正文含 `#flag` → flag；含 `#block` → block；含手机号/邮箱 → flag。
  */
 import communityFixture from './fixtures/community.json'
 import userCenterFixture from './fixtures/user-center.json'
@@ -111,7 +111,7 @@ function currentAuthor() {
   const name = currentUser.value?.nickname || profile.name || '演示用户'
   return {
     name,
-    school: profile.school || '上海财经大学',
+    school: profile.school || '示例大学',
     avatarText: name.slice(0, 1),
   }
 }

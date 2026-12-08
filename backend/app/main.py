@@ -36,12 +36,10 @@ from app.routers import (
     messages,
     meta,
     moderation_admin,
-    platform_ai_admin,
     reports,
     resume_templates,
     resumes,
     study_plans,
-    team,
     tech_frontier,
     users,
 )
@@ -63,8 +61,7 @@ AUTH_PATH_PREFIX = f"{settings.api_v1_prefix}/auth"
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # 启动期配置自检：生产禁止 SQLite、禁止空 CORS 白名单等，缺失即拒绝启动
     settings.validate_runtime()
-    # 公测阶段强制单 worker：限流/SQLite 写锁都依赖单进程，多 worker 直接拒绝启动
-    ensure_single_process()
+    # 单进程部署：限流/SQLite 写锁都依赖单进程，多 worker 直接拒绝启动    ensure_single_process()
     # 生产库结构只由 Alembic 管理；本地/测试才允许自动建表
     if settings.app_env != "production":
         await init_db()
@@ -146,9 +143,7 @@ app.include_router(agent.router, prefix=settings.api_v1_prefix)
 app.include_router(assistant.router, prefix=settings.api_v1_prefix)
 app.include_router(community.router, prefix=settings.api_v1_prefix)
 app.include_router(moderation_admin.router, prefix=settings.api_v1_prefix)
-app.include_router(team.router, prefix=settings.api_v1_prefix)
 app.include_router(admin.router, prefix=settings.api_v1_prefix)
-app.include_router(platform_ai_admin.router, prefix=settings.api_v1_prefix)
 app.include_router(feedback.router, prefix=settings.api_v1_prefix)
 app.include_router(feedback.admin_router, prefix=settings.api_v1_prefix)
 app.include_router(meta.router, prefix=settings.api_v1_prefix)

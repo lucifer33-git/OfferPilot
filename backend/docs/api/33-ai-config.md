@@ -25,7 +25,7 @@
 | 字段 | 别名 | 类型 | 长度 | 说明 |
 |---|---|---|---|---|
 | `provider` | — | string | ≤32 | 服务商；接受 `DeepSeek` / `百炼` / `Ollama` / `OpenAI` 兼容等展示名，服务端归一化 |
-| `base_url` | `baseUrl` | string \| null | ≤255 | 模型服务地址；缺省时使用服务商默认地址；**必须满足第 5 节安全限制** |
+| `base_url` | `baseUrl` | string \| null | ≤255 | 用户自带模型地址；缺省时使用服务商默认地址；**必须满足第 5 节安全限制** |
 | `model_name` | `model` | string \| null | ≤128 | 模型名；缺省时使用服务商默认模型 |
 | `api_key` | `apiKey` | string \| null | ≤512 | 密钥；空字符串表示沿用已保存的密钥 |
 
@@ -136,7 +136,6 @@
 | `60006` | 503 | AI 配置功能未启用 | 未配置 `AI_CONFIG_ENCRYPTION_KEY` |
 | `60007` | 429 | AI 配置修改过于频繁 | 写接口每用户每小时超过 `AI_CONFIG_WRITE_LIMIT_PER_HOUR` |
 | `60008` | 422 | 该地址不被允许 | 命中第 5 节任一限制，或上游返回 3xx |
-| `60009` | 429 | 平台 AI 今日算力已用尽 | 走平台 key 的调用触及全局日预算；见 `40-platform-ai.md` |
 
 ## 7. 部署配置
 

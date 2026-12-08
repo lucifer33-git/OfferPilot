@@ -96,22 +96,21 @@
         <article class="home__editorial-item">
           <h2 class="home__editorial-title">六、关于模型能力</h2>
           <p>
-            平台不转售算力。你可以使用自己学校的免费 token 或自己的模型密钥，配置后由模型生成报告与学习规划的正文；不配置时使用内置模板生成，内容仍然完整可用，只是不体现个性化发挥。
+            平台不转售算力。你可以配置自己的模型密钥，由模型生成报告与学习规划的正文；不配置时使用内置模板生成，内容仍然完整可用，只是不体现个性化发挥。
           </p>
         </article>
 
         <article class="home__editorial-item">
           <h2 class="home__editorial-title">七、谁在做这件事</h2>
           <p>
-            OfferPilot
-            是上海财经大学学生团队的作品，目前处于公测阶段，并与北京邮电大学、武汉理工大学开展小范围试点。我们不承诺商业服务等级，但会认真处理每一条反馈。
+            OfferPilot 是一个面向求职者的开源学习与求职辅助项目。我们不承诺商业服务等级，但会认真处理每一条反馈。
           </p>
         </article>
 
         <article class="home__editorial-item">
           <h2 class="home__editorial-title">八、怎么联系我们</h2>
           <p>
-            有问题、建议或想合作，走「加入我们」页面的表单，或在「用户反馈」里提交。我们按提交顺序处理，不承诺具体回复时限。
+            有问题或建议，在「用户反馈」里提交。我们按提交顺序处理，不承诺具体回复时限。
           </p>
         </article>
       </div>

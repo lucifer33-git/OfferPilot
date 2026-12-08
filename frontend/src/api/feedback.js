@@ -4,12 +4,11 @@
  * 契约以 `backend/docs/api/37-feedback.md` 与 `backend/app/routers/feedback.py` 为准：
  * - POST   /feedback                    提交（游客可提交，登录用户带 Bearer）
  * - GET    /feedback/mine               我的反馈（登录用户）
- * - GET    /admin/feedback              管理端列表（SCHOOL_ADMIN 本校 / SUPER_ADMIN 全部）
+ * - GET    /admin/feedback              管理端列表（管理员全部可见）
  * - PATCH  /admin/feedback/{id}         处理状态变更
  *
  * 页面不直接读取后端状态/类型原值，统一走本文件的归一化与文案表。
  */
-import { identifySchool, schoolDisplayName } from '@/constants/schools'
 import { request } from './client'
 
 const SUBMIT_PATH = import.meta.env.VITE_FEEDBACK_PATH || '/feedback'
@@ -95,9 +94,6 @@ export function feedbackStatusLabel(value) {
 export function normalizeFeedbackItem(item) {
   if (!item || typeof item !== 'object') return null
 
-  const schoolKey = identifySchool(
-    item.school_key ?? item.schoolKey ?? item.school_code ?? item.schoolCode ?? item.school_name,
-  )
   const type = normalizeFeedbackType(item.type ?? item.category ?? item.feedback_type)
   const status = normalizeFeedbackStatus(item.status ?? item.state)
 
@@ -113,8 +109,6 @@ export function normalizeFeedbackItem(item) {
     status,
     statusLabel:
       String(item.status_label ?? item.statusLabel ?? '').trim() || feedbackStatusLabel(status),
-    schoolKey,
-    schoolName: schoolDisplayName(schoolKey, item.school_name ?? item.schoolName ?? ''),
     createdAt: item.created_at ?? item.createdAt ?? '',
     updatedAt: item.updated_at ?? item.updatedAt ?? '',
     handlerNote: String(item.handler_note ?? item.handle_note ?? item.note ?? '').trim(),
@@ -155,7 +149,7 @@ export async function listMyFeedback({ page = 1, pageSize = 10 } = {}) {
   return normalizePage(data, pageSize)
 }
 
-/** 管理端列表：状态 / 分页；学校范围由后端按当前角色收敛，前端不传 school */
+/** 管理端列表：状态 / 分页；数据范围由后端按当前角色收敛，前端不额外传筛选范围 */
 export async function listFeedback({ status = '', page = 1, pageSize = 10 } = {}) {
   const data = await request(ADMIN_PATH, {
     params: { status: status || undefined, page, page_size: pageSize },

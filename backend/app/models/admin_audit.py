@@ -1,4 +1,4 @@
-"""管理员角色变更审计：操作人、目标、前后角色、学校、来源 IP、时间。"""
+"""管理员角色变更审计：操作人、目标、前后角色、来源 IP、时间。"""
 
 from __future__ import annotations
 
@@ -32,7 +32,6 @@ class AdminRoleAudit(TimestampMixin, Base):
     action: Mapped[str] = mapped_column(String(16), nullable=False)
     old_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
     new_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    school_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # 仅记录来源 IP（含端口前的主机地址），不记录完整请求头
     source_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
 

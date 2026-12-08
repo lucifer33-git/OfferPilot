@@ -121,7 +121,7 @@ def test_build_tex_for_every_template(template_id: str):
     user = SimpleNamespace(nickname="张三")
     profile = {
         "real_name": "张三",
-        "school": "上海财经大学",
+        "school": "示例大学",
         "major": "计算机科学与技术",
         "degree": "BACHELOR",
         "city": "上海",

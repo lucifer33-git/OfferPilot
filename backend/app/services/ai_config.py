@@ -339,10 +339,9 @@ async def delete_config(db: AsyncSession, user_id: str) -> None:
 
 
 async def resolve_runtime_config(db: AsyncSession, user_id: str) -> dict | None:
-    """按「用户 BYOK → 平台算力 → 未配置」的优先级返回运行时参数。
+    """返回当前用户 BYOK 的运行时参数；未配置返回 None（上层映射 100006）。
 
     仅供 `backend/ai/` 调用；不要在接口层序列化返回值。
-    用户密钥缺失 / 被停用时回落平台 key；两者都不可用返回 None（上层映射 100006）。
     密钥解密失败抛出可读 ApiError，由上层决定降级还是提示，避免静默当成可用。
     """
     row = await _get_row(db, user_id)
@@ -362,13 +361,6 @@ async def resolve_runtime_config(db: AsyncSession, user_id: str) -> dict | None:
             "api_key": api_key,
             "source": "user",
         }
-
-    # 用户未配置或配置被停用：回落平台统一算力；平台 DISABLED 视同未配置
-    from app.services import platform_ai
-
-    runtime = await platform_ai.resolve_runtime(db)
-    if runtime is not None:
-        return {**runtime, "source": "platform"}
     return None
 
 
@@ -387,13 +379,9 @@ async def consume_ai_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> N
     """原子扣减当日调用/ token 用量；超限抛 60005。
 
     使用 CASE + 条件 UPDATE，不做「读-改-写」；MySQL / SQLite 均可执行。
-    未配置 BYOK 的用户走平台算力，改为在平台用量账本上计数（全局预算超限抛 60009）。
     """
     if not await _has_active_config(db, user_id):
-        from app.services import platform_ai
-
-        await platform_ai.consume_usage(db, user_id, tokens)
-        return
+        raise ApiError(60005)
     if tokens < 0:
         tokens = 0
     today = datetime.now(UTC).date()
@@ -455,12 +443,8 @@ async def record_ai_usage(db: AsyncSession, user_id: str, tokens: int = 0) -> No
 
     用于报告 / 学习规划真实调用成功后的用量展示；限额仍由 `AIPipeline` 与
     `consume_ai_usage` 负责，避免「生成已成功却因统计失败回滚」。
-    未配置 BYOK 的用户走平台算力，用量记到平台账本。
     """
     if not await _has_active_config(db, user_id):
-        from app.services import platform_ai
-
-        await platform_ai.record_usage(db, user_id, tokens)
         return
     if tokens < 0:
         tokens = 0

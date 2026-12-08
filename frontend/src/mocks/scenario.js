@@ -17,8 +17,8 @@ export const MOCK_SCENARIOS = import.meta.env.DEV
       { value: 'restricted', label: '受限' },
       // 仅用于本地验证管理员入口：/users/me 返回 role=SUPER_ADMIN
       { value: 'admin', label: '超级管理员' },
-      // 仅用于本地验证学校管理员：/users/me 返回 role=SCHOOL_ADMIN
-      { value: 'school-admin', label: '学校管理员' },
+      // 仅用于本地验证管理员入口：/users/me 返回 role=SCHOOL_ADMIN
+      { value: 'school-admin', label: '管理员' },
       // 仅用于本地验证简历页资料完整度提示：/users/me 返回 profile_completeness=20
       { value: 'incomplete', label: '资料不完整' },
     ]

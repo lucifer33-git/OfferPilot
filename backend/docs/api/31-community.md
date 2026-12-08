@@ -42,7 +42,7 @@
       {
         "id": "…",
         "title": "秋招复盘",
-        "author": { "name": "陈思远", "school": "上海财经大学", "avatarText": "陈" },
+        "author": { "name": "陈思远", "school": "示例大学", "avatarText": "陈" },
         "tags": ["面经"],
         "createdAt": "2026-11-06 17:30",
         "repliesCount": 2,
@@ -66,7 +66,6 @@
 |---|---|---|
 | `id` | string | 帖子 ID |
 | `title` | string | 标题 |
-| `author` | object | `name` 取昵称；`school` 取注册邀请码决定的 `users.school_code` 映射校名（`school_code` 为空时回退历史画像学校），未识别为空串；`avatarText` 取昵称首字 |
 | `tags` | string[] | 最多 5 个 |
 | `createdAt` | string | CST 展示时间 |
 | `repliesCount` | int | 已发布评论数；本人待审 / 已处置评论不计入 |
@@ -174,7 +173,7 @@
     "comment": {
       "id": "…",
       "postId": "…",
-      "author": { "name": "陈思远", "school": "上海财经大学", "avatarText": "陈" },
+      "author": { "name": "陈思远", "school": "示例大学", "avatarText": "陈" },
       "createdAt": "2026-11-06 17:30",
       "content": "感谢分享，SQL 部分很有帮助。",
       "status": "PUBLISHED",
@@ -275,10 +274,8 @@
 ### 7.2 审核链路
 
 1. **平台不提供审核算力，模型层不参与放行决策**：默认只跑本地规则；
-2. **规则审核先行**（始终执行）：关键词、长度、链接数量、手机号 / 邮箱 / 身份证 / 疑似学号；
 3. **BYOK 模型审核**（仅在用户已配置可用模型时）：返回 `allow / flag / block` 与原因码，仅作辅助判断；
 4. **降级**：模型未配置、超时、上游失败、输出格式不合法时，一律采用规则结论，**不会阻断正常发帖**；
-5. **隐私硬底线**：即使模型放行，规则命中手机号 / 邮箱 / 身份证 / 疑似学号时，至少升级为 `flag`（`source=hybrid`）。
 
 ### 7.3 常见原因码
 
@@ -286,7 +283,6 @@
 |---|---|---|
 | `OK` | 规则 / 模型 | 通过 |
 | `RULE_EMPTY` | 规则 | 内容为空或过短 |
-| `RULE_PII` | 规则 | 包含手机号、邮箱、身份证或疑似学号 |
 | `RULE_LINK` | 规则 | 外链数量超过 2 个 |
 | `FRAUD` | 规则 | 疑似诈骗 / 刷单 / 代写代考 |
 | `ABUSE` | 规则 | 辱骂或人身威胁 |
@@ -320,7 +316,6 @@
 | `decision` | `allow` / `flag` / `block` |
 | `reason_code` / `reason_text` | 原因码与可读原因 |
 | `source` / `model` / `latency_ms` / `error_kind` | 审核来源与降级信息 |
-| `content_hash` / `excerpt` | 正文 SHA-256 与脱敏摘要（手机号、邮箱、身份证、学号已打码） |
 | `created_at` | UTC 存储，接口展示时转 CST |
 
 留痕在业务写入前独立提交，因此 `block` 的内容即使没有落库，也有可追溯记录，便于申诉与统计。
@@ -348,4 +343,3 @@
 [02-admin-api.md 第 7 章](./02-admin-api.md#7-平台内容审核adminmoderation)：
 `GET/PATCH /api/v1/admin/moderation/posts|comments` 管理待审队列与处置，
 `GET /api/v1/admin/moderation/records|actions` 查询原始审核记录与人工处置留痕；
-`SCHOOL_ADMIN` 仅限本校，`SUPER_ADMIN` 全部。
