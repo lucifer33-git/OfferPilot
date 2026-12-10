@@ -86,6 +86,28 @@ def _json_meta(meta: dict) -> dict:
     return {key: value for key, value in meta.items() if key != "collected_at"}
 
 
+def build_snapshot(
+    rows: list[dict],
+    meta: dict,
+    *,
+    since: date,
+    window_days: int,
+    source_label: str = "auto",
+) -> dict:
+    """把采集结果组装成快照文档（脚本与技能 API 共用同一份口径）。"""
+    source = _source_label(meta, source_label)
+    return {
+        "source": source,
+        "fetched_at": iso_cst(meta["collected_at"]),
+        "window_days": window_days,
+        "since": since.isoformat(),
+        "query": meta["query"],
+        "collection": _json_meta(meta),
+        # 条目来源跟随快照级来源，避免固定快照被误标为实时 github
+        "items": [{**row, "source": source} for row in rows],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="GitHub 技术前沿一次性真实刷新")
     parser.add_argument("--limit", type=int, default=100, help="最多采集条数（默认 100）")
@@ -200,16 +222,13 @@ def main() -> int:
         return 1
 
     source = _source_label(meta, args.source_label)
-    snapshot = {
-        "source": source,
-        "fetched_at": iso_cst(meta["collected_at"]),
-        "window_days": args.window_days,
-        "since": since.isoformat(),
-        "query": meta["query"],
-        "collection": _json_meta(meta),
-        # 条目来源跟随快照级来源，避免固定快照被误标为实时 github
-        "items": [{**row, "source": source} for row in rows],
-    }
+    snapshot = build_snapshot(
+        rows,
+        meta,
+        since=since,
+        window_days=args.window_days,
+        source_label=args.source_label,
+    )
 
     if args.dry_run:
         summary = dry_run_document(

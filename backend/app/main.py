@@ -39,6 +39,7 @@ from app.routers import (
     reports,
     resume_templates,
     resumes,
+    skill,
     study_plans,
     tech_frontier,
     users,
@@ -138,6 +139,7 @@ app.include_router(learning.router, prefix=settings.api_v1_prefix)
 app.include_router(reports.router, prefix=settings.api_v1_prefix)
 app.include_router(resume_templates.router, prefix=settings.api_v1_prefix)
 app.include_router(resumes.router, prefix=settings.api_v1_prefix)
+app.include_router(skill.router, prefix=settings.api_v1_prefix)
 app.include_router(messages.router, prefix=settings.api_v1_prefix)
 app.include_router(agent.router, prefix=settings.api_v1_prefix)
 app.include_router(assistant.router, prefix=settings.api_v1_prefix)
