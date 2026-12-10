@@ -150,6 +150,18 @@ docker compose -f deploy/docker-compose.yml up -d --build
 | AndrewWang-404 | `Ver.Wang` | 个人资料与城市校验、社区点赞、学号年份校验 |
 | it-remains-so-to-this-day | `Lee` | 反馈模块、私信已读状态、城市区域选择 |
 
+## 参考与致谢
+
+产品形态参考了 [MadsLorentzen/ai-job-search](https://github.com/MadsLorentzen/ai-job-search)（现规范地址
+[ai-job-search-dev/ai-job-search](https://github.com/ai-job-search-dev/ai-job-search)，MIT License，
+Copyright (c) 2026 Mads Lorentzen）的公开思路：求职流程的模块划分（岗位采集 / 匹配评分 / 报告 /
+简历 / 学习规划）与上线前的事实一致性与可解析性校对清单。
+
+**本项目未复制对方任何源代码**：技术栈（FastAPI + Vue 3 vs. Claude Code 命令 + Python 工具脚本）、
+目录结构、数据来源与具体实现均为独立编写；仓库历史亦不含对方代码或其模板文件。因此不涉及
+MIT 许可下的源码再分发，仅在此作思路来源说明。核对方法与结论见
+[SKILL/REFERENCE-AUDIT.md](SKILL/REFERENCE-AUDIT.md)。
+
 ## 许可证
 
 本项目采用 [MIT License](LICENSE) 开源，Copyright (c) 2026 OfferPilot。
